@@ -26,11 +26,11 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             "/super_admin",
-            get(|| async { Redirect::to("/app/super_admin") }),
+            get(|| async { Redirect::to("/pulsar/super_admin") }),
         )
         .route(
             "/super_admin/sign_in",
-            get(|| async { Redirect::to("/app/super_admin/sign_in") }).post(super_admin_sign_in),
+            get(|| async { Redirect::to("/pulsar/super_admin/sign_in") }).post(super_admin_sign_in),
         )
         .route("/super_admin/sign_out", delete(super_admin_logout))
         .route("/super_admin/logout", get(super_admin_logout))
@@ -65,6 +65,22 @@ pub fn routes() -> Router<AppState> {
         .route(
             "/super_admin/api/users/{id}/impersonate",
             post(users_impersonate),
+        )
+        .route(
+            "/super_admin/api/users/{id}/approve",
+            post(users_approve),
+        )
+        .route(
+            "/super_admin/api/users/{id}/reject",
+            post(users_reject),
+        )
+        .route(
+            "/super_admin/api/users/{id}/verify_email",
+            post(users_verify_email),
+        )
+        .route(
+            "/super_admin/api/email_otp/test",
+            post(email_otp_test),
         )
         .route(
             "/super_admin/api/account_users",
@@ -343,9 +359,9 @@ async fn onboarding_show(State(db): State<PgPool>, headers: HeaderMap) -> ApiRes
         return Ok(Json(json!({ "onboarding_needed": needed })).into_response());
     }
     if needed {
-        Ok(Redirect::to("/app/installation/onboarding").into_response())
+        Ok(Redirect::to("/pulsar/installation/onboarding").into_response())
     } else {
-        Ok(Redirect::to("/app/").into_response())
+        Ok(Redirect::to("/pulsar/").into_response())
     }
 }
 
@@ -525,6 +541,7 @@ async fn settings_refresh(State(db): State<PgPool>, sa: SuperAdminUser) -> ApiRe
 struct SearchQ {
     q: Option<String>,
     page: Option<i64>,
+    status: Option<String>,
 }
 
 async fn account_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
@@ -823,7 +840,7 @@ async fn accounts_reset_cache(
 
 async fn user_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
     let r = sqlx::query(
-        "SELECT id::bigint AS id, name, display_name, email, uid, \"type\", confirmed_at, created_at, sign_in_count
+        "SELECT id::bigint AS id, name, display_name, email, uid, \"type\", confirmed_at, approval_status, created_at, sign_in_count
          FROM users WHERE id = $1::bigint",
     )
     .bind(id)
@@ -832,6 +849,27 @@ async fn user_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
     .ok_or_else(ApiError::not_found)?;
     let confirmed: Option<chrono::NaiveDateTime> = r.try_get("confirmed_at")?;
     let created: chrono::NaiveDateTime = r.try_get("created_at")?;
+    let acc_rows = sqlx::query(
+        "SELECT au.account_id::bigint AS account_id, a.name AS account_name, COALESCE(au.role, 0)::int AS role
+         FROM account_users au
+         JOIN accounts a ON a.id = au.account_id
+         WHERE au.user_id = $1::bigint
+         ORDER BY au.id",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default();
+    let accounts: Vec<Value> = acc_rows
+        .into_iter()
+        .filter_map(|ar| {
+            Some(json!({
+                "account_id": ar.try_get::<i64, _>("account_id").ok()?,
+                "account_name": ar.try_get::<String, _>("account_name").ok()?,
+                "role": if ar.try_get::<i32, _>("role").ok()? == 1 { "administrator" } else { "agent" },
+            }))
+        })
+        .collect();
     Ok(json!({
         "id": r.try_get::<i64, _>("id")?,
         "name": r.try_get::<String, _>("name")?,
@@ -840,6 +878,8 @@ async fn user_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
         "uid": r.try_get::<String, _>("uid")?,
         "type": r.try_get::<Option<String>, _>("type")?,
         "confirmed": confirmed.is_some(),
+        "approval_status": r.try_get::<String, _>("approval_status")?,
+        "accounts": accounts,
         "sign_in_count": r.try_get::<i32, _>("sign_in_count")?,
         "created_at": ts(Some(created)),
     }))
@@ -857,16 +897,35 @@ async fn users_index(
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|s| format!("%{s}%"));
+    let status_filter = q
+        .status
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| matches!(*s, "pending" | "approved" | "rejected"))
+        .map(str::to_string);
     let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM users WHERE ($1::text IS NULL OR name ILIKE $1 OR email ILIKE $1)",
+        "SELECT COUNT(*) FROM users
+         WHERE ($1::text IS NULL OR name ILIKE $1 OR email ILIKE $1)
+           AND ($2::text IS NULL OR approval_status = $2)",
     )
     .bind(&term)
+    .bind(&status_filter)
     .fetch_one(&db)
     .await?;
+    let pending_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE approval_status = 'pending'")
+            .fetch_one(&db)
+            .await
+            .unwrap_or(0);
     let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id::bigint FROM users WHERE ($1::text IS NULL OR name ILIKE $1 OR email ILIKE $1) ORDER BY id DESC LIMIT 50 OFFSET $2",
+        "SELECT id::bigint FROM users
+         WHERE ($1::text IS NULL OR name ILIKE $1 OR email ILIKE $1)
+           AND ($2::text IS NULL OR approval_status = $2)
+         ORDER BY CASE WHEN approval_status = 'pending' THEN 0 ELSE 1 END, id DESC
+         LIMIT 50 OFFSET $3",
     )
     .bind(&term)
+    .bind(&status_filter)
     .bind(offset)
     .fetch_all(&db)
     .await?;
@@ -874,9 +933,16 @@ async fn users_index(
     for id in ids {
         payload.push(user_summary_json(&db, id).await?);
     }
-    Ok(Json(
-        json!({ "payload": payload, "meta": { "total_count": total, "page": page } }),
-    ))
+    let smtp_configured = crate::mailer::configured_db(&db).await;
+    Ok(Json(json!({
+        "payload": payload,
+        "meta": {
+            "total_count": total,
+            "pending_count": pending_count,
+            "smtp_configured": smtp_configured,
+            "page": page
+        }
+    })))
 }
 
 async fn users_show(
@@ -917,11 +983,20 @@ async fn users_create(
         .as_str()
         .filter(|s| *s == "SuperAdmin")
         .map(str::to_string);
+    let verified = b["verified"].as_bool().unwrap_or(true);
+    let account_id = b["account_id"].as_i64().filter(|&aid| aid > 0);
+    let role_str = b["role"].as_str().unwrap_or("agent");
+    let role_int = if role_str == "administrator" || user_type.as_deref() == Some("SuperAdmin") {
+        1i32
+    } else {
+        0i32
+    };
     let hash = auth::hash_password_async(pw).await?;
 
+    let mut tx = db.begin().await?;
     let id: i64 = sqlx::query_scalar(
-        "INSERT INTO users (provider, uid, encrypted_password, name, display_name, email, confirmed_at, pubsub_token, \"type\", created_at, updated_at, tokens)
-         VALUES ('email', $1, $2, $3, $4, $1, now(), $5, $6, now(), now(), '{}')
+        "INSERT INTO users (provider, uid, encrypted_password, name, display_name, email, confirmed_at, approval_status, pubsub_token, \"type\", created_at, updated_at, tokens)
+         VALUES ('email', $1, $2, $3, $4, $1, CASE WHEN $7 THEN now() ELSE NULL END, 'approved', $5, $6, now(), now(), '{}')
          RETURNING id::bigint",
     )
     .bind(&email)
@@ -929,11 +1004,153 @@ async fn users_create(
     .bind(&name)
     .bind(b["display_name"].as_str())
     .bind(uuid::Uuid::new_v4().simple().to_string())
-    .bind(user_type)
-    .fetch_one(&db)
+    .bind(&user_type)
+    .bind(verified)
+    .fetch_one(&mut *tx)
     .await?;
 
+    sqlx::query(
+        "INSERT INTO access_tokens (owner_type, owner_id, token, created_at, updated_at)
+         VALUES ('User', $1, $2, now(), now())",
+    )
+    .bind(id)
+    .bind(uuid::Uuid::new_v4().simple().to_string())
+    .execute(&mut *tx)
+    .await?;
+
+    if let Some(aid) = account_id {
+        sqlx::query(
+            "INSERT INTO account_users (account_id, user_id, role, created_at, updated_at, active_at)
+             VALUES ($1, $2, $3, now(), now(), now())
+             ON CONFLICT (account_id, user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = now()",
+        )
+        .bind(aid)
+        .bind(id)
+        .bind(role_int)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+
+    if !verified {
+        let _ = crate::registration::issue_and_send_otp(&db, id, &email, &name).await;
+    }
+
     Ok(Json(user_summary_json(&db, id).await?))
+}
+
+async fn users_approve(
+    State(db): State<PgPool>,
+    _sa: SuperAdminUser,
+    Path(id): Path<i64>,
+    body: Option<Json<Value>>,
+) -> ApiResult {
+    let b = body.map(|j| j.0).unwrap_or(Value::Null);
+    let verify_email = b["verify_email"].as_bool().unwrap_or(false);
+    let account_id = b["account_id"].as_i64().filter(|&aid| aid > 0);
+    let role_int = if b["role"].as_str() == Some("administrator") || b["role"].as_i64() == Some(1) {
+        1i32
+    } else {
+        0i32
+    };
+
+    let row: Option<(String, Option<String>)> = sqlx::query_as(
+        "UPDATE users
+         SET approval_status = 'approved',
+             confirmed_at = CASE WHEN $2 THEN COALESCE(confirmed_at, now()) ELSE confirmed_at END,
+             updated_at = now()
+         WHERE id = $1::bigint
+         RETURNING name, email",
+    )
+    .bind(id)
+    .bind(verify_email)
+    .fetch_optional(&db)
+    .await?;
+    let Some((name, email_opt)) = row else {
+        return Err(ApiError::not_found());
+    };
+    if verify_email {
+        let _ = sqlx::query("DELETE FROM pulsar_email_otps WHERE user_id = $1")
+            .bind(id)
+            .execute(&db)
+            .await;
+    }
+    if let Some(aid) = account_id {
+        sqlx::query(
+            "INSERT INTO account_users (account_id, user_id, role, created_at, updated_at, active_at)
+             VALUES ($1, $2, $3, now(), now(), now())
+             ON CONFLICT (account_id, user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = now()",
+        )
+        .bind(aid)
+        .bind(id)
+        .bind(role_int)
+        .execute(&db)
+        .await?;
+    }
+    if let Some(email) = email_opt {
+        let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
+        let login_url = format!("{}/pulsar/login", base.trim_end_matches('/'));
+        let db_bg = db.clone();
+        tokio::spawn(async move {
+            crate::mailer::send_approval_notice(&db_bg, &email, &name, &login_url).await;
+        });
+    }
+    Ok(Json(user_summary_json(&db, id).await?))
+}
+
+async fn users_reject(
+    State(db): State<PgPool>,
+    _sa: SuperAdminUser,
+    Path(id): Path<i64>,
+) -> ApiResult {
+    let n = sqlx::query(
+        "UPDATE users SET approval_status = 'rejected', tokens = '{}', updated_at = now() WHERE id = $1::bigint",
+    )
+    .bind(id)
+    .execute(&db)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(ApiError::not_found());
+    }
+    Ok(Json(user_summary_json(&db, id).await?))
+}
+
+async fn users_verify_email(
+    State(db): State<PgPool>,
+    _sa: SuperAdminUser,
+    Path(id): Path<i64>,
+) -> ApiResult {
+    let n = sqlx::query(
+        "UPDATE users SET confirmed_at = COALESCE(confirmed_at, now()), confirmation_token = NULL, updated_at = now() WHERE id = $1::bigint",
+    )
+    .bind(id)
+    .execute(&db)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(ApiError::not_found());
+    }
+    let _ = sqlx::query("DELETE FROM pulsar_email_otps WHERE user_id = $1")
+        .bind(id)
+        .execute(&db)
+        .await;
+    Ok(Json(user_summary_json(&db, id).await?))
+}
+
+async fn email_otp_test(
+    State(db): State<PgPool>,
+    _sa: SuperAdminUser,
+    Json(body): Json<Value>,
+) -> ApiResult {
+    let to = body["to"].as_str().unwrap_or("").trim();
+    if to.is_empty() || !to.contains('@') {
+        return Err(ApiError::bad("Valid recipient email is required"));
+    }
+    crate::mailer::send_test_otp(&db, to)
+        .await
+        .map_err(|e| ApiError(StatusCode::UNPROCESSABLE_ENTITY, format!("SMTP test failed: {e}")))?;
+    Ok(Json(json!({ "ok": true, "to": to })))
 }
 
 async fn users_update(
@@ -1515,10 +1732,16 @@ async fn installation_configs_index(State(db): State<PgPool>, _sa: SuperAdminUse
         .into_iter()
         .filter_map(|r| {
             let sv: Value = r.try_get("serialized_value").ok()?;
+            let name = r.try_get::<String, _>("name").ok()?;
+            let masked = if name.contains("PASSWORD") || name.contains("SECRET") {
+                json!("********")
+            } else {
+                unwrap_serialized_value(&sv)
+            };
             Some(json!({
                 "id": r.try_get::<i64, _>("id").ok()?,
-                "name": r.try_get::<String, _>("name").ok()?,
-                "value": unwrap_serialized_value(&sv),
+                "name": name,
+                "value": masked,
                 "locked": r.try_get::<bool, _>("locked").ok()?,
                 "updated_at": r.try_get::<i64, _>("updated_at").ok()?,
             }))
@@ -1654,6 +1877,17 @@ fn allowed_app_config_keys(category: &str) -> &'static [&'static str] {
             "GOOGLE_OAUTH_REDIRECT_URI",
             "ENABLE_GOOGLE_OAUTH_LOGIN",
         ],
+        "email_otp" => &[
+            "SMTP_ADDRESS",
+            "SMTP_PORT",
+            "SMTP_USERNAME",
+            "SMTP_PASSWORD",
+            "SMTP_TLS",
+            "SMTP_ENABLE_STARTTLS_AUTO",
+            "SMTP_TLS_VERIFY",
+            "MAILER_SENDER_EMAIL",
+            "MAILER_SENDER_NAME",
+        ],
         "captain" => &[
             "CAPTAIN_OPEN_AI_API_KEY",
             "CAPTAIN_OPEN_AI_MODEL",
@@ -1662,6 +1896,7 @@ fn allowed_app_config_keys(category: &str) -> &'static [&'static str] {
         ],
         _ => &[
             "ENABLE_ACCOUNT_SIGNUP",
+            "REQUIRE_SUPERADMIN_APPROVAL",
             "FIREBASE_PROJECT_ID",
             "WEBHOOK_TIMEOUT",
             "MAXIMUM_FILE_UPLOAD_SIZE",
@@ -1695,18 +1930,26 @@ async fn app_config_show(
     for k in &keys {
         values.insert(k.clone(), Value::Null);
     }
+    let mut smtp_password_set = false;
     for r in rows {
         if let (Ok(k), Ok(sv)) = (
             r.try_get::<String, _>("name"),
             r.try_get::<Value, _>("serialized_value"),
         ) {
-            values.insert(k, unwrap_serialized_value(&sv));
+            let v = unwrap_serialized_value(&sv);
+            if k == "SMTP_PASSWORD" {
+                smtp_password_set = v.as_str().is_some_and(|s| !s.trim().is_empty());
+                values.insert(k, Value::String(String::new()));
+            } else {
+                values.insert(k, v);
+            }
         }
     }
     Ok(Json(json!({
         "config": cat,
         "keys": keys,
         "values": values,
+        "smtp_password_set": smtp_password_set,
     })))
 }
 
@@ -1729,13 +1972,22 @@ async fn app_config_update(
         if !allowed.contains(&k.as_str()) {
             continue;
         }
+        let store_val = if k == "SMTP_PASSWORD" {
+            let raw = v.as_str().unwrap_or("").trim();
+            if raw.is_empty() {
+                continue;
+            }
+            json!(crate::ar_encryption::encrypt(raw))
+        } else {
+            v.clone()
+        };
         sqlx::query(
             "INSERT INTO installation_configs (name, serialized_value, locked, created_at, updated_at)
              VALUES ($1, $2, false, now(), now())
              ON CONFLICT (name) DO UPDATE SET serialized_value = EXCLUDED.serialized_value, updated_at = now()",
         )
         .bind(k)
-        .bind(json!({ "value": v }))
+        .bind(json!({ "value": store_val }))
         .execute(&db)
         .await?;
     }

@@ -309,6 +309,8 @@ pub fn router(state: AppState) -> Router {
             get(auth::google_omniauth_callback),
         )
         .route("/auth/confirmation", post(registration::confirm))
+        .route("/auth/verify_otp", post(registration::verify_otp))
+        .route("/auth/resend_otp", post(registration::resend_otp))
         .route(
             "/resend_confirmation",
             post(registration::resend_confirmation),
@@ -496,10 +498,30 @@ pub fn router(state: AppState) -> Router {
         .merge(super_admin::routes())
         .route("/cable", get(cable::ws_handler))
         .route(
-            "/app",
-            get(|| async { axum::response::Redirect::to("/app/") }),
+            "/pulsar",
+            get(|| async { axum::response::Redirect::to("/pulsar/") }),
         )
-        .nest_service("/app/", spa)
+        .nest_service("/pulsar/", spa)
+        .route(
+            "/app",
+            get(|| async { axum::response::Redirect::to("/pulsar/") }),
+        )
+        .route(
+            "/app/",
+            get(|| async { axum::response::Redirect::to("/pulsar/") }),
+        )
+        .route(
+            "/app/{*rest}",
+            get(|uri: axum::http::Uri| async move {
+                let path = uri.path().strip_prefix("/app").unwrap_or("");
+                let mut target = format!("/pulsar{path}");
+                if let Some(q) = uri.query() {
+                    target.push('?');
+                    target.push_str(q);
+                }
+                axum::response::Redirect::to(&target)
+            }),
+        )
         .route_service("/sdk.js", ServeFile::new(web_dir.join("sdk.js")))
         .with_state(state)
 }
@@ -591,6 +613,10 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("creating pulsar_wa_web_kv: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0010_signup_otp_approval.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("creating signup otp/approval schema: {e}"))?;
     Ok(())
 }
 

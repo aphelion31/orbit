@@ -354,12 +354,12 @@
     var dock = document.createElement("div");
     dock.id = DOCK_ID;
     dock.style.cssText =
-      "position:fixed;right:16px;bottom:16px;z-index:40;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-family:system-ui,-apple-system,sans-serif;";
+      "position:fixed;right:12px;bottom:12px;z-index:40;max-width:calc(100vw - 24px);display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-family:system-ui,-apple-system,sans-serif;";
 
     var pop = document.createElement("div");
     pop.id = POPOVER_ID;
     pop.style.cssText =
-      "display:none;width:272px;padding:12px;border-radius:14px;background:var(--bg-surface-1,#ffffff);color:var(--txt-primary,#0f172a);border:1px solid var(--border-subtle-1,rgba(148,163,184,0.35));box-shadow:0 18px 40px rgba(15,23,42,0.22);font-size:12px;";
+      "display:none;width:min(296px,calc(100vw - 24px));max-height:75dvh;overflow-y:auto;padding:12px;border-radius:14px;background:var(--bg-surface-1,#ffffff);color:var(--txt-primary,#0f172a);border:1px solid var(--border-subtle-1,rgba(148,163,184,0.35));box-shadow:0 18px 40px rgba(15,23,42,0.22);font-size:12px;";
 
     var html =
       "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;'>" +
@@ -420,7 +420,17 @@
     pop.innerHTML = html;
 
     var row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;gap:8px;";
+    row.style.cssText = "display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;";
+
+    var templatesBtn = document.createElement("button");
+    templatesBtn.id = "orbit-templates-btn";
+    templatesBtn.type = "button";
+    templatesBtn.title = "ClickUp-style Project Templates";
+    templatesBtn.textContent = "Templates";
+    templatesBtn.style.cssText =
+      "display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9999px;" +
+      "background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid rgba(255,255,255,0.18);" +
+      "font:600 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;box-shadow:0 8px 20px rgba(15,23,42,0.22);";
 
     var themeBtn = document.createElement("button");
     themeBtn.id = "orbit-theme-btn";
@@ -437,7 +447,7 @@
 
     var switcher = document.createElement("a");
     switcher.id = "orbit-cs-switcher";
-    switcher.href = "/app/";
+    switcher.href = "/pulsar/";
     switcher.title = "Switch to Pulsar CS Desk (Orbit)";
     switcher.textContent = "Pulsar CS Desk \u2197";
     switcher.style.cssText =
@@ -445,11 +455,222 @@
       "font:600 12px/1 system-ui,-apple-system,sans-serif;text-decoration:none;" +
       "border:1px solid rgba(255,255,255,0.2);";
 
+    row.appendChild(templatesBtn);
     row.appendChild(themeBtn);
     row.appendChild(switcher);
     dock.appendChild(pop);
     dock.appendChild(row);
     document.body.appendChild(dock);
+
+    var templatesCache = null;
+
+    function detectWorkspaceSlug() {
+      var m = window.location.pathname.match(/^\/saturn\/([^/]+)/);
+      if (!m) return "";
+      var seg = m[1];
+      var reserved = { "god-mode": 1, spaces: 1, auth: 1, invitations: 1, profile: 1, onboarding: 1 };
+      return reserved[seg] ? "" : decodeURIComponent(seg);
+    }
+
+    function openTemplatesModal() {
+      var existing = document.getElementById("orbit-templates-modal");
+      if (existing) existing.remove();
+
+      var backdrop = document.createElement("div");
+      backdrop.id = "orbit-templates-modal";
+      backdrop.style.cssText =
+        "position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:12px;background:rgba(15,23,42,0.55);font-family:system-ui,-apple-system,sans-serif;";
+
+      var card = document.createElement("div");
+      card.style.cssText =
+        "width:min(920px,calc(100vw - 24px));max-height:88dvh;overflow-y:auto;border-radius:14px;background:var(--bg-surface-1,#ffffff);color:var(--txt-primary,#0f172a);border:1px solid var(--border-subtle-1,rgba(148,163,184,0.35));box-shadow:0 24px 48px rgba(15,23,42,0.3);padding:18px;";
+
+      card.innerHTML =
+        "<div style='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;'>" +
+        "<div><h2 style='margin:0;font-size:16px;font-weight:700;'>ClickUp-Style Template Center</h2><p style='margin:2px 0 0;font-size:12px;opacity:0.75;'>Create a pre-populated Kanban board, states, labels, sprints, and docs.</p></div>" +
+        "<button id='orbit-tpl-close' type='button' style='border:1px solid rgba(148,163,184,0.4);background:transparent;color:inherit;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;'>Close</button>" +
+        "</div>" +
+        "<div style='display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;'>" +
+        "<div id='orbit-tpl-cats' style='display:flex;flex-wrap:wrap;gap:6px;'></div>" +
+        "<input id='orbit-tpl-name' type='text' placeholder='Optional custom project name' style='min-width:220px;flex:1;max-width:280px;height:32px;padding:0 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.45);background:transparent;color:inherit;font-size:12px;' />" +
+        "</div>" +
+        "<div id='orbit-tpl-status' style='font-size:12px;margin-bottom:10px;min-height:16px;'></div>" +
+        "<div id='orbit-tpl-grid' style='display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;'>Loading templates...</div>";
+
+      backdrop.appendChild(card);
+      document.body.appendChild(backdrop);
+
+      backdrop.addEventListener("click", function (ev) {
+        if (ev.target === backdrop) backdrop.remove();
+      });
+      var closeBtn = document.getElementById("orbit-tpl-close");
+      if (closeBtn) closeBtn.addEventListener("click", function () { backdrop.remove(); });
+
+      var activeCat = "All";
+      var cats = ["All", "Engineering", "Product", "Support", "Marketing", "Operations", "Sales"];
+
+      function render(list) {
+        var catsEl = document.getElementById("orbit-tpl-cats");
+        var gridEl = document.getElementById("orbit-tpl-grid");
+        var statusEl = document.getElementById("orbit-tpl-status");
+        if (!catsEl || !gridEl) return;
+
+        catsEl.innerHTML = cats
+          .map(function (c) {
+            var active = c === activeCat;
+            return (
+              "<button type='button' data-tpl-cat='" +
+              c +
+              "' style='padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid " +
+              (active ? "var(--brand-default,#2E9B78)" : "rgba(148,163,184,0.4)") +
+              ";background:" +
+              (active ? "var(--brand-default,#2E9B78)" : "transparent") +
+              ";color:" +
+              (active ? "#fff" : "inherit") +
+              ";'>" +
+              c +
+              "</button>"
+            );
+          })
+          .join("");
+
+        var filtered = list.filter(function (item) {
+          return activeCat === "All" || item.category === activeCat;
+        });
+
+        gridEl.innerHTML = filtered
+          .map(function (item) {
+            var states = (item.states || [])
+              .slice(0, 5)
+              .map(function (st) {
+                return (
+                  "<span style='display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:9999px;border:1px solid rgba(148,163,184,0.35);font-size:10px;'>" +
+                  "<span style='width:6px;height:6px;border-radius:9999px;background:" +
+                  (st.color || "#64748b") +
+                  ";'></span>" +
+                  st.name +
+                  "</span>"
+                );
+              })
+              .join("");
+            var counts = item.counts || {};
+            return (
+              "<div style='display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:12px;border:1px solid rgba(148,163,184,0.35);background:rgba(148,163,184,0.06);'>" +
+              "<div>" +
+              "<div style='display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;'>" +
+              "<strong style='font-size:13px;'>" +
+              item.name +
+              "</strong>" +
+              "<span style='padding:2px 7px;border-radius:6px;font-size:10px;font-weight:600;background:rgba(46,155,120,0.14);color:var(--brand-default,#2E9B78);'>" +
+              item.category +
+              "</span>" +
+              "</div>" +
+              "<p style='margin:0 0 8px;font-size:11px;opacity:0.8;line-height:1.45;'>" +
+              item.description +
+              "</p>" +
+              "<div style='display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px;'>" +
+              states +
+              "</div>" +
+              "<div style='font-size:10px;opacity:0.7;'>" +
+              (counts.issues || 0) +
+              " tasks \u00b7 " +
+              (counts.sprints || 0) +
+              " sprints \u00b7 " +
+              (counts.modules || 0) +
+              " modules \u00b7 " +
+              (counts.views || 0) +
+              " views</div>" +
+              "</div>" +
+              "<button type='button' data-tpl-slug='" +
+              item.id +
+              "' style='width:100%;padding:7px 10px;border-radius:8px;border:none;background:var(--brand-default,#2E9B78);color:var(--orbit-brand-ink,#fff);font-size:12px;font-weight:600;cursor:pointer;'>Use Template</button>" +
+              "</div>"
+            );
+          })
+          .join("");
+
+        catsEl.onclick = function (ev) {
+          var target = ev.target;
+          if (!(target instanceof HTMLElement)) return;
+          var cat = target.getAttribute("data-tpl-cat");
+          if (cat) {
+            activeCat = cat;
+            render(list);
+          }
+        };
+
+        gridEl.onclick = function (ev) {
+          var target = ev.target;
+          if (!(target instanceof HTMLElement)) return;
+          var slug = target.getAttribute("data-tpl-slug");
+          if (!slug) return;
+          var nameInput = document.getElementById("orbit-tpl-name");
+          var customName = nameInput && "value" in nameInput ? String(nameInput.value || "").trim() : "";
+          target.setAttribute("disabled", "true");
+          if (statusEl) {
+            statusEl.style.color = "inherit";
+            statusEl.textContent = "Creating project from template...";
+          }
+          var payload = { template_id: slug };
+          if (customName) payload.name = customName;
+          var wsSlug = detectWorkspaceSlug();
+          if (wsSlug) payload.workspace_slug = wsSlug;
+
+          fetch("/api/v1/orbit/templates/apply", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify(payload),
+          })
+            .then(function (r) {
+              return r.json().then(function (d) {
+                return { ok: r.ok, status: r.status, data: d };
+              });
+            })
+            .then(function (res) {
+              if (!res.ok) {
+                throw new Error(
+                  (res.data && (res.data.error || res.data.message || res.data.detail)) ||
+                    (res.status === 401 ? "Sign in to Saturn first to apply templates." : "Failed to apply template")
+                );
+              }
+              if (res.data && res.data.url) {
+                window.location.href = res.data.url;
+              }
+            })
+            .catch(function (err) {
+              target.removeAttribute("disabled");
+              if (statusEl) {
+                statusEl.style.color = "#ef4444";
+                statusEl.textContent = err instanceof Error ? err.message : "Failed to apply template";
+              }
+            });
+        };
+      }
+
+      if (templatesCache) {
+        render(templatesCache);
+        return;
+      }
+
+      fetch("/api/v1/orbit/templates", { credentials: "include" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("Failed to load templates");
+          return r.json();
+        })
+        .then(function (data) {
+          templatesCache = Array.isArray(data.templates) ? data.templates : [];
+          render(templatesCache);
+        })
+        .catch(function (err) {
+          var gridEl = document.getElementById("orbit-tpl-grid");
+          if (gridEl) {
+            gridEl.textContent = err instanceof Error ? err.message : "Failed to load templates";
+          }
+        });
+    }
+
+    templatesBtn.addEventListener("click", openTemplatesModal);
 
     themeBtn.addEventListener("click", function () {
       var open = pop.style.display !== "none";

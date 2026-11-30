@@ -434,7 +434,7 @@ async fn csat_download(
             format!("{agent} ({agent_email})")
         };
         let link = conv
-            .map(|c| format!("/app/accounts/{a}/conversations/{c}"))
+            .map(|c| format!("/pulsar/accounts/{a}/conversations/{c}"))
             .unwrap_or_default();
         let cells = [
             agent_cell,

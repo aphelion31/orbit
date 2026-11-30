@@ -260,12 +260,20 @@ export default function Login() {
                 >
                   {t("LOGIN.PASSWORD.LABEL")}
                 </label>
-                <Link
-                  className="text-xs font-medium text-n-brand hover:underline"
-                  to="/auth/reset/password"
-                >
-                  {t("LOGIN.FORGOT_PASSWORD")}
-                </Link>
+                <div className="flex items-center gap-3">
+                  <Link
+                    className="text-xs font-medium text-n-brand hover:underline"
+                    to="/auth/verify-email"
+                  >
+                    Verify OTP
+                  </Link>
+                  <Link
+                    className="text-xs font-medium text-n-brand hover:underline"
+                    to="/auth/reset/password"
+                  >
+                    {t("LOGIN.FORGOT_PASSWORD")}
+                  </Link>
+                </div>
               </div>
               <input
                 id="login-password"

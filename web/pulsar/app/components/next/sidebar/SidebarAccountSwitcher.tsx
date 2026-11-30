@@ -12,7 +12,7 @@ export type SidebarAccountSwitcherProps = {
 export function Logo({ className = "size-4" }: { className?: string }) {
   return (
     <img
-      src="/app/brand-assets/logo_thumbnail.svg"
+      src="/pulsar/brand-assets/logo_thumbnail.svg"
       alt="Orbit"
       className={className}
     />
@@ -88,7 +88,7 @@ export default function SidebarAccountSwitcher({
 
       {/* Switcher Dropdown */}
       {open && showSwitcher && (
-        <div className="absolute top-full left-0 mt-1 z-50 min-w-72 rounded-xl bg-n-solid-1 shadow-lg border border-n-weak p-2">
+        <div className="absolute top-full left-0 mt-1 z-50 w-[min(18rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] rounded-xl bg-n-solid-1 shadow-lg border border-n-weak p-2">
           <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wider text-n-slate-11">
             Switch account
           </div>
