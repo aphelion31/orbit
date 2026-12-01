@@ -134,10 +134,15 @@ async fn load_config(db: &PgPool, key: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-async fn signup_enabled(db: &PgPool) -> (bool, String) {
-    let raw = load_config(db, "ENABLE_ACCOUNT_SIGNUP", "false").await;
+pub(crate) async fn signup_enabled(db: &PgPool) -> (bool, String) {
+    let raw = load_config(db, "ENABLE_ACCOUNT_SIGNUP", "true").await;
     let enabled = !raw.eq_ignore_ascii_case("false");
     (enabled, raw)
+}
+
+pub(crate) async fn require_approval(db: &PgPool) -> bool {
+    let raw = load_config(db, "REQUIRE_SUPERADMIN_APPROVAL", "true").await;
+    !raw.eq_ignore_ascii_case("false")
 }
 
 fn api_only_signup(raw_signup_cfg: &str) -> bool {
@@ -230,7 +235,7 @@ pub(crate) async fn send_confirmation_email(
 ) {
     let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
     let mut link = format!(
-        "{}/app/auth/confirmation?confirmation_token={token}",
+        "{}/pulsar/auth/confirmation?confirmation_token={token}",
         base.trim_end_matches('/')
     );
     if let Some(r) = redirect_url.filter(|s| !s.is_empty()) {
@@ -253,6 +258,43 @@ pub(crate) async fn send_confirmation_email(
             to = email,
             "SMTP_ADDRESS not set; confirmation email not sent"
         );
+    }
+}
+
+fn generate_otp_code() -> String {
+    use rand::RngCore;
+    let n = rand::rngs::OsRng.next_u32() % 1_000_000;
+    format!("{n:06}")
+}
+
+pub(crate) async fn issue_and_send_otp(
+    db: &PgPool,
+    user_id: i64,
+    email: &str,
+    name: &str,
+) -> Result<bool, ApiError> {
+    let norm = email.trim().to_lowercase();
+    let otp = generate_otp_code();
+    let code_hash = crate::auth::reset_digest(&format!("otp:{norm}:{otp}"));
+    sqlx::query(
+        "INSERT INTO pulsar_email_otps (email, user_id, code_hash, expires_at, attempts, created_at)
+         VALUES ($1, $2, $3, now() + interval '15 minutes', 0, now())
+         ON CONFLICT (email) DO UPDATE
+         SET user_id = EXCLUDED.user_id, code_hash = EXCLUDED.code_hash,
+             expires_at = EXCLUDED.expires_at, attempts = 0, created_at = now()",
+    )
+    .bind(&norm)
+    .bind(user_id)
+    .bind(&code_hash)
+    .execute(db)
+    .await?;
+
+    match crate::mailer::send_otp(db, &norm, name, &otp).await {
+        Ok(sent) => Ok(sent),
+        Err(e) => {
+            tracing::error!(to = %norm, error = %e, "OTP email delivery failed");
+            Ok(false)
+        }
     }
 }
 
@@ -339,6 +381,13 @@ async fn create_account_inner(
     };
     let custom_attrs = json!({ "onboarding_step": onboarding_step });
 
+    let need_approval = if current_user.is_none() {
+        require_approval(db).await
+    } else {
+        false
+    };
+    let approval_status = if need_approval { "pending" } else { "approved" };
+
     let mut tx = db.begin().await?;
     let account_id: i64 = sqlx::query_scalar(
         "INSERT INTO accounts (name, locale, feature_flags, feature_flags_ext_1, custom_attributes, created_at, updated_at)
@@ -360,14 +409,15 @@ async fn create_account_inner(
         let ctok = random_token(20);
         let pubsub = uuid::Uuid::new_v4().simple().to_string();
         let uid: i64 = sqlx::query_scalar(
-            "INSERT INTO users (provider, uid, encrypted_password, name, email, confirmation_token, confirmation_sent_at, pubsub_token, tokens, created_at, updated_at)
-             VALUES ('email', $1, $2, $3, $1, $4, now(), $5, '{}', now(), now()) RETURNING id::bigint",
+            "INSERT INTO users (provider, uid, encrypted_password, name, email, confirmation_token, confirmation_sent_at, pubsub_token, tokens, approval_status, created_at, updated_at)
+             VALUES ('email', $1, $2, $3, $1, $4, now(), $5, '{}', $6, now(), now()) RETURNING id::bigint",
         )
         .bind(&email)
         .bind(&hash)
         .bind(user_full_name)
         .bind(&ctok)
         .bind(&pubsub)
+        .bind(approval_status)
         .fetch_one(&mut *tx)
         .await?;
         sqlx::query(
@@ -393,11 +443,12 @@ async fn create_account_inner(
 
     tx.commit().await?;
 
-    if let Some(ref ctok) = confirmation_token {
-        send_confirmation_email(&email, user_full_name, ctok, None).await;
+    let mut smtp_configured = false;
+    if let Some(ref _ctok) = confirmation_token {
+        smtp_configured = issue_and_send_otp(db, user_id, &email, user_full_name).await?;
     }
 
-    if is_v2 || current_user.is_some() || api_only_signup(&raw_cfg) {
+    if current_user.is_some() || (!confirmation_token.is_some() && (is_v2 || api_only_signup(&raw_cfg))) {
         let (uid_str, tokens): (String, Option<Value>) =
             sqlx::query_as("SELECT uid, tokens::jsonb FROM users WHERE id = $1")
                 .bind(user_id)
@@ -412,7 +463,17 @@ async fn create_account_inner(
         )
             .into_response())
     } else {
-        Ok(Json(json!({ "email": email })).into_response())
+        Ok((
+            StatusCode::CREATED,
+            Json(json!({
+                "email": email,
+                "requires_otp": true,
+                "approval_status": approval_status,
+                "smtp_configured": smtp_configured,
+                "message": "Akun dibuat. Masukkan kode OTP 6 digit yang dikirim ke email kamu; persetujuan SuperAdmin diperlukan sebelum masuk."
+            })),
+        )
+            .into_response())
     }
 }
 
@@ -471,6 +532,144 @@ pub async fn confirm(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiRe
         Json(json!({ "data": data })),
     )
         .into_response())
+}
+
+/// POST /auth/verify_otp {email, otp_code}
+pub async fn verify_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiResult<Response> {
+    let email = body["email"].as_str().unwrap_or("").trim().to_lowercase();
+    let code = body["otp_code"]
+        .as_str()
+        .or_else(|| body["code"].as_str())
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    if email.is_empty() || code.len() != 6 || !code.chars().all(|c| c.is_ascii_digit()) {
+        return Ok(msg_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Masukkan email dan kode OTP 6 digit yang valid",
+        ));
+    }
+
+    let row: Option<(i64, String, i32)> = sqlx::query_as(
+        "SELECT user_id, code_hash, attempts
+         FROM pulsar_email_otps
+         WHERE email = $1 AND expires_at > now()",
+    )
+    .bind(&email)
+    .fetch_optional(&db)
+    .await?;
+
+    let Some((user_id, expected_hash, attempts)) = row else {
+        return Ok(msg_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Kode OTP sudah kedaluwarsa atau tidak ditemukan. Silakan kirim ulang OTP.",
+        ));
+    };
+
+    let candidate_hash = crate::auth::reset_digest(&format!("otp:{email}:{code}"));
+    if candidate_hash != expected_hash {
+        if attempts + 1 >= 5 {
+            sqlx::query("DELETE FROM pulsar_email_otps WHERE email = $1")
+                .bind(&email)
+                .execute(&db)
+                .await?;
+            return Ok(msg_err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Terlalu banyak percobaan OTP salah. Silakan minta kode OTP baru.",
+            ));
+        }
+        sqlx::query("UPDATE pulsar_email_otps SET attempts = attempts + 1 WHERE email = $1")
+            .bind(&email)
+            .execute(&db)
+            .await?;
+        return Ok(msg_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Kode OTP tidak cocok",
+        ));
+    }
+
+    sqlx::query("DELETE FROM pulsar_email_otps WHERE email = $1")
+        .bind(&email)
+        .execute(&db)
+        .await?;
+    sqlx::query(
+        "UPDATE users SET confirmed_at = COALESCE(confirmed_at, now()), confirmation_token = NULL, updated_at = now()
+         WHERE id = $1",
+    )
+    .bind(user_id)
+    .execute(&db)
+    .await?;
+
+    let (uid, tokens, approval_status): (String, Option<Value>, String) = sqlx::query_as(
+        "SELECT uid, tokens::jsonb, approval_status FROM users WHERE id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(&db)
+    .await?;
+
+    if approval_status == "pending" {
+        return Ok(Json(json!({
+            "verified": true,
+            "approval_status": "pending",
+            "message": "Email berhasil diverifikasi! Akun kamu sedang menunggu persetujuan SuperAdmin."
+        }))
+        .into_response());
+    }
+    if approval_status == "rejected" {
+        return Ok(msg_err(
+            StatusCode::FORBIDDEN,
+            "Pendaftaran akun kamu ditolak oleh SuperAdmin.",
+        ));
+    }
+
+    let (client, auth_tok, expiry) = issue_token(&db, user_id, tokens).await?;
+    let data = crate::auth::user_json(&db, user_id).await?;
+    Ok((
+        auth_headers(&uid, &client, &auth_tok, expiry),
+        Json(json!({
+            "verified": true,
+            "approval_status": "approved",
+            "data": data
+        })),
+    )
+        .into_response())
+}
+
+/// POST /auth/resend_otp {email}
+pub async fn resend_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiResult<Response> {
+    let email = body["email"].as_str().unwrap_or("").trim().to_lowercase();
+    if email.is_empty() {
+        return Ok(msg_err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Email tidak boleh kosong",
+        ));
+    }
+    if let Some(retry_after) =
+        crate::auth::check_window_rate_limit(&db, &format!("otp_resend:{email}"), 600, 3).await
+    {
+        return Ok(msg_err(
+            StatusCode::TOO_MANY_REQUESTS,
+            &format!("Terlalu sering meminta OTP. Coba lagi dalam {retry_after} detik."),
+        ));
+    }
+
+    let row: Option<(i64, String, Option<chrono::NaiveDateTime>)> = sqlx::query_as(
+        "SELECT id::bigint, name, confirmed_at FROM users WHERE lower(email) = $1 AND provider = 'email'",
+    )
+    .bind(&email)
+    .fetch_optional(&db)
+    .await?;
+
+    let mut smtp_configured = crate::mailer::configured_db(&db).await;
+    if let Some((uid, name, None)) = row {
+        smtp_configured = issue_and_send_otp(&db, uid, &email, &name).await?;
+    }
+    Ok(Json(json!({
+        "ok": true,
+        "smtp_configured": smtp_configured,
+        "message": "Jika email terdaftar dan belum diverifikasi, kode OTP 6 digit telah dikirim."
+    }))
+    .into_response())
 }
 
 /// POST /resend_confirmation {email, h_captcha_client_response?}

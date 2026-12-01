@@ -195,7 +195,7 @@ pub(crate) enum App {
 pub(crate) fn base(st: &AppState, app: App) -> String {
     let w = st.cfg.web_url.trim_end_matches('/');
     match app {
-        App::Web => w.to_string(),
+        App::Web => format!("{w}/saturn"),
         App::Space => format!("{w}/spaces/"),
         App::Admin => format!("{w}/god-mode/"),
     }
@@ -284,8 +284,13 @@ pub(crate) fn redirect_url(st: &AppState, app: App, next: &str, params: &[(&str,
     let b = base(st, app);
     let b = b.trim_end_matches('/');
     let mut q = url::form_urlencoded::Serializer::new(String::new());
-    if !next.is_empty() {
-        q.append_pair("next_path", next);
+    let clean_next = if app == App::Web {
+        next.strip_prefix("/saturn").unwrap_or(next)
+    } else {
+        next
+    };
+    if !clean_next.is_empty() && clean_next != "/" {
+        q.append_pair("next_path", clean_next);
     }
     for (k, v) in params {
         q.append_pair(k, v);

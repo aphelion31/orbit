@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import Button from "~/components/next/Button";
 import { acct, api } from "~/lib/api";
@@ -64,6 +64,8 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
     subscription_verified?: boolean;
     callback_url?: string;
   } | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const autoStartedInboxRef = useRef<number | null>(null);
 
   const fetchStatus = useCallback(async () => {
     if (!isWeb) return;
@@ -81,12 +83,42 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
   }, [fetchStatus, isWeb]);
 
   useEffect(() => {
+    if (
+      !isWeb ||
+      !status ||
+      status.connected ||
+      status.qr_svg ||
+      status.state !== "disconnected" ||
+      autoStartedInboxRef.current === inbox.id
+    ) {
+      return;
+    }
+    autoStartedInboxRef.current = inbox.id;
+    void api<WaWebStatus>(`${base}/whatsapp/web/${inbox.id}/reconnect`, {
+      method: "POST",
+      json: {},
+    })
+      .then((next) => setStatus(next))
+      .catch(() => {});
+  }, [base, inbox.id, isWeb, status]);
+
+  useEffect(() => {
     if (!isWeb || status?.connected) return;
     const timer = setInterval(() => {
       void fetchStatus();
     }, 2500);
     return () => clearInterval(timer);
   }, [fetchStatus, isWeb, status?.connected]);
+
+  async function copyText(key: string, value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedField(key);
+      setTimeout(() => setCopiedField(null), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   async function handleReconnect(withPairCode: boolean) {
     setLoading(true);
@@ -182,11 +214,20 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
     ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(status.qr_svg)}`
     : null;
 
+  const webhookCallbackUrl =
+    webhookStatus?.callback_url ||
+    (typeof window !== "undefined" && inbox.phone_number
+      ? `${window.location.origin}/webhooks/whatsapp/${inbox.phone_number}`
+      : inbox.phone_number
+        ? `/webhooks/whatsapp/${inbox.phone_number}`
+        : "—");
+  const webhookVerifyToken = String(inbox.provider_config?.webhook_verify_token ?? "—");
+
   return (
-    <div className="grid max-w-2xl gap-6">
+    <div className="grid w-full min-w-0 max-w-2xl gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-n-weak bg-n-solid-1 p-4">
-        <div>
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-n-slate-12">
               {isWeb ? "WhatsApp Biasa (Scan QR · Linked Device)" : "WhatsApp Cloud API (Meta)"}
             </span>
@@ -246,17 +287,21 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
                 </div>
               </div>
             ) : (
-              <div className="mt-4 grid gap-4 sm:grid-cols-[260px_1fr]">
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[240px_1fr]">
                 <div className="flex flex-col items-center justify-center rounded-xl border border-n-weak bg-white p-4">
                   {qrImgSrc ? (
-                    <img src={qrImgSrc} alt="WhatsApp QR Code" className="h-56 w-56" />
+                    <img
+                      src={qrImgSrc}
+                      alt="WhatsApp QR Code"
+                      className="aspect-square w-full max-w-[224px]"
+                    />
                   ) : (
-                    <div className="flex h-56 w-56 items-center justify-center text-center text-xs text-n-slate-11">
+                    <div className="flex aspect-square w-full max-w-[224px] items-center justify-center text-center text-xs text-n-slate-11">
                       Waiting for WhatsApp QR code...
                     </div>
                   )}
                 </div>
-                <div className="flex flex-col justify-between gap-3 text-sm">
+                <div className="flex min-w-0 flex-col justify-between gap-3 text-sm">
                   <div>
                     <p className="font-medium text-n-slate-12">Scan via WhatsApp on your phone:</p>
                     <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-n-slate-11">
@@ -274,12 +319,12 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
                     )}
                   </div>
                   <div className="flex flex-col gap-2">
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2 sm:flex-row">
                       <input
                         value={pairPhone}
                         onChange={(e) => setPairPhone(e.target.value)}
                         placeholder="6281234567890 (optional pair code)"
-                        className="h-9 flex-1 rounded-lg border border-n-weak bg-n-background px-3 text-xs font-mono"
+                        className="h-9 min-w-0 flex-1 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-xs"
                       />
                       <Button
                         outline
@@ -290,7 +335,7 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
                         label="Pair Code"
                       />
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         solid
                         blue
@@ -368,45 +413,62 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
             </div>
             {showCloudSwitch && (
               <form onSubmit={handleSwitchToCloud} className="mt-4 grid gap-3">
-                <input
-                  required
-                  value={wabaId}
-                  onChange={(e) => setWabaId(e.target.value)}
-                  placeholder="WhatsApp Business Account ID (WABA ID)"
-                  className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono"
-                />
-                <input
-                  required
-                  value={phoneNumberId}
-                  onChange={(e) => setPhoneNumberId(e.target.value)}
-                  placeholder="Phone Number ID"
-                  className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono"
-                />
-                <input
-                  required
-                  value={accessToken}
-                  onChange={(e) => setAccessToken(e.target.value)}
-                  placeholder="Permanent Access Token"
-                  className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono"
-                />
-                <input
-                  value={appSecret}
-                  onChange={(e) => setAppSecret(e.target.value)}
-                  placeholder="App Secret (recommended for webhook verification)"
-                  className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono"
-                />
+                <div className="rounded-lg border border-n-weak bg-n-background p-3 text-xs text-n-slate-11">
+                  Salin <strong>WABA ID</strong>, <strong>Phone Number ID</strong>, dan{" "}
+                  <strong>Permanent Access Token</strong> dari{" "}
+                  <strong>Meta Developer Console → WhatsApp → API Setup</strong>.
+                </div>
+                <label className="grid gap-1 text-xs">
+                  <span className="font-medium text-n-slate-12">WABA ID</span>
+                  <input
+                    required
+                    value={wabaId}
+                    onChange={(e) => setWabaId(e.target.value)}
+                    placeholder="WhatsApp Business Account ID (WABA ID)"
+                    className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs">
+                  <span className="font-medium text-n-slate-12">Phone Number ID</span>
+                  <input
+                    required
+                    value={phoneNumberId}
+                    onChange={(e) => setPhoneNumberId(e.target.value)}
+                    placeholder="Phone Number ID"
+                    className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs">
+                  <span className="font-medium text-n-slate-12">Permanent Access Token</span>
+                  <input
+                    required
+                    value={accessToken}
+                    onChange={(e) => setAccessToken(e.target.value)}
+                    placeholder="Permanent Access Token"
+                    className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                  />
+                </label>
+                <label className="grid gap-1 text-xs">
+                  <span className="font-medium text-n-slate-12">App Secret (optional)</span>
+                  <input
+                    value={appSecret}
+                    onChange={(e) => setAppSecret(e.target.value)}
+                    placeholder="App Secret (recommended for webhook verification)"
+                    className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                  />
+                </label>
                 {preview && (
                   <div className="rounded-lg border border-n-teal-6 bg-n-teal-2 p-2.5 text-xs text-n-teal-11">
                     Verified: {preview.display_phone_number} ({preview.suggested_inbox_name})
                   </div>
                 )}
-                <div className="flex justify-end gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
                   <Button
                     outline
                     slate
                     sm
                     type="button"
-                    disabled={loading}
+                    disabled={loading || !wabaId.trim() || !phoneNumberId.trim() || !accessToken.trim()}
                     onClick={handlePreviewCloud}
                     label="Preview & Verify"
                   />
@@ -427,20 +489,50 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
         <div className="rounded-xl border border-n-weak bg-n-solid-1 p-5 text-sm">
           <h3 className="font-semibold text-n-slate-12">Meta Cloud API Configuration</h3>
           <dl className="mt-3 grid gap-2 text-xs">
-            <div className="flex justify-between gap-4 border-b border-n-weak py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-n-weak py-1.5">
               <dt className="text-n-slate-10">WABA ID</dt>
-              <dd className="font-mono text-n-slate-12">
+              <dd className="break-all font-mono text-n-slate-12">
                 {String(inbox.provider_config?.business_account_id ?? "—")}
               </dd>
             </div>
-            <div className="flex justify-between gap-4 border-b border-n-weak py-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-n-weak py-1.5">
               <dt className="text-n-slate-10">Phone Number ID</dt>
-              <dd className="font-mono text-n-slate-12">
+              <dd className="break-all font-mono text-n-slate-12">
                 {String(inbox.provider_config?.phone_number_id ?? "—")}
               </dd>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-n-weak py-1.5">
+              <dt className="text-n-slate-10">Webhook Callback URL</dt>
+              <dd className="flex min-w-0 items-center gap-2">
+                <span className="break-all font-mono text-n-slate-12">{webhookCallbackUrl}</span>
+                {webhookCallbackUrl !== "—" && (
+                  <button
+                    type="button"
+                    onClick={() => void copyText("callback", webhookCallbackUrl)}
+                    className="shrink-0 rounded border border-n-weak px-2 py-0.5 text-[11px] font-medium text-n-blue-11 hover:bg-n-alpha-2"
+                  >
+                    {copiedField === "callback" ? "Copied" : "Copy"}
+                  </button>
+                )}
+              </dd>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-n-weak py-1.5">
+              <dt className="text-n-slate-10">Webhook Verify Token</dt>
+              <dd className="flex min-w-0 items-center gap-2">
+                <span className="break-all font-mono text-n-slate-12">{webhookVerifyToken}</span>
+                {webhookVerifyToken !== "—" && (
+                  <button
+                    type="button"
+                    onClick={() => void copyText("verify", webhookVerifyToken)}
+                    className="shrink-0 rounded border border-n-weak px-2 py-0.5 text-[11px] font-medium text-n-blue-11 hover:bg-n-alpha-2"
+                  >
+                    {copiedField === "verify" ? "Copied" : "Copy"}
+                  </button>
+                )}
+              </dd>
+            </div>
           </dl>
-          {inbox.provider_config?.source === "manual_setup_v2" && (
+          {inbox.provider_config?.source === "manual_setup_v2" ? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <Button
                 outline
@@ -487,6 +579,11 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
                 label="Re-subscribe Webhook"
               />
             </div>
+          ) : (
+            <p className="mt-4 text-xs text-n-slate-11">
+              Configured via Embedded Signup. Gunakan Webhook Callback URL &amp; Verify Token di atas
+              pada Meta Developer Dashboard bila perlu verifikasi ulang.
+            </p>
           )}
           {webhookStatus && (
             <p className="mt-3 text-xs text-n-slate-11">

@@ -13,10 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 ARG CARGO_BUILD_JOBS
-ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
-RUN cargo build --release --locked --bin orbit
+RUN if [ -n "$CARGO_BUILD_JOBS" ]; then \
+      CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" cargo build --release --locked --bin orbit; \
+    else \
+      cargo build --release --locked --bin orbit; \
+    fi
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \

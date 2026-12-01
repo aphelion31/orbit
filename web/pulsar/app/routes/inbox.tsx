@@ -38,7 +38,7 @@ import {
   type Label,
   type Message,
 } from "~/lib/api";
-import { bytes, clock, timeAgo } from "~/lib/format";
+import { bytes, clock, exactTimestamp, timeAgo } from "~/lib/format";
 import type { ShellCtx } from "./shell";
 
 const TABS = [
@@ -980,7 +980,12 @@ function Bubble({
       <li className="py-1 text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full bg-n-slate-3/60 px-3 py-0.5 text-xs text-n-slate-11">
           {m.content}
-          <span className="font-mono text-[10px] text-n-slate-10">{clock(m.created_at)}</span>
+          <span
+            className="font-mono text-[10px] text-n-slate-10"
+            title={exactTimestamp(m.created_at, true)}
+          >
+            {clock(m.created_at)}
+          </span>
         </span>
       </li>
     );
@@ -1007,7 +1012,7 @@ function Bubble({
 
       <div
         onContextMenu={!m.content_attributes?.deleted ? onContextMenu : undefined}
-        className={`relative max-w-[36rem] rounded-2xl px-3.5 py-2.5 shadow-2xs ${tone} ${out ? "rounded-br-sm" : "rounded-bl-sm"}`}
+        className={`relative max-w-[min(36rem,85%)] rounded-2xl px-3.5 py-2.5 shadow-2xs ${tone} ${out ? "rounded-br-sm" : "rounded-bl-sm"}`}
       >
         {/* Hover Quick Toolbar */}
         {!m.content_attributes?.deleted && (
@@ -1104,6 +1109,7 @@ function Bubble({
         )}
 
         <p
+          title={exactTimestamp(m.created_at, true)}
           className={`mt-1 flex items-center gap-1 font-mono text-[10px] ${
             out && !m.private ? "text-white/75" : "text-n-slate-10"
           }`}

@@ -1,5 +1,6 @@
 mod auth_bridge;
 mod bridge;
+mod templates;
 mod theme;
 
 use axum::{
@@ -61,6 +62,7 @@ pub fn build_router(state: OrbitState) -> Router {
     let orbit_api = Router::new()
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
+        .nest("/api/v1/orbit/templates", templates::routes())
         .nest("/api/v1/orbit", theme::routes())
         .with_state(state.clone());
 
@@ -172,6 +174,12 @@ async fn main() -> anyhow::Result<()> {
             pulsar::seed::run(&pulsar_db, seed_args).await?;
             saturn::users::seed(&saturn_state, seed_args).await?;
             bridge::seed_default_hook(&orbit_state).await?;
+            templates::seed_default_examples(&orbit_state, None).await?;
+            return Ok(());
+        }
+        Some("seed-templates") => {
+            let ws_slug = args.get(2).map(String::as_str);
+            templates::seed_default_examples(&orbit_state, ws_slug).await?;
             return Ok(());
         }
         _ => {}
@@ -182,7 +190,7 @@ async fn main() -> anyhow::Result<()> {
     bridge::spawn_status_sync(orbit_state.clone());
 
     let addr = env("BIND", "0.0.0.0:3000");
-    tracing::info!("orbit listening on {addr} (CS Desk at /app/, Backlog at /)");
+    tracing::info!("orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/)");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
         listener,

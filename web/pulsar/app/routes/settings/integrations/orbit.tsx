@@ -154,7 +154,7 @@ export default function OrbitIntegrationPage() {
           </p>
         </div>
         <a
-          href="/"
+          href="/saturn/"
           className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-n-weak bg-n-solid-1 px-3 text-xs font-medium text-n-slate-12 hover:bg-n-alpha-2"
         >
           Open Saturn Backlog <ExternalLink className="size-3.5" />
@@ -172,7 +172,7 @@ export default function OrbitIntegrationPage() {
       ) : !meta || meta.workspaces.length === 0 ? (
         <div className="max-w-xl rounded-xl border border-n-weak bg-n-solid-1 p-6 text-sm text-n-slate-11">
           No Saturn workspace found yet. Open{" "}
-          <a href="/" className="font-medium text-n-brand underline">
+          <a href="/saturn/" className="font-medium text-n-brand underline">
             Saturn
           </a>{" "}
           to create a workspace and project first.

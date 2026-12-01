@@ -83,7 +83,7 @@ pub async fn global_config(db: &PgPool) -> Map<String, Value> {
         out.insert(k.to_string(), v);
     }
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
-    out.insert("APP_VERSION".into(), json!("4.20.1"));
+    out.insert("APP_VERSION".into(), json!("4.20.2"));
     out.insert("IS_ENTERPRISE".into(), json!(true));
     if out
         .get("INSTALLATION_PRICING_PLAN")
@@ -115,7 +115,7 @@ pub async fn global_config(db: &PgPool) -> Map<String, Value> {
     out
 }
 
-pub async fn api_info() -> Json<Value> {
+pub async fn api_info(axum::extract::State(db): axum::extract::State<PgPool>) -> Json<Value> {
     let google_enabled = std::env::var("GOOGLE_OAUTH_CLIENT_ID")
         .ok()
         .is_some_and(|v| !v.trim().is_empty());
@@ -123,6 +123,9 @@ pub async fn api_info() -> Json<Value> {
     if google_enabled {
         login_methods.push("google_oauth2");
     }
+    let signup_enabled = crate::registration::signup_enabled(&db).await.0;
+    let require_approval = crate::registration::require_approval(&db).await;
+    let smtp_configured = crate::mailer::configured_db(&db).await;
     Json(json!({
         "version": env!("CARGO_PKG_VERSION"),
         "app": "pulsar",
@@ -131,6 +134,9 @@ pub async fn api_info() -> Json<Value> {
         "vapid_public_key": crate::web_push::vapid_public_key(),
         "google_oauth_enabled": google_enabled,
         "allowed_login_methods": login_methods,
+        "signup_enabled": signup_enabled,
+        "require_approval": require_approval,
+        "smtp_configured": smtp_configured,
     }))
 }
 

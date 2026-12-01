@@ -45,6 +45,8 @@ PROTECTED_ORBIT_ONLY = {
     "crates/pulsar/src/channels/whatsapp_web.rs",
     "crates/pulsar/src/channels/whatsapp_web_store.rs",
     "crates/pulsar/migrations/0009_whatsapp_web_store.sql",
+    "crates/pulsar/migrations/0010_signup_otp_approval.sql",
+    "crates/orbit/src/templates.rs",
     "crates/saturn/src/lib.rs",
     "web/pulsar/app/components/next/conversation/OrbitBugModal.tsx",
     "web/pulsar/app/components/next/inbox/WhatsAppChannelSettings.tsx",
@@ -138,6 +140,21 @@ def reapply_saturn_web_patches() -> None:
         r"\(0,\2\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
         r"children:\(0,\2\.jsx\)\([^,]+,\{\}\)\}\)\}\)"
     )
+    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html"))):
+        txt = Path(p).read_text()
+        new_txt = txt.replace('"basename":"/"', '"basename":"/saturn"')
+        if new_txt != txt:
+            Path(p).write_text(new_txt)
+            print(f"✔ re-applied Saturn basename=/saturn in {Path(p).relative_to(ROOT)}")
+
+    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/issue.service-*.js"))):
+        txt = Path(p).read_text()
+        old = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
+        new = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/saturn`&&e!==`/saturn/`){let n=e.replace(/^\\/saturn/,``);window.location.replace(`/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
+        if old in txt:
+            Path(p).write_text(txt.replace(old, new))
+            print(f"✔ re-applied Saturn 401 redirect base in {Path(p).relative_to(ROOT)}")
+
     for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js"))):
         txt = Path(p).read_text()
         new_txt, count = hydrate_re.subn(r"\1=n(function(){return(0,\2.jsx)(`div`,{})})", txt)
