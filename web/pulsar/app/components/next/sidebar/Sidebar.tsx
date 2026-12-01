@@ -449,7 +449,7 @@ export default function Sidebar({
             name: "Settings Inboxes",
             label: "Inboxes",
             icon: "i-lucide-inbox",
-            to: `${acctPrefix}/settings/inboxes`,
+            to: `${acctPrefix}/settings/inboxes/list`,
           },
           {
             name: "Settings Templates",
@@ -557,10 +557,10 @@ export default function Sidebar({
       )}
       <aside
         className={`bg-n-surface-2 md:bg-n-background flex flex-col text-sm pb-px shrink-0 h-full border-r border-n-weak select-none fixed inset-y-0 left-0 z-50 md:relative md:z-auto transition-transform duration-200 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
+          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0 md:transform-none"
         }`}
         style={{
-          width: `${isCollapsed ? MIN_WIDTH : sidebarWidth}px`,
+          width: mobileOpen ? "min(280px, 88vw)" : `${isCollapsed ? MIN_WIDTH : sidebarWidth}px`,
           transition: isResizing
             ? "none"
             : "width 150ms ease-out, transform 200ms ease-out",
@@ -674,7 +674,7 @@ export default function Sidebar({
         {/* Saturn Backlog Switcher + Bottom Profile section */}
         <section className="mt-auto shrink-0 border-t border-n-weak p-1">
           <a
-            href="/"
+            href="/saturn/"
             title="Switch to Saturn Backlog (Orbit)"
             className={`mb-1 flex items-center rounded-lg px-2 py-1.5 text-xs font-medium text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors ${
               isCollapsed ? "justify-center" : "justify-between gap-2"

@@ -37,14 +37,33 @@ pub async fn peer_header(mut req: Request<Body>, next: Next) -> Response {
 }
 
 /// The three Plane React Router apps, built as static SPAs (see scripts/build-web.sh):
-/// `web` at `/`, `admin` (god-mode) at `/god-mode`, `space` (public boards) at `/spaces`.
+/// `web` at `/saturn/` (with `/` redirecting to `/saturn/` and root `/assets/*` preserved), `admin` at `/god-mode`, `space` at `/spaces`.
 pub fn spa_routes(st: &AppState) -> Router<AppState> {
     let dir = |app: &str| st.cfg.web_dir.join(app).join("build/client");
     let spa = |app: &str| ServeDir::new(dir(app)).fallback(ServeFile::new(dir(app).join("index.html")));
+    let web_dir = dir("web");
+    let root_static = ServeDir::new(&web_dir)
+        .append_index_html_on_directories(false)
+        .fallback(axum::routing::get(|uri: axum::http::Uri| async move {
+            let path = uri.path();
+            let mut target = if path == "/" || path.is_empty() {
+                "/saturn/".to_string()
+            } else {
+                format!("/saturn{path}")
+            };
+            if let Some(q) = uri.query() {
+                target.push('?');
+                target.push_str(q);
+            }
+            axum::response::Redirect::temporary(&target)
+        }));
     Router::new()
+        .route("/", axum::routing::get(|| async { axum::response::Redirect::temporary("/saturn/") }))
+        .route("/saturn", axum::routing::get(|| async { axum::response::Redirect::to("/saturn/") }))
+        .nest_service("/saturn/", spa("web"))
         .nest_service("/god-mode", spa("admin"))
         .nest_service("/spaces", spa("space"))
-        .fallback_service(spa("web"))
+        .fallback_service(root_static)
 }
 
 pub async fn health() -> Json<serde_json::Value> {
@@ -127,7 +146,8 @@ pub async fn origin_check(State(st): State<AppState>, req: Request, next: Next) 
 /// Headers Plane's apps set through Next/React Router `headers()` exports and Django's middleware.
 pub async fn security_headers(req: Request<Body>, next: Next) -> Response {
     let allow_iframe = req.uri().path().starts_with("/widget")
-        || req.uri().path().starts_with("/app/widget");
+        || req.uri().path().starts_with("/app/widget")
+        || req.uri().path().starts_with("/pulsar/widget");
     let mut res = next.run(req).await;
     let h = res.headers_mut();
     for (k, v) in [

@@ -658,7 +658,7 @@ async fn create_issue(
 
     let actor_id = resolve_saturn_actor(&st.saturn.db, &user.email, workspace_id).await?;
     let conv_url = format!(
-        "{}/app/accounts/{}/conversations/{}",
+        "{}/pulsar/accounts/{}/conversations/{}",
         st.pulsar.frontend_url.trim_end_matches('/'),
         account_id,
         conv_disp_id
@@ -1029,9 +1029,9 @@ async fn create_issue(
 
     let identifier = format!("{project_identifier}-{seq_i32}");
     let issue_url = if target_mode == "intake" {
-        format!("/{workspace_slug}/projects/{project_id}/intake")
+        format!("/saturn/{workspace_slug}/projects/{project_id}/intake")
     } else {
-        format!("/{workspace_slug}/projects/{project_id}/issues/{issue_id}")
+        format!("/saturn/{workspace_slug}/projects/{project_id}/issues/{issue_id}")
     };
 
     if let Ok(conv) = pulsar::conversations::reload(&st.pulsar.db, conv_id).await {
@@ -1102,7 +1102,8 @@ async fn linked_issues(
         .get("conversation_id")
         .and_then(|s| s.parse::<i64>().ok())
         .ok_or_else(|| pulsar::common::ApiError::bad("conversation_id is required"))?;
-    let suffix = format!("%/app/accounts/{account_id}/conversations/{conv_disp_id}");
+    let suffix = format!("%/pulsar/accounts/{account_id}/conversations/{conv_disp_id}");
+    let legacy_suffix = format!("%/app/accounts/{account_id}/conversations/{conv_disp_id}");
 
     type Row = (
         Uuid,
@@ -1134,12 +1135,14 @@ async fn linked_issues(
               AND (l.metadata->>'account_id')::bigint = $1
               AND (l.metadata->>'conversation_display_id')::bigint = $2)
              OR l.url LIKE $3
+             OR l.url LIKE $4
            )
          ORDER BY l.created_at DESC",
     )
     .bind(account_id)
     .bind(conv_disp_id)
     .bind(&suffix)
+    .bind(&legacy_suffix)
     .fetch_all(&st.saturn.db)
     .await?;
 
@@ -1161,9 +1164,9 @@ async fn linked_issues(
                 is_intake,
             )| {
                 let url = if is_intake {
-                    format!("/{workspace_slug}/projects/{project_id}/intake")
+                    format!("/saturn/{workspace_slug}/projects/{project_id}/intake")
                 } else {
-                    format!("/{workspace_slug}/projects/{project_id}/issues/{id}")
+                    format!("/saturn/{workspace_slug}/projects/{project_id}/issues/{id}")
                 };
                 json!({
                     "link_id": link_id,
@@ -1202,7 +1205,8 @@ async fn unlink_issue(
         .ok_or_else(|| pulsar::common::ApiError::bad("conversation_id is required"))?;
     let link_id = parse_uuid_val(body.get("link_id"))
         .ok_or_else(|| pulsar::common::ApiError::bad("link_id is required"))?;
-    let suffix = format!("%/app/accounts/{account_id}/conversations/{conv_disp_id}");
+    let suffix = format!("%/pulsar/accounts/{account_id}/conversations/{conv_disp_id}");
+    let legacy_suffix = format!("%/app/accounts/{account_id}/conversations/{conv_disp_id}");
 
     let res = sqlx::query(
         "UPDATE issue_links SET deleted_at = now(), updated_at = now()
@@ -1212,12 +1216,14 @@ async fn unlink_issue(
               AND (metadata->>'account_id')::bigint = $2
               AND (metadata->>'conversation_display_id')::bigint = $3)
              OR url LIKE $4
+             OR url LIKE $5
            )",
     )
     .bind(link_id)
     .bind(account_id)
     .bind(conv_disp_id)
     .bind(&suffix)
+    .bind(&legacy_suffix)
     .execute(&st.saturn.db)
     .await?;
 

@@ -129,9 +129,9 @@ export default function SidebarProfileMenu({
       </button>
 
       {open && (
-        <div className="absolute bottom-full left-0 mb-2 z-50 w-72 rounded-xl bg-n-solid-1 shadow-xl border border-n-weak p-2">
+        <div className="absolute bottom-full left-0 mb-2 z-[60] w-[min(18rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-n-solid-1 shadow-xl border border-n-weak p-2">
           {/* Availability Switcher */}
-          <div className="px-2 py-1.5 border-b border-n-weak mb-1.5">
+          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1.5">
             <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
               Availability
             </div>
@@ -143,14 +143,14 @@ export default function SidebarProfileMenu({
                     key={a.key}
                     type="button"
                     onClick={() => void changeAvailability(a.key)}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                    className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
                       active
                         ? "bg-n-alpha-2 text-n-slate-12 ring-1 ring-n-weak"
                         : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
                     }`}
                   >
-                    <span className={`size-2 rounded-full ${a.dot}`} />
-                    {a.label}
+                    <span className={`size-2 shrink-0 rounded-full ${a.dot}`} />
+                    <span className="truncate">{a.label}</span>
                   </button>
                 );
               })}
@@ -158,10 +158,10 @@ export default function SidebarProfileMenu({
           </div>
 
           {/* Theme quick toggle */}
-          <div className="px-2 py-1.5 border-b border-n-weak mb-1">
-            <div className="mb-1.5 flex items-center justify-between">
+          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
-                <Palette className="size-3.5" /> Appearance
+                <Palette className="size-3.5 shrink-0" /> Appearance
               </span>
               <button
                 type="button"
@@ -169,7 +169,7 @@ export default function SidebarProfileMenu({
                   setOpen(false);
                   openCommandBar({ page: "appearance" });
                 }}
-                className="flex items-center gap-0.5 text-[11px] text-n-blue-11 hover:underline"
+                className="flex shrink-0 items-center gap-0.5 text-[11px] text-n-blue-11 hover:underline"
               >
                 ⌘K <ChevronRight className="size-3" />
               </button>
@@ -192,21 +192,20 @@ export default function SidebarProfileMenu({
                       setTheme(item.id);
                       setThemeState(item.id);
                     }}
-                    className={`flex items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-medium transition-colors ${
+                    className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
                       active
                         ? "bg-n-blue-3 text-n-blue-11 dark:bg-n-alpha-2 dark:text-n-slate-12"
                         : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
                     }`}
                   >
-                    <Icon className="size-3.5" />
-                    {item.label}
-                    {active && <Check className="size-3" />}
+                    <Icon className="size-3.5 shrink-0" />
+                    <span className="truncate">{item.label}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="mt-2 flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {ORBIT_THEME_PRESETS.map((p) => {
                   const active = orbitTheme.primary === p.primary;
                   return (
@@ -232,7 +231,7 @@ export default function SidebarProfileMenu({
               <Link
                 to={`/accounts/${accountId}/settings/integrations/orbit`}
                 onClick={() => setOpen(false)}
-                className="text-[11px] font-medium text-n-blue-11 hover:underline"
+                className="shrink-0 text-[11px] font-medium text-n-blue-11 hover:underline"
               >
                 Customize
               </Link>
@@ -240,10 +239,10 @@ export default function SidebarProfileMenu({
           </div>
 
           {/* Language selector */}
-          <div className="px-2 py-1.5 border-b border-n-weak mb-1">
-            <label className="flex items-center justify-between gap-2 text-xs text-n-slate-11">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
-                <Globe className="size-3.5" /> Language
+          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
+            <label className="flex min-w-0 items-center justify-between gap-2 text-xs text-n-slate-11">
+              <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
+                <Globe className="size-3.5 shrink-0" /> Language
               </span>
               <select
                 aria-label="Language"
@@ -253,7 +252,7 @@ export default function SidebarProfileMenu({
                   setLocaleState(next);
                   void setLocale(next);
                 }}
-                className="h-7 max-w-36 rounded-md border border-n-weak bg-n-background px-2 text-xs text-n-slate-12 outline-none focus:border-n-brand"
+                className="h-7 min-w-0 max-w-32 sm:max-w-36 rounded-md border border-n-weak bg-n-background px-2 text-xs text-n-slate-12 outline-none focus:border-n-brand"
               >
                 {SUPPORTED_LOCALES.map((l) => (
                   <option key={l.code} value={l.code}>

@@ -1007,7 +1007,7 @@ function Bubble({
 
       <div
         onContextMenu={!m.content_attributes?.deleted ? onContextMenu : undefined}
-        className={`relative max-w-[36rem] rounded-2xl px-3.5 py-2.5 shadow-2xs ${tone} ${out ? "rounded-br-sm" : "rounded-bl-sm"}`}
+        className={`relative max-w-[min(36rem,85%)] rounded-2xl px-3.5 py-2.5 shadow-2xs ${tone} ${out ? "rounded-br-sm" : "rounded-bl-sm"}`}
       >
         {/* Hover Quick Toolbar */}
         {!m.content_attributes?.deleted && (

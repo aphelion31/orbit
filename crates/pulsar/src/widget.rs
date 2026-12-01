@@ -923,9 +923,9 @@ async fn page(axum::extract::RawQuery(q): axum::extract::RawQuery) -> Response {
         )
         .finish();
     let target = if cleaned.is_empty() {
-        "/app/widget".to_string()
+        "/pulsar/widget".to_string()
     } else {
-        format!("/app/widget?{cleaned}")
+        format!("/pulsar/widget?{cleaned}")
     };
     let mut res = axum::response::Redirect::to(&target).into_response();
     let h = res.headers_mut();
@@ -1701,7 +1701,7 @@ mod tests {
             res.headers()
                 .get(header::LOCATION)
                 .and_then(|v| v.to_str().ok()),
-            Some("/app/widget?website_token=wt1&locale=en")
+            Some("/pulsar/widget?website_token=wt1&locale=en")
         );
         assert_eq!(
             res.headers()

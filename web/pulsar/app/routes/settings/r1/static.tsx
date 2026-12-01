@@ -22,7 +22,7 @@ export function NoAccounts() {
         className="mt-6 rounded-lg border border-n-weak px-4 py-2 text-sm"
         onClick={() => {
           clearSession();
-          location.assign("/app/login");
+          location.assign("/pulsar/login");
         }}
       >
         {t("APP_GLOBAL.NO_ACCOUNTS.LOGOUT")}

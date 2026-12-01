@@ -3919,13 +3919,13 @@ async fn mcp_oauth_callback(
     Query(q): Query<McpCallbackQuery>,
 ) -> Response {
     let Some(claims) = q.state.as_deref().and_then(verify_oauth_claims) else {
-        return Redirect::to("/app").into_response();
+        return Redirect::to("/pulsar").into_response();
     };
     let Some(account_id) = claims["account_id"].as_i64() else {
-        return Redirect::to("/app").into_response();
+        return Redirect::to("/pulsar").into_response();
     };
     let Some(server_id) = claims["mcp_server_id"].as_i64() else {
-        return Redirect::to("/app").into_response();
+        return Redirect::to("/pulsar").into_response();
     };
     let assistant_id: Option<i64> = sqlx::query_scalar(
         "SELECT assistant_id FROM captain_mcp_servers WHERE id = $1 AND account_id = $2",
@@ -3954,11 +3954,11 @@ async fn mcp_oauth_callback(
 
     let dest = if let Some(aid) = assistant_id {
         format!(
-            "/app/accounts/{account_id}/captain/{aid}/tools?mcp_server_id={server_id}&sign_in={status}"
+            "/pulsar/accounts/{account_id}/captain/{aid}/tools?mcp_server_id={server_id}&sign_in={status}"
         )
     } else {
         format!(
-            "/app/accounts/{account_id}/captain/tools?mcp_server_id={server_id}&sign_in={status}"
+            "/pulsar/accounts/{account_id}/captain/tools?mcp_server_id={server_id}&sign_in={status}"
         )
     };
     Redirect::to(&dest).into_response()

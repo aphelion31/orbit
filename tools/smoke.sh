@@ -17,6 +17,7 @@ ORG="OrbitCo"
 ORBIT_BIN="${ORBIT_BIN:-}"
 
 JAR="$(mktemp)"
+SA_JAR="$(mktemp)"
 P_HDR="$(mktemp)"
 LOG="$(mktemp)"
 SERVER_PID=""
@@ -26,7 +27,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -f "$JAR" "$P_HDR" "$LOG"
+  rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
 }
@@ -55,6 +56,7 @@ export SATURN_WEB_DIR="$ROOT/web/saturn"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_smoke"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_smoke"
 export WA_WEB_DISABLE_CONNECT=1
+export PULSAR_LOG_MAIL=1
 
 if [[ -z "$ORBIT_BIN" ]]; then
   echo "==> Building orbit binary"
@@ -91,12 +93,16 @@ assert h.get("pulsar") == "ok" and h.get("saturn") == "ok", h
 print("✔ /health OK:", h)
 PY
 
-curl -sf "$BASE/app/" | grep -qi "<!doctype html" || fail "GET /app/ missing HTML"
-curl -sf "$BASE/" | grep -qi "Saturn" || fail "GET / missing Saturn HTML"
+curl -sf "$BASE/pulsar/" | grep -qi "<!doctype html" || fail "GET /pulsar/ missing HTML"
+curl -sf "$BASE/saturn/" | grep -qi "Saturn" || fail "GET /saturn/ missing Saturn HTML"
+ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
+[[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/saturn/|/saturn/)$ ]] || fail "Expected 30x -> /saturn/ on GET /, got: $ROOT_LOC"
+APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
+[[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
 ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
-curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "Pulsar CS Desk" || fail "GET $ENTRY_JS missing Pulsar CS Desk switcher"
+curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "orbit-theme-bridge-js" || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
 curl -sf "$BASE/sdk.js" >/dev/null || fail "GET /sdk.js failed"
-echo "✔ SPAs (/app/, /) and /sdk.js OK"
+echo "✔ SPAs (/pulsar/, /saturn/), redirects (/, /app/), and /sdk.js OK"
 
 # Sign into Pulsar
 curl -sf -D "$P_HDR" -o /dev/null -H 'content-type: application/json' \
@@ -261,7 +267,7 @@ curl -sf -H "access-token: $EX_TOK" -H "client: $EX_CLI" -H "uid: $EX_UID" "$BAS
 echo "✔ 1x SSO Saturn -> Pulsar OK"
 
 # Attachment carry-over: upload PNG to Pulsar chat, push bug, download from Saturn
-PNG_TMP="$(mktemp /tmp/orbit_bug_XXXXXX.png)"
+PNG_TMP="$(mktemp /tmp/orbit_bug_XXXXXX)"
 python3 -c '
 import sys, zlib, struct
 def chunk(tag, data):
@@ -314,6 +320,8 @@ print("✔ Default Orbit theme is Orbit Jade (#2E9B78):", t)' "$DEF_THEME"
 THEME_JS=$(curl -sf "$BASE/api/v1/orbit/theme.js")
 grep -q "orbit-theme-override" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing override engine"
 grep -q "Pulsar CS Desk" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Pulsar CS Desk switcher"
+grep -q "/pulsar/" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing /pulsar/ link"
+grep -q "orbit-templates-btn" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-templates-btn"
 echo "✔ GET /api/v1/orbit/theme.js OK"
 
 UNAUTH_THEME_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' \
@@ -373,6 +381,112 @@ curl -sf "${AUTH[@]}" -X POST "$PA/whatsapp/web/$WA1/logout" >/dev/null || fail 
 curl -sf "${AUTH[@]}" -X DELETE "$PA/inboxes/$WA1" >/dev/null || fail "Delete WA1 failed"
 curl -sf "${AUTH[@]}" -X DELETE "$PA/inboxes/$WA2" >/dev/null || fail "Delete WA2 failed"
 echo "✔ WA QR logout, switch_to_cloud guard, and inbox cleanup OK"
+
+# SuperAdmin Email OTP Sender + Direct Verified User + Self-Signup OTP & Approval
+psql "$P_URL" -c "UPDATE users SET type = 'SuperAdmin', approval_status = 'approved' WHERE lower(email) = '$EMAIL'" >/dev/null
+SA_CODE=$(curl -s -c "$SA_JAR" -b "$SA_JAR" -o /dev/null -w '%{http_code}' -X POST \
+  -H 'content-type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASS\"}" "$BASE/super_admin/sign_in")
+[[ "$SA_CODE" == "200" || "$SA_CODE" == "302" ]] || fail "SuperAdmin sign_in failed: $SA_CODE"
+
+curl -sf -b "$SA_JAR" -X POST -H 'content-type: application/json' \
+  -d '{"SMTP_ADDRESS":"127.0.0.1","SMTP_PORT":"1025","MAILER_SENDER_EMAIL":"noreply@orbit.local","REQUIRE_SUPERADMIN_APPROVAL":"true"}' \
+  "$BASE/super_admin/api/app_config?config=email_otp" >/dev/null || fail "Save email_otp config failed"
+
+curl -sf -b "$SA_JAR" "$BASE/super_admin/api/users" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("meta", {}).get("smtp_configured") is True, d
+print("✔ SuperAdmin Email OTP SMTP config saved")'
+
+# Clear SMTP_ADDRESS for local smoke so PULSAR_LOG_MAIL=1 logs the 6-digit OTP to $LOG
+curl -sf -b "$SA_JAR" -X POST -H 'content-type: application/json' \
+  -d '{"SMTP_ADDRESS":"","REQUIRE_SUPERADMIN_APPROVAL":"true"}' \
+  "$BASE/super_admin/api/app_config?config=email_otp" >/dev/null || fail "Clear SMTP_ADDRESS failed"
+
+DIRECT_EMAIL="direct-agent@orbit.local"
+DIRECT_JSON=$(curl -sf -b "$SA_JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"name\":\"Direct Agent\",\"email\":\"$DIRECT_EMAIL\",\"password\":\"DirectPass123!\",\"type\":\"User\",\"account_id\":1,\"role\":\"agent\",\"verified\":true}" \
+  "$BASE/super_admin/api/users")
+DIRECT_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"email\":\"$DIRECT_EMAIL\",\"password\":\"DirectPass123!\"}" "$BASE/auth/sign_in")
+[[ "$DIRECT_CODE" == "200" ]] || fail "Expected 200 for directly verified user login, got $DIRECT_CODE (resp: $DIRECT_JSON)"
+echo "✔ SuperAdmin direct verified user create & login OK"
+
+SELF_EMAIL="pending-user@orbit.local"
+SELF_PASS="PendingPass123!"
+SIGNUP_HDR="$(mktemp)"
+SIGNUP_RES=$(curl -s -D "$SIGNUP_HDR" -w '\n%{http_code}' -X POST -H 'content-type: application/json' \
+  -d "{\"account_name\":\"PendingCo\",\"user_full_name\":\"Pending User\",\"email\":\"$SELF_EMAIL\",\"password\":\"$SELF_PASS\"}" \
+  "$BASE/api/v1/accounts")
+SIGNUP_CODE=$(echo "$SIGNUP_RES" | tail -n1)
+SIGNUP_BODY=$(echo "$SIGNUP_RES" | sed '$d')
+[[ "$SIGNUP_CODE" == "200" || "$SIGNUP_CODE" == "201" ]] || fail "Expected 200/201 on self-signup, got $SIGNUP_CODE ($SIGNUP_BODY)"
+! grep -qi "^access-token:" "$SIGNUP_HDR" || fail "Self-signup must not issue access-token before OTP/approval"
+rm -f "$SIGNUP_HDR"
+python3 -c '
+import sys, json
+d = json.loads(sys.argv[1])
+assert d.get("requires_otp") is True, d
+assert d.get("approval_status") == "pending", d
+' "$SIGNUP_BODY"
+NEW_UID="$(psql "$P_URL" -Atc "SELECT id FROM users WHERE lower(email) = '$SELF_EMAIL' LIMIT 1")"
+[[ -n "$NEW_UID" ]] || fail "Self-signup user not found in DB"
+
+PRE_OTP_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"email\":\"$SELF_EMAIL\",\"password\":\"$SELF_PASS\"}" "$BASE/auth/sign_in")
+[[ "$PRE_OTP_CODE" == "401" ]] || fail "Expected 401 before OTP verify, got $PRE_OTP_CODE"
+
+OTP_CODE=$(python3 -c '
+import sys, re
+txt = open(sys.argv[1], errors="ignore").read()
+m = re.findall(r"pending-user@orbit\.local.*?(\b\d{6}\b)", txt, flags=re.S)
+assert m, "6-digit OTP not found in log"
+print(m[-1])
+' "$LOG")
+curl -sf -X POST -H 'content-type: application/json' \
+  -d "{\"email\":\"$SELF_EMAIL\",\"otp_code\":\"$OTP_CODE\"}" "$BASE/auth/verify_otp" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("verified") is True, d
+assert d.get("approval_status") == "pending", d'
+
+PENDING_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"email\":\"$SELF_EMAIL\",\"password\":\"$SELF_PASS\"}" "$BASE/auth/sign_in")
+[[ "$PENDING_CODE" == "403" ]] || fail "Expected 403 while pending SuperAdmin approval, got $PENDING_CODE"
+
+curl -sf -b "$SA_JAR" -X POST "$BASE/super_admin/api/users/$NEW_UID/approve" >/dev/null || fail "SuperAdmin approve failed"
+APPROVED_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"email\":\"$SELF_EMAIL\",\"password\":\"$SELF_PASS\"}" "$BASE/auth/sign_in")
+[[ "$APPROVED_CODE" == "200" ]] || fail "Expected 200 after SuperAdmin approval, got $APPROVED_CODE"
+echo "✔ Self-signup OTP verification & SuperAdmin approval flow OK"
+
+# ClickUp-Style Saturn Templates
+curl -sf "$BASE/api/v1/orbit/templates" | python3 -c '
+import sys, json
+t = json.load(sys.stdin)["templates"]
+ids = {x["id"] for x in t}
+assert len(t) >= 6, len(t)
+assert {"software-sprint", "cs-escalation", "sales-crm"}.issubset(ids), ids
+print("✔ Template catalog OK:", sorted(ids))'
+
+curl -sf -b "$JAR" "$BASE/api/workspaces/$WS_SLUG/projects/" | python3 -c '
+import sys, json
+projs = json.load(sys.stdin)
+idents = {p.get("identifier") for p in projs}
+assert "SPR" in idents and "CSE" in idents, idents
+print("✔ Seeded ClickUp template projects SPR & CSE present")'
+
+APPLY_RES=$(curl -s -w '\n%{http_code}' -b "$JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"template_id\":\"sales-crm\",\"workspace_slug\":\"$WS_SLUG\"}" "$BASE/api/v1/orbit/templates/apply")
+APPLY_CODE=$(echo "$APPLY_RES" | tail -n1)
+APPLY_BODY=$(echo "$APPLY_RES" | sed '$d')
+[[ "$APPLY_CODE" == "200" || "$APPLY_CODE" == "201" ]] || fail "Expected 200/201 applying template, got $APPLY_CODE ($APPLY_BODY)"
+python3 -c '
+import sys, json
+d = json.loads(sys.argv[1])
+assert d["url"].startswith(f"/saturn/{sys.argv[2]}/projects/"), d
+print("✔ Applied ClickUp template sales-crm ->", d["url"])' "$APPLY_BODY" "$WS_SLUG"
 
 rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP"
 rm -rf "$ROOT/storage/pulsar_smoke" "$ROOT/storage/saturn_smoke"

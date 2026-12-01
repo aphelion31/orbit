@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 const api = process.env.PULSAR_URL ?? "http://127.0.0.1:3000";
 
 export default defineConfig({
-  base: "/app/",
+  base: "/pulsar/",
   plugins: [tailwindcss(), reactRouter()],
   resolve: { tsconfigPaths: true },
   // dev: proxy API, auth, websocket and files to a running pulsar binary

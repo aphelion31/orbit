@@ -50,7 +50,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const data = text ? JSON.parse(text) : null;
   if (res.status === 401 && path !== "/auth/sign_in") {
     clearSession();
-    if (!location.pathname.endsWith("/login")) location.assign("/app/login");
+    if (!location.pathname.endsWith("/login")) location.assign("/pulsar/login");
   }
   if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status));
   return data as T;

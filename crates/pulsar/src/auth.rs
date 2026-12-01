@@ -696,7 +696,7 @@ pub async fn request_password_reset(
             let base =
                 std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
             let link = format!(
-                "{}/app/auth/password/edit?reset_password_token={token}",
+                "{}/pulsar/auth/password/edit?reset_password_token={token}",
                 base.trim_end_matches('/')
             );
             if let Err(e) = crate::mailer::reset(&email, &link).await {
@@ -791,13 +791,21 @@ pub async fn sign_in(
             "Too many login attempts. Please try again later.".into(),
         ));
     }
-    let row: Option<(i64, String, String, Option<Value>, Option<chrono::NaiveDateTime>)> = sqlx::query_as(
-        "SELECT id::bigint, uid, encrypted_password, tokens::jsonb, confirmed_at FROM users WHERE lower(email) = $1 AND provider='email'",
+    let row: Option<(
+        i64,
+        String,
+        String,
+        Option<Value>,
+        Option<chrono::NaiveDateTime>,
+        String,
+    )> = sqlx::query_as(
+        "SELECT id::bigint, uid, encrypted_password, tokens::jsonb, confirmed_at, approval_status
+         FROM users WHERE lower(email) = $1 AND provider='email'",
     )
     .bind(&key)
     .fetch_optional(&db)
     .await?;
-    let Some((id, uid, enc, tokens, confirmed)) = row else {
+    let Some((id, uid, enc, tokens, confirmed, approval_status)) = row else {
         check_login_failures(&db, &key, true).await;
         return Err(bad());
     };
@@ -811,8 +819,20 @@ pub async fn sign_in(
         return Err(ApiError(
             StatusCode::UNAUTHORIZED,
             format!(
-                "A confirmation email was sent to your account at '{email}'. You must follow the instructions in the email before your account can be activated"
+                "Email '{email}' belum diverifikasi. Silakan masukkan kode OTP 6 digit yang dikirim ke email kamu."
             ),
+        ));
+    }
+    if approval_status == "pending" {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Akun kamu sedang menunggu persetujuan SuperAdmin.".into(),
+        ));
+    }
+    if approval_status == "rejected" {
+        return Err(ApiError(
+            StatusCode::FORBIDDEN,
+            "Pendaftaran akun ditolak oleh SuperAdmin.".into(),
         ));
     }
     if let Some(raw_pw) = rehash_pw
@@ -952,14 +972,29 @@ pub async fn provision_sso_user(
     if norm.is_empty() {
         return Err(ApiError::bad("Email required for SSO"));
     }
-    if let Some(row) = sqlx::query_as::<_, (i64, String, Option<Value>)>(
-        "SELECT id::bigint, uid, tokens::jsonb FROM users WHERE lower(email) = $1 AND provider = 'email' LIMIT 1",
+    if let Some((id, uid, tokens, confirmed, approval_status)) = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            Option<Value>,
+            Option<chrono::NaiveDateTime>,
+            String,
+        ),
+    >(
+        "SELECT id::bigint, uid, tokens::jsonb, confirmed_at, approval_status FROM users WHERE lower(email) = $1 AND provider = 'email' LIMIT 1",
     )
     .bind(&norm)
     .fetch_optional(db)
     .await?
     {
-        return Ok(row);
+        if confirmed.is_none() || approval_status != "approved" {
+            return Err(ApiError(
+                StatusCode::FORBIDDEN,
+                "Pulsar account is not verified or approved yet".into(),
+            ));
+        }
+        return Ok((id, uid, tokens));
     }
     let pw = random_token(24);
     let hash = hash_password_async(pw).await?;

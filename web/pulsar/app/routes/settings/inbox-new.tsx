@@ -565,7 +565,7 @@ export default function InboxNewWizard() {
   return (
     <div className="flex h-full w-full flex-col overflow-y-auto bg-n-surface-1">
       {/* Top Header */}
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-6">
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between px-4 sm:px-6">
         <h1 className="flex items-center text-xl font-medium text-n-slate-12">
           <Link
             to={`/accounts/${accountId}/settings/inboxes/list`}
@@ -579,10 +579,13 @@ export default function InboxNewWizard() {
       </div>
 
       {/* Main wizard container */}
-      <div className="mx-auto mb-8 flex w-full max-w-7xl flex-1 flex-col px-6">
+      <div className="mx-auto mb-8 flex w-full max-w-7xl flex-1 flex-col px-4 sm:px-6">
         <div className="grid min-h-[50dvh] flex-1 grid-cols-1 rounded-xl border border-n-weak bg-n-solid-1 lg:grid-cols-8 lg:divide-x lg:divide-n-weak">
+          <div className="border-b border-n-weak px-4 py-3 text-xs text-n-slate-11 lg:hidden">
+            Step {activeStep + 1} of {steps.length} · <strong className="text-n-slate-12">{steps[activeStep]?.title}</strong>
+          </div>
           {/* Stepper (Left 2 cols) */}
-          <div className="col-span-2 hidden h-fit flex-col gap-6 p-8 lg:flex">
+          <div className="hidden h-fit flex-col gap-6 p-8 lg:col-span-2 lg:flex">
             {steps.map((step, idx) => {
               const isActive = idx === activeStep;
               const isOver = idx < activeStep;
@@ -624,7 +627,7 @@ export default function InboxNewWizard() {
           </div>
 
           {/* Wizard Content (Right 6 cols) */}
-          <div className="col-span-6 flex min-h-0 flex-col overflow-y-auto p-6 sm:p-8">
+          <div className="flex min-w-0 min-h-0 flex-col overflow-y-auto p-4 sm:p-8 lg:col-span-6">
             {error && (
               <div
                 role="alert"
@@ -1100,25 +1103,47 @@ export default function InboxNewWizard() {
 
                     {waProvider === "whatsapp_web" ? (
                       waQrInboxId ? (
-                        <div className="flex flex-col items-center gap-4 rounded-xl border border-n-weak bg-n-solid-1 p-6">
-                          <div className="text-sm font-medium text-n-slate-12">
-                            Scan QR di WhatsApp → Linked Devices
+                        <div className="flex flex-col items-center gap-4 rounded-xl border border-n-weak bg-n-solid-1 p-4 sm:p-6">
+                          <div className="flex flex-wrap items-center justify-center gap-2 text-center">
+                            <span className="text-sm font-medium text-n-slate-12">
+                              Scan QR di WhatsApp → Linked Devices
+                            </span>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                                waQrStatus?.connected
+                                  ? "bg-n-teal-3 text-n-teal-11"
+                                  : waQrStatus?.qr_svg
+                                    ? "bg-n-blue-3 text-n-blue-11"
+                                    : "bg-n-amber-3 text-n-amber-11"
+                              }`}
+                            >
+                              {waQrStatus?.connected
+                                ? "Connected"
+                                : waQrStatus?.qr_svg
+                                  ? "QR Ready"
+                                  : waQrStatus?.state || "Connecting..."}
+                            </span>
                           </div>
-                          <div className="rounded-xl border border-n-weak bg-white p-4">
+                          <div className="flex w-full max-w-[256px] items-center justify-center rounded-xl border border-n-weak bg-white p-4">
                             {waQrStatus?.qr_svg ? (
                               <img
                                 src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(
                                   waQrStatus.qr_svg
                                 )}`}
                                 alt="WhatsApp QR Code"
-                                className="h-56 w-56"
+                                className="aspect-square w-full max-w-[224px]"
                               />
                             ) : (
-                              <div className="flex h-56 w-56 items-center justify-center text-xs text-n-slate-11">
+                              <div className="flex aspect-square w-full max-w-[224px] items-center justify-center text-center text-xs text-n-slate-11">
                                 Generating QR code...
                               </div>
                             )}
                           </div>
+                          <ol className="list-decimal space-y-1 pl-5 text-xs text-n-slate-11">
+                            <li>Buka WhatsApp di HP → Settings / Menu → Linked Devices</li>
+                            <li>Tap Link a Device lalu arahkan kamera ke QR di atas</li>
+                            <li>Atau masukkan nomor HP untuk 8-digit pairing code di bawah</li>
+                          </ol>
                           {waQrStatus?.pair_code && (
                             <div className="rounded-lg border border-n-brand bg-n-blue-2 px-4 py-2 font-mono text-lg font-semibold tracking-widest text-n-blue-11">
                               {waQrStatus.pair_code}
@@ -1127,18 +1152,58 @@ export default function InboxNewWizard() {
                           {waQrStatus?.last_error && (
                             <p className="text-xs text-n-ruby-11">{waQrStatus.last_error}</p>
                           )}
-                          <div className="flex gap-2">
+                          <div className="flex w-full max-w-md flex-col gap-2 sm:flex-row">
+                            <input
+                              value={waPairPhone}
+                              onChange={(e) => setWaPairPhone(e.target.value)}
+                              placeholder="6281234567890 (optional pair code)"
+                              className="h-9 min-w-0 flex-1 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-xs"
+                            />
                             <Button
                               outline
                               slate
                               sm
                               type="button"
+                              disabled={loading || !waPairPhone.trim()}
                               onClick={async () => {
-                                const st = await api<typeof waQrStatus>(
-                                  `${acct(accountId)}/whatsapp/web/${waQrInboxId}/reconnect`,
-                                  { method: "POST", json: {} }
-                                );
-                                setWaQrStatus(st);
+                                setLoading(true);
+                                setError("");
+                                try {
+                                  const st = await api<typeof waQrStatus>(
+                                    `${acct(accountId)}/whatsapp/web/${waQrInboxId}/reconnect`,
+                                    { method: "POST", json: { pair_phone: waPairPhone.trim() } }
+                                  );
+                                  setWaQrStatus(st);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : "Failed to request pair code");
+                                } finally {
+                                  setLoading(false);
+                                }
+                              }}
+                              label="Request Pair Code"
+                            />
+                          </div>
+                          <div className="flex flex-wrap justify-center gap-2">
+                            <Button
+                              outline
+                              slate
+                              sm
+                              type="button"
+                              disabled={loading}
+                              onClick={async () => {
+                                setLoading(true);
+                                setError("");
+                                try {
+                                  const st = await api<typeof waQrStatus>(
+                                    `${acct(accountId)}/whatsapp/web/${waQrInboxId}/reconnect`,
+                                    { method: "POST", json: {} }
+                                  );
+                                  setWaQrStatus(st);
+                                } catch (err) {
+                                  setError(err instanceof Error ? err.message : "Failed to refresh QR");
+                                } finally {
+                                  setLoading(false);
+                                }
                               }}
                               label="Refresh QR"
                             />
@@ -1159,18 +1224,26 @@ export default function InboxNewWizard() {
                         </div>
                       ) : (
                         <>
-                          <input
-                            value={inboxName}
-                            onChange={(e) => setInboxName(e.target.value)}
-                            placeholder="Inbox name (e.g. CS WhatsApp 1)"
-                            className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm"
-                          />
-                          <input
-                            value={waPairPhone}
-                            onChange={(e) => setWaPairPhone(e.target.value)}
-                            placeholder="Phone number for 8-digit pair code (optional, e.g. 6281234567890)"
-                            className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono"
-                          />
+                          <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium text-n-slate-12">Inbox Name</span>
+                            <input
+                              value={inboxName}
+                              onChange={(e) => setInboxName(e.target.value)}
+                              placeholder="Inbox name (e.g. CS WhatsApp 1)"
+                              className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 text-sm"
+                            />
+                          </label>
+                          <label className="flex flex-col gap-1 text-sm">
+                            <span className="font-medium text-n-slate-12">
+                              Phone Number for 8-digit Pair Code (optional)
+                            </span>
+                            <input
+                              value={waPairPhone}
+                              onChange={(e) => setWaPairPhone(e.target.value)}
+                              placeholder="e.g. 6281234567890"
+                              className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                            />
+                          </label>
                           <div className="rounded-lg border border-n-weak bg-n-solid-1 p-3 text-xs text-n-slate-11">
                             <strong>Anti-Spam Guardrail:</strong> WhatsApp QR tidak bisa dipakai
                             broadcast massal/campaigns dan dibatasi rate-limit aman (15 msg/menit,
@@ -1184,23 +1257,129 @@ export default function InboxNewWizard() {
                       )
                     ) : (
                       <>
-                        <div className="flex gap-2">
-                          <Button outline slate sm type="button" onClick={() => setWaMode("manual")} label="Manual Setup" />
-                          <Button outline slate sm type="button" onClick={() => setWaMode("embedded")} label="Embedded Signup" />
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            solid={waMode === "manual"}
+                            blue={waMode === "manual"}
+                            outline={waMode !== "manual"}
+                            slate={waMode !== "manual"}
+                            sm
+                            type="button"
+                            onClick={() => setWaMode("manual")}
+                            label="Manual Setup"
+                          />
+                          <Button
+                            solid={waMode === "embedded"}
+                            blue={waMode === "embedded"}
+                            outline={waMode !== "embedded"}
+                            slate={waMode !== "embedded"}
+                            sm
+                            type="button"
+                            onClick={() => setWaMode("embedded")}
+                            label="Embedded Signup"
+                          />
                         </div>
                         {waMode === "embedded" ? (
                           <>
-                            <input required value={waCode} onChange={(e) => setWaCode(e.target.value)} placeholder="OAuth authorization code" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
-                            <input required value={waWabaId} onChange={(e) => setWaWabaId(e.target.value)} placeholder="WABA ID" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
-                            <input value={waPhoneId} onChange={(e) => setWaPhoneId(e.target.value)} placeholder="Phone Number ID (optional)" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                OAuth Authorization Code <span className="text-n-ruby-9">*</span>
+                              </span>
+                              <input
+                                required
+                                value={waCode}
+                                onChange={(e) => setWaCode(e.target.value)}
+                                placeholder="OAuth authorization code"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                WABA ID <span className="text-n-ruby-9">*</span>
+                              </span>
+                              <input
+                                required
+                                value={waWabaId}
+                                onChange={(e) => setWaWabaId(e.target.value)}
+                                placeholder="WABA ID"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                Phone Number ID (optional)
+                              </span>
+                              <input
+                                value={waPhoneId}
+                                onChange={(e) => setWaPhoneId(e.target.value)}
+                                placeholder="Phone Number ID (optional)"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
                           </>
                         ) : (
                           <>
-                            <input value={inboxName} onChange={(e) => setInboxName(e.target.value)} placeholder="Inbox name (optional)" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm" />
-                            <input required value={waWabaId} onChange={(e) => setWaWabaId(e.target.value)} placeholder="WhatsApp Business Account ID (WABA ID)" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
-                            <input required value={waPhoneId} onChange={(e) => setWaPhoneId(e.target.value)} placeholder="Phone Number ID" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
-                            <input required value={waAccessToken} onChange={(e) => setWaAccessToken(e.target.value)} placeholder="Permanent Access Token" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
-                            <input value={waAppSecret} onChange={(e) => setWaAppSecret(e.target.value)} placeholder="App Secret" className="h-10 rounded-lg border border-n-weak bg-n-background px-3 text-sm font-mono" />
+                            <div className="rounded-lg border border-n-weak bg-n-solid-1 p-3 text-xs text-n-slate-11">
+                              Ambil <strong>WABA ID</strong>, <strong>Phone Number ID</strong>, dan{" "}
+                              <strong>Permanent Access Token</strong> dari{" "}
+                              <strong>Meta Developer Console → WhatsApp → API Setup</strong>. Webhook
+                              callback (<code>{typeof window !== "undefined" ? `${window.location.origin}/webhooks/whatsapp/<phone>` : "/webhooks/whatsapp/<phone>"}</code>)
+                              akan disubscribe otomatis saat terhubung.
+                            </div>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">Inbox Name (optional)</span>
+                              <input
+                                value={inboxName}
+                                onChange={(e) => setInboxName(e.target.value)}
+                                placeholder="Inbox name (optional)"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                WhatsApp Business Account ID (WABA ID) <span className="text-n-ruby-9">*</span>
+                              </span>
+                              <input
+                                required
+                                value={waWabaId}
+                                onChange={(e) => setWaWabaId(e.target.value)}
+                                placeholder="e.g. 123456789012345"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                Phone Number ID <span className="text-n-ruby-9">*</span>
+                              </span>
+                              <input
+                                required
+                                value={waPhoneId}
+                                onChange={(e) => setWaPhoneId(e.target.value)}
+                                placeholder="e.g. 109876543210987"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">
+                                Permanent Access Token <span className="text-n-ruby-9">*</span>
+                              </span>
+                              <input
+                                required
+                                value={waAccessToken}
+                                onChange={(e) => setWaAccessToken(e.target.value)}
+                                placeholder="EAA..."
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
+                            <label className="flex flex-col gap-1 text-sm">
+                              <span className="font-medium text-n-slate-12">App Secret (optional)</span>
+                              <input
+                                value={waAppSecret}
+                                onChange={(e) => setWaAppSecret(e.target.value)}
+                                placeholder="Meta App Secret for webhook signature verification"
+                                className="h-10 w-full min-w-0 rounded-lg border border-n-weak bg-n-background px-3 font-mono text-sm"
+                              />
+                            </label>
                             {waPreview && (
                               <div className="rounded-lg border border-n-teal-6 bg-n-teal-2 p-3 text-xs text-n-teal-11">
                                 Verified: {waPreview.display_phone_number} ({waPreview.suggested_inbox_name})
@@ -1208,13 +1387,15 @@ export default function InboxNewWizard() {
                             )}
                           </>
                         )}
-                        <div className="flex justify-end gap-2">
+                        <div className="flex flex-wrap justify-end gap-2">
                           {waMode === "manual" && (
                             <Button
                               outline
                               slate
                               type="button"
+                              disabled={loading || !waWabaId.trim() || !waPhoneId.trim() || !waAccessToken.trim()}
                               onClick={async () => {
+                                setLoading(true);
                                 setError("");
                                 try {
                                   const prev = await api<{ suggested_inbox_name?: string; display_phone_number?: string }>(
@@ -1228,6 +1409,8 @@ export default function InboxNewWizard() {
                                   if (!inboxName && prev.suggested_inbox_name) setInboxName(prev.suggested_inbox_name);
                                 } catch (err) {
                                   setError(err instanceof Error ? err.message : "Validation failed");
+                                } finally {
+                                  setLoading(false);
                                 }
                               }}
                               label="Preview & Verify"
@@ -1636,7 +1819,12 @@ export default function InboxNewWizard() {
                   </div>
                 )}
 
-                <div className="mt-8 flex gap-3">
+                <div className="mt-8 flex flex-wrap justify-center gap-3">
+                  {currentInbox?.channel_type === "Channel::Whatsapp" && (
+                    <Link to={`/accounts/${accountId}/settings/inboxes/${inbox_id}/configuration`}>
+                      <Button solid blue label="WhatsApp QR / Cloud Settings" />
+                    </Link>
+                  )}
                   <Link to={`/accounts/${accountId}/settings/inboxes/${inbox_id}`}>
                     <Button outline slate label={t("INBOX_MGMT.FINISH.MORE_SETTINGS")} />
                   </Link>
