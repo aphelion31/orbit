@@ -455,6 +455,16 @@
       "font:600 12px/1 system-ui,-apple-system,sans-serif;text-decoration:none;" +
       "border:1px solid rgba(255,255,255,0.2);";
 
+    var hubLink = document.createElement("a");
+    hubLink.id = "orbit-master-link";
+    hubLink.href = "/master/";
+    hubLink.title = "Open Orbit Hub (/master/)";
+    hubLink.textContent = "Hub";
+    hubLink.style.cssText =
+      "display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9999px;" +
+      "background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid rgba(255,255,255,0.18);" +
+      "font:600 12px/1 system-ui,-apple-system,sans-serif;text-decoration:none;box-shadow:0 8px 20px rgba(15,23,42,0.22);";
+    row.appendChild(hubLink);
     row.appendChild(templatesBtn);
     row.appendChild(themeBtn);
     row.appendChild(switcher);

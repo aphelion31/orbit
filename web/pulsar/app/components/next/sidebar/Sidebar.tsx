@@ -3,6 +3,7 @@ import {
   ExternalLink,
   Globe,
   Kanban,
+  LayoutGrid,
   Mail,
   MessageSquare,
   PenLine,
@@ -556,8 +557,8 @@ export default function Sidebar({
         />
       )}
       <aside
-        className={`bg-n-surface-2 md:bg-n-background flex flex-col text-sm pb-px shrink-0 h-full border-r border-n-weak select-none fixed inset-y-0 left-0 z-50 md:relative md:z-auto transition-transform duration-200 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0 md:transform-none"
+        className={`bg-n-surface-2 md:bg-n-background flex flex-col text-sm pb-px shrink-0 h-full border-r border-n-weak select-none fixed inset-y-0 left-0 z-50 md:relative md:z-30 transition-transform duration-200 ${
+          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-none"
         }`}
         style={{
           width: mobileOpen ? "min(280px, 88vw)" : `${isCollapsed ? MIN_WIDTH : sidebarWidth}px`,
@@ -581,9 +582,13 @@ export default function Sidebar({
               />
             ) : (
               <>
-                <div className="grid shrink-0 place-content-center size-6">
+                <a
+                  href="/master/"
+                  title="Orbit Hub"
+                  className="grid shrink-0 place-content-center size-6 rounded hover:bg-n-alpha-1 transition-colors"
+                >
                   <Logo className="size-4" />
-                </div>
+                </a>
                 <div className="shrink-0 w-px h-3 bg-n-strong" />
                 <SidebarAccountSwitcher
                   currentAccount={currentAccount}
@@ -671,8 +676,21 @@ export default function Sidebar({
           </ul>
         </nav>
 
-        {/* Saturn Backlog Switcher + Bottom Profile section */}
+        {/* Orbit Hub + Saturn Backlog Switcher + Bottom Profile section */}
         <section className="mt-auto shrink-0 border-t border-n-weak p-1">
+          <a
+            href="/master/"
+            title="Open Orbit Hub (/master/)"
+            className={`mb-0.5 flex items-center rounded-lg px-2 py-1.5 text-xs font-medium text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors ${
+              isCollapsed ? "justify-center" : "justify-between gap-2"
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <LayoutGrid className="size-4 shrink-0 text-n-brand" />
+              {!isCollapsed && <span className="truncate">Orbit Hub</span>}
+            </span>
+            {!isCollapsed && <ExternalLink className="size-3 shrink-0 opacity-60" />}
+          </a>
           <a
             href="/saturn/"
             title="Switch to Saturn Backlog (Orbit)"

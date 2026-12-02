@@ -12,7 +12,8 @@ import {
   Sun,
   User,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import Avatar from "~/components/next/Avatar";
 import { api, signOut, type Profile } from "~/lib/api";
@@ -47,8 +48,20 @@ export default function SidebarProfileMenu({
   const [theme, setThemeState] = useState<ThemeMode>(getTheme);
   const [orbitTheme, setOrbitThemeState] = useState<OrbitThemeConfig>(getOrbitTheme);
   const [locale, setLocaleState] = useState<string>(getLocale);
+  const [menuPos, setMenuPos] = useState<{ left: number; bottom: number; width: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  const updateMenuPos = useCallback(() => {
+    const el = containerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    const width = Math.min(288, Math.max(200, window.innerWidth - 16));
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    const bottom = Math.max(8, window.innerHeight - rect.top + 8);
+    setMenuPos({ left, bottom, width });
+  }, []);
 
   useEffect(() => {
     const syncAvail = (e: Event) => {
@@ -73,16 +86,31 @@ export default function SidebarProfileMenu({
   }, []);
 
   useEffect(() => {
+    if (!open) return;
+    updateMenuPos();
     function handleClickOutside(event: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        !containerRef.current?.contains(target) &&
+        !menuRef.current?.contains(target)
+      ) {
         setOpen(false);
       }
     }
-    if (open) {
-      document.addEventListener("mousedown", handleClickOutside);
-      return () => document.removeEventListener("mousedown", handleClickOutside);
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
     }
-  }, [open]);
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", updateMenuPos);
+    window.addEventListener("scroll", updateMenuPos, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", updateMenuPos);
+      window.removeEventListener("scroll", updateMenuPos, true);
+    };
+  }, [open, updateMenuPos]);
 
   const changeAvailability = async (next: "online" | "busy" | "offline") => {
     setAvailability(next);
@@ -128,201 +156,209 @@ export default function SidebarProfileMenu({
         )}
       </button>
 
-      {open && (
-        <div className="absolute bottom-full left-0 mb-2 z-[60] w-[min(18rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-n-solid-1 shadow-xl border border-n-weak p-2">
-          {/* Availability Switcher */}
-          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1.5">
-            <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
-              Availability
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {AVAILABILITIES.map((a) => {
-                const active = availability === a.key;
-                return (
-                  <button
-                    key={a.key}
-                    type="button"
-                    onClick={() => void changeAvailability(a.key)}
-                    className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
-                      active
-                        ? "bg-n-alpha-2 text-n-slate-12 ring-1 ring-n-weak"
-                        : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
-                    }`}
-                  >
-                    <span className={`size-2 shrink-0 rounded-full ${a.dot}`} />
-                    <span className="truncate">{a.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Theme quick toggle */}
-          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
-            <div className="mb-1.5 flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
-                <Palette className="size-3.5 shrink-0" /> Appearance
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  openCommandBar({ page: "appearance" });
-                }}
-                className="flex shrink-0 items-center gap-0.5 text-[11px] text-n-blue-11 hover:underline"
-              >
-                ⌘K <ChevronRight className="size-3" />
-              </button>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  { id: "light", label: "Light", icon: Sun },
-                  { id: "dark", label: "Dark", icon: Moon },
-                  { id: "auto", label: "System", icon: Monitor },
-                ] as const
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = theme === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setTheme(item.id);
-                      setThemeState(item.id);
-                    }}
-                    className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
-                      active
-                        ? "bg-n-blue-3 text-n-blue-11 dark:bg-n-alpha-2 dark:text-n-slate-12"
-                        : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
-                    }`}
-                  >
-                    <Icon className="size-3.5 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {ORBIT_THEME_PRESETS.map((p) => {
-                  const active = orbitTheme.primary === p.primary;
+      {open &&
+        menuPos &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={menuRef}
+            style={{ left: menuPos.left, bottom: menuPos.bottom, width: menuPos.width }}
+            className="fixed z-[70] max-h-[calc(100dvh-5rem)] overflow-y-auto rounded-xl bg-n-solid-1 shadow-xl border border-n-weak p-2"
+          >
+            {/* Availability Switcher */}
+            <div className="px-1.5 py-1.5 border-b border-n-weak mb-1.5">
+              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
+                Availability
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {AVAILABILITIES.map((a) => {
+                  const active = availability === a.key;
                   return (
                     <button
-                      key={p.id}
+                      key={a.key}
                       type="button"
-                      title={p.name}
-                      onClick={() => {
-                        const next = setOrbitTheme(
-                          { preset: p.id, primary: p.primary },
-                          { persistServer: true }
-                        );
-                        setOrbitThemeState(next);
-                      }}
-                      className={`size-4 rounded-full transition-transform hover:scale-110 ${
-                        active ? "ring-2 ring-n-brand ring-offset-1 ring-offset-n-solid-1" : "border border-black/15"
+                      onClick={() => void changeAvailability(a.key)}
+                      className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "bg-n-alpha-2 text-n-slate-12 ring-1 ring-n-weak"
+                          : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
                       }`}
-                      style={{ backgroundColor: p.primary }}
-                    />
+                    >
+                      <span className={`size-2 shrink-0 rounded-full ${a.dot}`} />
+                      <span className="truncate">{a.label}</span>
+                    </button>
                   );
                 })}
               </div>
-              <Link
-                to={`/accounts/${accountId}/settings/integrations/orbit`}
-                onClick={() => setOpen(false)}
-                className="shrink-0 text-[11px] font-medium text-n-blue-11 hover:underline"
-              >
-                Customize
-              </Link>
             </div>
-          </div>
 
-          {/* Language selector */}
-          <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
-            <label className="flex min-w-0 items-center justify-between gap-2 text-xs text-n-slate-11">
-              <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
-                <Globe className="size-3.5 shrink-0" /> Language
-              </span>
-              <select
-                aria-label="Language"
-                value={locale}
-                onChange={(e) => {
-                  const next = e.target.value;
-                  setLocaleState(next);
-                  void setLocale(next);
-                }}
-                className="h-7 min-w-0 max-w-32 sm:max-w-36 rounded-md border border-n-weak bg-n-background px-2 text-xs text-n-slate-12 outline-none focus:border-n-brand"
-              >
-                {SUPPORTED_LOCALES.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+            {/* Theme quick toggle */}
+            <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
+                  <Palette className="size-3.5 shrink-0" /> Appearance
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    openCommandBar({ page: "appearance" });
+                  }}
+                  className="flex shrink-0 items-center gap-0.5 text-[11px] text-n-blue-11 hover:underline"
+                >
+                  ⌘K <ChevronRight className="size-3" />
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {(
+                  [
+                    { id: "light", label: "Light", icon: Sun },
+                    { id: "dark", label: "Dark", icon: Moon },
+                    { id: "auto", label: "System", icon: Monitor },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = theme === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setTheme(item.id);
+                        setThemeState(item.id);
+                      }}
+                      className={`flex min-w-0 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? "bg-n-blue-3 text-n-blue-11 dark:bg-n-alpha-2 dark:text-n-slate-12"
+                          : "text-n-slate-11 hover:bg-n-alpha-1 hover:text-n-slate-12"
+                      }`}
+                    >
+                      <Icon className="size-3.5 shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {ORBIT_THEME_PRESETS.map((p) => {
+                    const active = orbitTheme.primary === p.primary;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        title={p.name}
+                        onClick={() => {
+                          const next = setOrbitTheme(
+                            { preset: p.id, primary: p.primary },
+                            { persistServer: true }
+                          );
+                          setOrbitThemeState(next);
+                        }}
+                        className={`size-4 rounded-full transition-transform hover:scale-110 ${
+                          active ? "ring-2 ring-n-brand ring-offset-1 ring-offset-n-solid-1" : "border border-black/15"
+                        }`}
+                        style={{ backgroundColor: p.primary }}
+                      />
+                    );
+                  })}
+                </div>
+                <Link
+                  to={`/accounts/${accountId}/settings/integrations/orbit`}
+                  onClick={() => setOpen(false)}
+                  className="shrink-0 text-[11px] font-medium text-n-blue-11 hover:underline"
+                >
+                  Customize
+                </Link>
+              </div>
+            </div>
 
-          <ul className="m-0 list-none">
-            <li>
-              <button
-                type="button"
-                className="flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors text-left"
-                onClick={() => {
-                  setOpen(false);
-                  onOpenShortcuts?.();
-                }}
-              >
-                <Keyboard className="size-4 shrink-0" />
-                <span>Keyboard shortcuts</span>
-              </button>
-            </li>
-            <li>
-              <Link
-                to={`/accounts/${accountId}/profile/settings`}
-                className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors"
-                onClick={() => setOpen(false)}
-              >
-                <User className="size-4 shrink-0" />
-                <span>Profile settings</span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                to={`/accounts/${accountId}/settings`}
-                className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors"
-                onClick={() => setOpen(false)}
-              >
-                <Settings className="size-4 shrink-0" />
-                <span>Account settings</span>
-              </Link>
-            </li>
-            {me.type === "SuperAdmin" && (
+            {/* Language selector */}
+            <div className="px-1.5 py-1.5 border-b border-n-weak mb-1">
+              <label className="flex min-w-0 items-center justify-between gap-2 text-xs text-n-slate-11">
+                <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-n-slate-10">
+                  <Globe className="size-3.5 shrink-0" /> Language
+                </span>
+                <select
+                  aria-label="Language"
+                  value={locale}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setLocaleState(next);
+                    void setLocale(next);
+                  }}
+                  className="h-7 min-w-0 max-w-32 sm:max-w-36 rounded-md border border-n-weak bg-n-background px-2 text-xs text-n-slate-12 outline-none focus:border-n-brand"
+                >
+                  {SUPPORTED_LOCALES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            <ul className="m-0 list-none">
+              <li>
+                <button
+                  type="button"
+                  className="flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors text-left"
+                  onClick={() => {
+                    setOpen(false);
+                    onOpenShortcuts?.();
+                  }}
+                >
+                  <Keyboard className="size-4 shrink-0" />
+                  <span>Keyboard shortcuts</span>
+                </button>
+              </li>
               <li>
                 <Link
-                  to="/super_admin"
+                  to={`/accounts/${accountId}/profile/settings`}
                   className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors"
                   onClick={() => setOpen(false)}
                 >
-                  <Shield className="size-4 shrink-0" />
-                  <span>Super Admin Console</span>
+                  <User className="size-4 shrink-0" />
+                  <span>Profile settings</span>
                 </Link>
               </li>
-            )}
-            <li className="my-1 border-t border-n-weak" />
-            <li>
-              <button
-                type="button"
-                className="flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-sm text-n-ruby-11 hover:bg-n-ruby-3 transition-colors text-left font-medium"
-                onClick={handleLogout}
-              >
-                <LogOut className="size-4 shrink-0" />
-                <span>Log out</span>
-              </button>
-            </li>
-          </ul>
-        </div>
-      )}
+              <li>
+                <Link
+                  to={`/accounts/${accountId}/settings`}
+                  className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors"
+                  onClick={() => setOpen(false)}
+                >
+                  <Settings className="size-4 shrink-0" />
+                  <span>Account settings</span>
+                </Link>
+              </li>
+              {me.type === "SuperAdmin" && (
+                <li>
+                  <Link
+                    to="/super_admin"
+                    className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg text-sm text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors"
+                    onClick={() => setOpen(false)}
+                  >
+                    <Shield className="size-4 shrink-0" />
+                    <span>Super Admin Console</span>
+                  </Link>
+                </li>
+              )}
+              <li className="my-1 border-t border-n-weak" />
+              <li>
+                <button
+                  type="button"
+                  className="flex items-center gap-2.5 w-full px-2 py-1.5 rounded-lg text-sm text-n-ruby-11 hover:bg-n-ruby-3 transition-colors text-left font-medium"
+                  onClick={handleLogout}
+                >
+                  <LogOut className="size-4 shrink-0" />
+                  <span>Log out</span>
+                </button>
+              </li>
+            </ul>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
