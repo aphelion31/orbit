@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { isRouteErrorResponse, Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 import type { Route } from "./+types/root";
+import OrbitFloatingHub from "./components/next/OrbitFloatingHub";
 import { initLocale, useLocale } from "./lib/i18n";
 import { initThemeListener } from "./lib/theme";
 import "./app.css";
@@ -37,7 +38,12 @@ export default function App() {
     initLocale();
     return initThemeListener();
   }, []);
-  return <Outlet key={locale} />;
+  return (
+    <>
+      <Outlet key={locale} />
+      <OrbitFloatingHub />
+    </>
+  );
 }
 
 export function HydrateFallback() {

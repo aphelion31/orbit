@@ -111,7 +111,10 @@ curl -sI "$BASE/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable
 curl -sI "$BASE/assets/$ENTRY_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /assets/$ENTRY_JS missing immutable Cache-Control"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/pulsar/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /pulsar/assets chunk did not return 404"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /assets chunk did not return 404"
-curl -sf "$BASE/api/v1/orbit/theme.js" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
+THEME_JS=$(curl -sf "$BASE/api/v1/orbit/theme.js")
+echo "$THEME_JS" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
+echo "$THEME_JS" | grep -q "logo_thumbnail.svg" || fail "GET /api/v1/orbit/theme.js missing logo_thumbnail.svg"
+if echo "$THEME_JS" | grep -q "orbit-cs-switcher"; then fail "GET /api/v1/orbit/theme.js should not render orbit-cs-switcher"; fi
 curl -sf "$BASE/sdk.js" >/dev/null || fail "GET /sdk.js failed"
 echo "✔ SPAs (/master/, /pulsar/, /saturn/), redirects (/, /app/), cache headers, 404 missing chunks, and /sdk.js OK"
 
@@ -330,8 +333,9 @@ print("✔ Default Orbit theme is Orbit Jade (#2E9B78):", t)' "$DEF_THEME"
 
 THEME_JS=$(curl -sf "$BASE/api/v1/orbit/theme.js")
 grep -q "orbit-theme-override" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing override engine"
-grep -q "Pulsar CS Desk" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Pulsar CS Desk switcher"
-grep -q "/pulsar/" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing /pulsar/ link"
+grep -q "orbit-master-link" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
+grep -q '"/master/"' <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing /master/ hub link"
+grep -q "/pulsar/brand-assets/logo_thumbnail.svg" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Orbit logo"
 grep -q "orbit-templates-btn" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-templates-btn"
 echo "✔ GET /api/v1/orbit/theme.js OK"
 
