@@ -104,9 +104,16 @@ APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
 [[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
 ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
 curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "orbit-theme-bridge-js" || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
+PULSAR_JS=$(basename "$(ls "$ROOT"/web/pulsar/build/client/assets/entry.client-*.js | head -n 1)")
+curl -sI "$BASE/master/" | grep -qi "^cache-control:.*no-cache" || fail "GET /master/ missing Cache-Control: no-cache"
+curl -sI "$BASE/pulsar/" | grep -qi "^cache-control:.*no-cache" || fail "GET /pulsar/ missing Cache-Control: no-cache"
+curl -sI "$BASE/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /pulsar/assets/$PULSAR_JS missing immutable Cache-Control"
+curl -sI "$BASE/assets/$ENTRY_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /assets/$ENTRY_JS missing immutable Cache-Control"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/pulsar/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /pulsar/assets chunk did not return 404"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /assets chunk did not return 404"
 curl -sf "$BASE/api/v1/orbit/theme.js" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
 curl -sf "$BASE/sdk.js" >/dev/null || fail "GET /sdk.js failed"
-echo "✔ SPAs (/master/, /pulsar/, /saturn/), redirects (/, /app/), and /sdk.js OK"
+echo "✔ SPAs (/master/, /pulsar/, /saturn/), redirects (/, /app/), cache headers, 404 missing chunks, and /sdk.js OK"
 
 # Sign into Pulsar
 curl -sf -D "$P_HDR" -o /dev/null -H 'content-type: application/json' \
