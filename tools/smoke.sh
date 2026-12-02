@@ -96,13 +96,17 @@ PY
 curl -sf "$BASE/pulsar/" | grep -qi "<!doctype html" || fail "GET /pulsar/ missing HTML"
 curl -sf "$BASE/saturn/" | grep -qi "Saturn" || fail "GET /saturn/ missing Saturn HTML"
 ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
-[[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/saturn/|/saturn/)$ ]] || fail "Expected 30x -> /saturn/ on GET /, got: $ROOT_LOC"
+[[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/master/|/master/)$ ]] || fail "Expected 30x -> /master/ on GET /, got: $ROOT_LOC"
+MASTER_HTML=$(curl -sf "$BASE/master/")
+echo "$MASTER_HTML" | grep -q "/pulsar/" || fail "GET /master/ missing /pulsar/ link"
+echo "$MASTER_HTML" | grep -q "/saturn/" || fail "GET /master/ missing /saturn/ link"
 APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
 [[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
 ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
 curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "orbit-theme-bridge-js" || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
+curl -sf "$BASE/api/v1/orbit/theme.js" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
 curl -sf "$BASE/sdk.js" >/dev/null || fail "GET /sdk.js failed"
-echo "✔ SPAs (/pulsar/, /saturn/), redirects (/, /app/), and /sdk.js OK"
+echo "✔ SPAs (/master/, /pulsar/, /saturn/), redirects (/, /app/), and /sdk.js OK"
 
 # Sign into Pulsar
 curl -sf -D "$P_HDR" -o /dev/null -H 'content-type: application/json' \

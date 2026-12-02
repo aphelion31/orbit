@@ -29,8 +29,9 @@
 </div>
 
 > **Attribution:** Orbit is not a hidden rebrand — it explicitly unifies two existing Rust rewrites into a single runtime while preserving both products' visual identities and database schemas:
+> - **Orbit Hub** (`crates/orbit/src/master.html`) mounted at **`/master/`** (`/` redirects to `/master/`) — unified launcher with quick cards for Pulsar, Saturn, SuperAdmin, God Mode, and Spaces
 > - **Pulsar** (`crates/pulsar`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.2, Chatwoot © Chatwoot Inc.) mounted at **`/pulsar/`** (`/app/` redirects to `/pulsar/`) — includes **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with built-in anti-spam/anti-broadcast guardrails + Meta WhatsApp Cloud API with lossless in-place upgrade) and **SuperAdmin Role/Approval & 6-Digit Email OTP** (`App Configs -> Email OTP Sender`)
-> - **Saturn** (`crates/saturn`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/saturn/`** (`/` redirects to `/saturn/`, plus `/god-mode/` admin & `/spaces/` public boards) with **ClickUp-Style Template Center** (`orbit seed-templates` + `/api/v1/orbit/templates`)
+> - **Saturn** (`crates/saturn`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/saturn/`** (plus `/god-mode/` admin & `/spaces/` public boards) with **ClickUp-Style Template Center** (`orbit seed-templates` + `/api/v1/orbit/templates`)
 > - **Orbit Bridge** (`crates/orbit/`) connecting Pulsar and Saturn in-process on **one port (`:3000`)**
 
 ---
@@ -47,8 +48,9 @@ cp .env.example .env
 docker compose up --build -d
 ```
 
+- **Orbit Hub:** `http://localhost:3000/master/` (`/` redirects here)
 - **Pulsar CS Desk:** `http://localhost:3000/pulsar/` (`/app/` redirects here)
-- **Saturn Project & Backlog:** `http://localhost:3000/saturn/` (`/` redirects here; `http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
+- **Saturn Project & Backlog:** `http://localhost:3000/saturn/` (`http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
 - Compose runs **`nginx` (`:3000 -> :80`) -> `axum` (`:3000`, [`docker/axum/Dockerfile`](docker/axum/Dockerfile)) -> `postgres` (`pgvector/pgvector:pg17` with [`docker/postgres/init-dbs.sql`](docker/postgres/init-dbs.sql))**, hardened with `read_only: true`, `cap_drop: [ALL]`, and `tmpfs` mounts.
 
 <details>

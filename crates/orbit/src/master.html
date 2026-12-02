@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orbit · Workspace Hub</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --accent: #2E9B78;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --card-hover: #f1f5f9;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: rgba(15, 23, 42, 0.1);
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    }
+    html[data-theme="dark"] {
+      --bg: #0b0f17;
+      --card: #121826;
+      --card-hover: #182032;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --border: rgba(255, 255, 255, 0.1);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      transition: background 180ms ease, color 180ms ease;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 780px;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand img {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      flex-shrink: 0;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .mode-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 9999px;
+      padding: 7px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .mode-btn:hover { background: var(--card-hover); }
+    .primary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 22px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: var(--shadow);
+      text-decoration: none;
+      color: inherit;
+      transition: transform 140ms ease, border-color 140ms ease, background 140ms ease;
+    }
+    .card:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent);
+      background: var(--card-hover);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent);
+    }
+    .arrow {
+      font-size: 16px;
+      color: var(--muted);
+    }
+    .card h2 {
+      margin: 12px 0 6px;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .card p {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .card-url {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      color: var(--accent);
+    }
+    .secondary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    .mini {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      text-decoration: none;
+      color: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      transition: border-color 140ms ease, background 140ms ease;
+    }
+    .mini:hover {
+      border-color: var(--accent);
+      background: var(--card-hover);
+    }
+    .mini span:last-child {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    footer {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="brand">
+        <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" />
+        <div>
+          <h1>Orbit</h1>
+          <p>Unified Workspace Hub</p>
+        </div>
+      </div>
+      <button id="theme-toggle" class="mode-btn" type="button">Theme</button>
+    </header>
+
+    <section class="primary-grid" aria-label="Core Apps">
+      <a class="card" href="/pulsar/">
+        <div>
+          <div class="card-top">
+            <span class="badge">Customer Support</span>
+            <span class="arrow">↗</span>
+          </div>
+          <h2>Pulsar · CS Desk</h2>
+          <p>Omnichannel inbox, WhatsApp QR &amp; Meta Cloud API, live chat widget, and Captain AI.</p>
+        </div>
+        <div class="card-url">/pulsar/</div>
+      </a>
+
+      <a class="card" href="/saturn/">
+        <div>
+          <div class="card-top">
+            <span class="badge">Projects &amp; Backlog</span>
+            <span class="arrow">↗</span>
+          </div>
+          <h2>Saturn · Kanban &amp; Backlog</h2>
+          <p>ClickUp-style Kanban boards, sprints, cycles, templates, and wiki pages.</p>
+        </div>
+        <div class="card-url">/saturn/</div>
+      </a>
+    </section>
+
+    <section class="secondary-grid" aria-label="Admin & Boards">
+      <a class="mini" href="/pulsar/super_admin">
+        <span>SuperAdmin</span>
+        <span>/pulsar/super_admin</span>
+      </a>
+      <a class="mini" href="/god-mode/">
+        <span>God Mode</span>
+        <span>/god-mode/</span>
+      </a>
+      <a class="mini" href="/spaces/">
+        <span>Public Spaces</span>
+        <span>/spaces/</span>
+      </a>
+    </section>
+
+    <footer>Orbit Single-Binary Platform · Pulsar CS Desk + Saturn Backlog</footer>
+  </main>
+
+  <script>
+    (function () {
+      var KEY = "orbit_theme_v1";
+      var btn = document.getElementById("theme-toggle");
+
+      function resolveMode(mode) {
+        if (mode === "light" || mode === "dark") return mode;
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+
+      function apply(cfg) {
+        var c = cfg || {};
+        if (c.primary && /^#[0-9a-fA-F]{6}$/.test(c.primary)) {
+          document.documentElement.style.setProperty("--accent", c.primary);
+        }
+        var m = resolveMode(c.mode || "auto");
+        document.documentElement.setAttribute("data-theme", m);
+        if (btn) btn.textContent = m === "dark" ? "Light mode" : "Dark mode";
+      }
+
+      function readLocal() {
+        try {
+          var raw = localStorage.getItem(KEY);
+          return raw ? JSON.parse(raw) : { mode: "auto", primary: "#2E9B78" };
+        } catch (e) {
+          return { mode: "auto", primary: "#2E9B78" };
+        }
+      }
+
+      apply(readLocal());
+
+      fetch("/api/v1/orbit/theme", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (srv) {
+          if (!srv) return;
+          try { localStorage.setItem(KEY, JSON.stringify(srv)); } catch (e) {}
+          apply(srv);
+        })
+        .catch(function () {});
+
+      if (btn) {
+        btn.addEventListener("click", function () {
+          var cur = readLocal();
+          var currentResolved = resolveMode(cur.mode || "auto");
+          cur.mode = currentResolved === "dark" ? "light" : "dark";
+          try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
+          apply(cur);
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

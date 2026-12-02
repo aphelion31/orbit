@@ -58,6 +58,10 @@ async fn favicon_ico() -> impl IntoResponse {
     )
 }
 
+async fn master_hub() -> axum::response::Html<&'static str> {
+    axum::response::Html(include_str!("master.html"))
+}
+
 pub fn build_router(state: OrbitState) -> Router {
     let orbit_api = Router::new()
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
@@ -67,6 +71,9 @@ pub fn build_router(state: OrbitState) -> Router {
         .with_state(state.clone());
 
     Router::new()
+        .route("/", get(|| async { axum::response::Redirect::temporary("/master/") }))
+        .route("/master", get(|| async { axum::response::Redirect::to("/master/") }))
+        .route("/master/", get(master_hub))
         .route("/health", get(health))
         .route("/ready", get(health))
         .route("/favicon.ico", get(favicon_ico))
