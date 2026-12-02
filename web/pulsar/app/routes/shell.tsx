@@ -5,7 +5,7 @@ import { Outlet, redirect, useLoaderData, useParams } from "react-router";
 import { CommandBar } from "~/components/next/CommandBar";
 import { KeyboardShortcutsModal } from "~/components/next/KeyboardShortcutsModal";
 import { Sidebar } from "~/components/next/sidebar";
-import { api, exchangeSaturnSession, getSession, type Profile } from "~/lib/api";
+import { exchangeSaturnSession, getProfile, getSession, type Profile } from "~/lib/api";
 import { connectCable, type CableEvent } from "~/lib/cable";
 
 export async function clientLoader() {
@@ -14,7 +14,7 @@ export async function clientLoader() {
     if (ssoMe) return { me: ssoMe };
     throw redirect("/login");
   }
-  const me = await api<Profile>("/api/v1/profile");
+  const me = await getProfile();
   return { me };
 }
 

@@ -13,7 +13,35 @@ export function getSession(): Session | null {
 }
 
 export function clearSession() {
+  invalidateProfileCache();
   localStorage.removeItem(KEY);
+}
+
+let profileCache: { token: string; value?: Profile; promise?: Promise<Profile>; expiresAt: number } | null = null;
+
+export function invalidateProfileCache() {
+  profileCache = null;
+}
+
+export async function getProfile(force = false): Promise<Profile> {
+  const s = getSession();
+  const token = s?.["access-token"] ?? "";
+  const now = Date.now();
+  if (!force && profileCache && profileCache.token === token) {
+    if (profileCache.value && profileCache.expiresAt > now) return profileCache.value;
+    if (profileCache.promise) return profileCache.promise;
+  }
+  const promise = api<Profile>("/api/v1/profile")
+    .then((p) => {
+      profileCache = { token, value: p, expiresAt: Date.now() + 5000 };
+      return p;
+    })
+    .catch((err) => {
+      if (profileCache?.promise === promise) profileCache = null;
+      throw err;
+    });
+  profileCache = { token, promise, expiresAt: now + 5000 };
+  return promise;
 }
 
 export class ApiError extends Error {
@@ -76,6 +104,7 @@ export async function authResponse(res: Response) {
     expiry: h.get("expiry") ?? undefined,
   };
   localStorage.setItem(KEY, JSON.stringify(session));
+  invalidateProfileCache();
   return data.data as Profile;
 }
 

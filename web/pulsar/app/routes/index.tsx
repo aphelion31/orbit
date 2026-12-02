@@ -1,9 +1,9 @@
 import { redirect } from "react-router";
-import { api, getSession, type Profile } from "~/lib/api";
+import { getProfile, getSession } from "~/lib/api";
 
 export async function clientLoader() {
   if (!getSession()) throw redirect("/login");
-  const me = await api<Profile>("/api/v1/profile");
+  const me = await getProfile();
   throw redirect(`/accounts/${me.account_id}/conversations`);
 }
 

@@ -62,6 +62,46 @@ async fn master_hub() -> axum::response::Html<&'static str> {
     axum::response::Html(include_str!("master.html"))
 }
 
+async fn static_cache_headers(
+    req: axum::http::Request<axum::body::Body>,
+    next: middleware::Next,
+) -> Response {
+    let path = req.uri().path().to_owned();
+    let mut res = next.run(req).await;
+    if res.status() != StatusCode::OK || res.headers().contains_key(axum::http::header::CACHE_CONTROL) {
+        return res;
+    }
+    let val = if path.starts_with("/pulsar/assets/")
+        || path.starts_with("/assets/")
+        || path.starts_with("/saturn/assets/")
+        || path.starts_with("/god-mode/assets/")
+        || path.starts_with("/spaces/assets/")
+    {
+        Some("public, max-age=31536000, immutable")
+    } else if path.starts_with("/pulsar/fonts/")
+        || path.starts_with("/pulsar/brand-assets/")
+        || path.starts_with("/fonts/")
+    {
+        Some("public, max-age=2592000")
+    } else if res
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| ct.starts_with("text/html"))
+    {
+        Some("no-cache")
+    } else {
+        None
+    };
+    if let Some(v) = val {
+        res.headers_mut().insert(
+            axum::http::header::CACHE_CONTROL,
+            axum::http::HeaderValue::from_static(v),
+        );
+    }
+    res
+}
+
 pub fn build_router(state: OrbitState) -> Router {
     let orbit_api = Router::new()
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
@@ -85,6 +125,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/api/{*rest}", any(saturn::web::api_not_found))
         .route("/auth/{*rest}", any(saturn::web::not_implemented))
         .merge(saturn::spa_router(state.saturn))
+        .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn(saturn::web::security_headers))
         .layer(saturn::cors_layer())
         .layer(middleware::from_fn(saturn::web::peer_header))
