@@ -1,5 +1,5 @@
-import * as Lucide from "lucide-react";
 import type { ButtonHTMLAttributes, ComponentType, ReactNode } from "react";
+import { resolveLucideIcon } from "./lucideMap";
 
 type Variant = "solid" | "outline" | "faded" | "link" | "ghost";
 type Color = "blue" | "ruby" | "amber" | "slate" | "teal";
@@ -19,7 +19,7 @@ export default function Button({ label = "", variant, color, size, justify, icon
   const j = justify || (start ? "start" : center ? "center" : end ? "end" : "center");
   const iconOnly = !label && !children;
   const sizes = iconOnly ? { xs: "h-6 w-6 p-0", sm: "h-8 w-8 p-0", md: "h-10 w-10 p-0", lg: "h-12 w-12 p-0" } : { xs: "h-6 px-2", sm: "h-8 px-3", md: "h-10 px-4", lg: "h-12 px-5" };
-  const Icon = typeof icon === "string" ? (Lucide as unknown as Record<string, ComponentType<{className?: string}>>)[icon.replace(/^i-lucide-/, "").replace(/(^|-)(\w)/g, (_, _p, x: string) => x.toUpperCase())] : icon;
+  const Icon = typeof icon === "string" ? resolveLucideIcon(icon) : icon;
   return <button {...attrs} className={["inline-flex items-center min-w-0 gap-2 transition-all duration-100 ease-out border-0 rounded-lg outline-1 outline disabled:opacity-50", colors[c][v], v === "link" ? "p-0 font-medium underline-offset-2" : sizes[s], { xs: "text-xs", sm: "text-sm", md: "text-sm font-medium", lg: "text-base" }[s], !noAnimation && (s === "xs" || s === "sm" ? "active:enabled:scale-[0.97]" : "active:enabled:scale-[0.98]"), { start: "justify-start", center: "justify-center", end: "justify-end" }[j], trailingIcon && !iconOnly && "flex-row-reverse", className].filter(Boolean).join(" ")}>
     {!isLoading && (iconSlot || (Icon && <Icon className="flex-shrink-0" />))}
     {isLoading && <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" className="animate-spin !w-5 !h-5 flex-shrink-0"><path d="M21 12a9 9 0 1 1-6.219-8.56" /></svg>}

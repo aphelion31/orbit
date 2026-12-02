@@ -15,11 +15,14 @@ WORKDIR /app
 ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
-RUN if [ -n "$CARGO_BUILD_JOBS" ]; then \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,id=orbit-cargo-registry \
+    --mount=type=cache,target=/usr/local/cargo/git,id=orbit-cargo-git \
+    --mount=type=cache,target=/app/target,id=orbit-cargo-target \
+    sh -c 'if [ -n "$CARGO_BUILD_JOBS" ]; then \
       CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" cargo build --release --locked --bin orbit; \
     else \
       cargo build --release --locked --bin orbit; \
-    fi
+    fi && cp /app/target/release/orbit /usr/local/bin/orbit-built'
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
@@ -29,7 +32,7 @@ RUN apt-get update \
     && useradd --uid 1001 --gid circleit --create-home circleit
 
 WORKDIR /srv/orbit
-COPY --from=builder /app/target/release/orbit /usr/local/bin/orbit
+COPY --from=builder /usr/local/bin/orbit-built /usr/local/bin/orbit
 COPY --from=web-builder /app/web/pulsar/build/client /srv/orbit/web/pulsar/build/client
 COPY web/saturn /srv/orbit/web/saturn
 RUN install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn \

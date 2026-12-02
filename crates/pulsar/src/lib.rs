@@ -501,6 +501,7 @@ pub fn router(state: AppState) -> Router {
             "/pulsar",
             get(|| async { axum::response::Redirect::to("/pulsar/") }),
         )
+        .nest_service("/pulsar/assets", ServeDir::new(web_dir.join("assets")))
         .nest_service("/pulsar/", spa)
         .route(
             "/app",
