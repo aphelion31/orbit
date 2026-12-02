@@ -37,7 +37,7 @@ pub async fn peer_header(mut req: Request<Body>, next: Next) -> Response {
 }
 
 /// The three Plane React Router apps, built as static SPAs (see scripts/build-web.sh):
-/// `web` at `/saturn/` (with `/` redirecting to `/saturn/` and root `/assets/*` preserved), `admin` at `/god-mode`, `space` at `/spaces`.
+/// `web` at `/saturn/` (with `/` redirected by `orbit` to `/master/` and root `/assets/*` preserved), `admin` at `/god-mode`, `space` at `/spaces`.
 pub fn spa_routes(st: &AppState) -> Router<AppState> {
     let dir = |app: &str| st.cfg.web_dir.join(app).join("build/client");
     let spa = |app: &str| ServeDir::new(dir(app)).fallback(ServeFile::new(dir(app).join("index.html")));
@@ -47,7 +47,7 @@ pub fn spa_routes(st: &AppState) -> Router<AppState> {
         .fallback(axum::routing::get(|uri: axum::http::Uri| async move {
             let path = uri.path();
             let mut target = if path == "/" || path.is_empty() {
-                "/saturn/".to_string()
+                "/master/".to_string()
             } else {
                 format!("/saturn{path}")
             };
@@ -58,7 +58,6 @@ pub fn spa_routes(st: &AppState) -> Router<AppState> {
             axum::response::Redirect::temporary(&target)
         }));
     Router::new()
-        .route("/", axum::routing::get(|| async { axum::response::Redirect::temporary("/saturn/") }))
         .route("/saturn", axum::routing::get(|| async { axum::response::Redirect::to("/saturn/") }))
         .nest_service("/saturn/", spa("web"))
         .nest_service("/god-mode", spa("admin"))
