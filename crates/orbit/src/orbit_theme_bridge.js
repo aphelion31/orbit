@@ -245,15 +245,9 @@
       darkDecls +
       "}" +
       ".bg-accent-primary,[class*='bg-accent-primary']{color:var(--orbit-brand-ink);}" +
-      "#orbit-cs-switcher{background:linear-gradient(135deg,var(--brand-default," +
-      norm.primary +
-      "),var(--brand-900," +
-      norm.primary +
-      "));color:var(--orbit-brand-ink," +
-      scale.ink +
-      ");box-shadow:0 8px 22px rgba(" +
+      "#orbit-master-link{transition:transform .14s ease,box-shadow .14s ease;box-shadow:0 8px 22px rgba(" +
       hexToRgb(norm.primary).join(",") +
-      ",0.34);}";
+      ",0.32);}#orbit-master-link:hover{transform:translateY(-1px) scale(1.05);}";
 
     var style = document.getElementById(STYLE_ID);
     if (!style) {
@@ -445,29 +439,19 @@
       cfg.primary +
       ";border:1.5px solid rgba(255,255,255,0.85);'></span><span>Theme</span>";
 
-    var switcher = document.createElement("a");
-    switcher.id = "orbit-cs-switcher";
-    switcher.href = "/pulsar/";
-    switcher.title = "Switch to Pulsar CS Desk (Orbit)";
-    switcher.textContent = "Pulsar CS Desk \u2197";
-    switcher.style.cssText =
-      "display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:9999px;" +
-      "font:600 12px/1 system-ui,-apple-system,sans-serif;text-decoration:none;" +
-      "border:1px solid rgba(255,255,255,0.2);";
-
     var hubLink = document.createElement("a");
     hubLink.id = "orbit-master-link";
     hubLink.href = "/master/";
-    hubLink.title = "Open Orbit Hub (/master/)";
-    hubLink.textContent = "Hub";
+    hubLink.title = "Orbit Hub";
+    hubLink.setAttribute("aria-label", "Orbit Hub");
     hubLink.style.cssText =
-      "display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:9999px;" +
-      "background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid rgba(255,255,255,0.18);" +
-      "font:600 12px/1 system-ui,-apple-system,sans-serif;text-decoration:none;box-shadow:0 8px 20px rgba(15,23,42,0.22);";
-    row.appendChild(hubLink);
+      "display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:9999px;" +
+      "background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.2);backdrop-filter:blur(8px);text-decoration:none;";
+    hubLink.innerHTML =
+      "<img src='/pulsar/brand-assets/logo_thumbnail.svg' alt='Orbit Hub' style='width:24px;height:24px;border-radius:6px;display:block;' />";
     row.appendChild(templatesBtn);
     row.appendChild(themeBtn);
-    row.appendChild(switcher);
+    row.appendChild(hubLink);
     dock.appendChild(pop);
     dock.appendChild(row);
     document.body.appendChild(dock);

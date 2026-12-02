@@ -1,9 +1,6 @@
 import {
   Code,
-  ExternalLink,
   Globe,
-  Kanban,
-  LayoutGrid,
   Mail,
   MessageSquare,
   PenLine,
@@ -582,13 +579,9 @@ export default function Sidebar({
               />
             ) : (
               <>
-                <a
-                  href="/master/"
-                  title="Orbit Hub"
-                  className="grid shrink-0 place-content-center size-6 rounded hover:bg-n-alpha-1 transition-colors"
-                >
+                <div className="grid shrink-0 place-content-center size-6">
                   <Logo className="size-4" />
-                </a>
+                </div>
                 <div className="shrink-0 w-px h-3 bg-n-strong" />
                 <SidebarAccountSwitcher
                   currentAccount={currentAccount}
@@ -676,34 +669,8 @@ export default function Sidebar({
           </ul>
         </nav>
 
-        {/* Orbit Hub + Saturn Backlog Switcher + Bottom Profile section */}
+        {/* Bottom Profile section */}
         <section className="mt-auto shrink-0 border-t border-n-weak p-1">
-          <a
-            href="/master/"
-            title="Open Orbit Hub (/master/)"
-            className={`mb-0.5 flex items-center rounded-lg px-2 py-1.5 text-xs font-medium text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors ${
-              isCollapsed ? "justify-center" : "justify-between gap-2"
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <LayoutGrid className="size-4 shrink-0 text-n-brand" />
-              {!isCollapsed && <span className="truncate">Orbit Hub</span>}
-            </span>
-            {!isCollapsed && <ExternalLink className="size-3 shrink-0 opacity-60" />}
-          </a>
-          <a
-            href="/saturn/"
-            title="Switch to Saturn Backlog (Orbit)"
-            className={`mb-1 flex items-center rounded-lg px-2 py-1.5 text-xs font-medium text-n-slate-11 hover:bg-n-alpha-2 hover:text-n-slate-12 transition-colors ${
-              isCollapsed ? "justify-center" : "justify-between gap-2"
-            }`}
-          >
-            <span className="flex items-center gap-2 min-w-0">
-              <Kanban className="size-4 shrink-0 text-n-brand" />
-              {!isCollapsed && <span className="truncate">Saturn Backlog</span>}
-            </span>
-            {!isCollapsed && <ExternalLink className="size-3 shrink-0 opacity-60" />}
-          </a>
           <SidebarProfileMenu
             me={me}
             accountId={accountId}
