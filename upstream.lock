@@ -8,7 +8,7 @@
   "saturn": {
     "repo": "https://github.com/aphelion31/saturn.git",
     "branch": "develop",
-    "sha": "b0c58c9f8844c91f652607eb10ceddfde612c570",
+    "sha": "9a796d817a03a45add94600bb83c2eddde096c0c",
     "tag": "v0.3.1"
   }
 }
