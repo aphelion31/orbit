@@ -1,1 +1,0 @@
-import{t as e}from"./scrollport-x-clip-w2AZbIQG.js";import{a as t}from"./popover-trigger-ymPR9kZ4.js";import{t as n}from"./jsx-runtime-lTuChwRC.js";import{I as r,T as i}from"./CompositeRootContext-DOkuoNfE.js";var a=n();function o({render:n,children:o,...s}){return i({defaultTagName:`div`,render:n,props:r({className:t()},s,{children:(0,a.jsx)(e,{children:o})})})}export{o as t};

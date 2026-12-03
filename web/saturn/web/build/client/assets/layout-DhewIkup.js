@@ -1,0 +1,1 @@
+import{D as e,O as t,R as n}from"./react-vendor-DuvvUhzU.js";var r=n(),i=()=>[{name:`robots`,content:`index, nofollow`},{name:`viewport`,content:`width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover`}],a=t(function(){return(0,r.jsx)(e,{})});export{a as default,i as meta};

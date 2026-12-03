@@ -1,1 +1,0 @@
-import{a as e}from"./rolldown-runtime-BWaJ3C7D.js";import{B as t}from"./utils-DrlcUngY.js";import{t as n}from"./store-context-B5RhcgGk.js";var r=e(t()),i=()=>{let e=(0,r.useContext)(n);if(e===void 0)throw Error(`useProjectView must be used within StoreProvider`);return e.projectView};export{i as t};

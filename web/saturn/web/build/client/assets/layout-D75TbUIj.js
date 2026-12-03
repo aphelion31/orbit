@@ -1,0 +1,1 @@
+import{D as e,O as t,R as n}from"./react-vendor-DuvvUhzU.js";var r=n(),i=()=>[{title:`Sign up - Saturn`},{name:`robots`,content:`index, nofollow`}],a=t(function(){return(0,r.jsx)(e,{})});export{a as default,i as meta};

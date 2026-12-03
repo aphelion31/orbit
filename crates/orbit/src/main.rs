@@ -14,7 +14,11 @@ use axum::{
 use bridge::OrbitState;
 use serde_json::json;
 use std::sync::Arc;
-use tower_http::{compression::CompressionLayer, trace::TraceLayer};
+use tower_http::{
+    compression::CompressionLayer,
+    services::{ServeDir, ServeFile},
+    trace::TraceLayer,
+};
 
 fn env(k: &str, d: &str) -> String {
     std::env::var(k)
@@ -68,6 +72,11 @@ async fn static_cache_headers(
 ) -> Response {
     let path = req.uri().path().to_owned();
     let mut res = next.run(req).await;
+    if path.starts_with("/mercury/") {
+        res.headers_mut().entry("cross-origin-opener-policy").or_insert(
+            axum::http::HeaderValue::from_static("same-origin"),
+        );
+    }
     if res.status() != StatusCode::OK || res.headers().contains_key(axum::http::header::CACHE_CONTROL) {
         return res;
     }
@@ -76,6 +85,11 @@ async fn static_cache_headers(
         || path.starts_with("/saturn/assets/")
         || path.starts_with("/god-mode/assets/")
         || path.starts_with("/spaces/assets/")
+        || (path.starts_with("/mercury/")
+            && (path.ends_with(".wasm")
+                || path.ends_with(".js")
+                || path.ends_with(".otf")
+                || path.ends_with(".ico")))
     {
         Some("public, max-age=31536000, immutable")
     } else if path.starts_with("/pulsar/fonts/")
@@ -103,6 +117,9 @@ async fn static_cache_headers(
 }
 
 pub fn build_router(state: OrbitState) -> Router {
+    let mercury_dir = std::path::PathBuf::from(env("MERCURY_WEB_DIR", "web/mercury"));
+    let mercury_spa = ServeDir::new(&mercury_dir).fallback(ServeFile::new(mercury_dir.join("index.html")));
+
     let orbit_api = Router::new()
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
@@ -114,12 +131,14 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/", get(|| async { axum::response::Redirect::temporary("/master/") }))
         .route("/master", get(|| async { axum::response::Redirect::to("/master/") }))
         .route("/master/", get(master_hub))
+        .route("/mercury", get(|| async { axum::response::Redirect::to("/mercury/") }))
         .route("/health", get(health))
         .route("/ready", get(health))
         .route("/favicon.ico", get(favicon_ico))
         .route("/robots.txt", get(saturn::web::robots_txt))
         .with_state(state.clone())
         .merge(orbit_api)
+        .nest_service("/mercury/", mercury_spa)
         .merge(pulsar::router(state.pulsar))
         .merge(saturn::api_router(state.saturn.clone()))
         .route("/api/{*rest}", any(saturn::web::api_not_found))
@@ -238,7 +257,7 @@ async fn main() -> anyhow::Result<()> {
     bridge::spawn_status_sync(orbit_state.clone());
 
     let addr = env("BIND", "0.0.0.0:3000");
-    tracing::info!("orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/)");
+    tracing::info!("orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/, Mail at /mercury/)");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
         listener,

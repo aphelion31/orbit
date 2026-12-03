@@ -147,20 +147,37 @@ def reapply_saturn_web_patches() -> None:
             Path(p).write_text(new_txt)
             print(f"✔ re-applied Saturn basename=/saturn in {Path(p).relative_to(ROOT)}")
 
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/issue.service-*.js"))):
+    patched_401 = 0
+    old_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
+    new_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/saturn`&&e!==`/saturn/`){let n=e.replace(/^\\/saturn/,``);window.location.replace(`/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
+    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
         txt = Path(p).read_text()
-        old = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
-        new = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/saturn`&&e!==`/saturn/`){let n=e.replace(/^\\/saturn/,``);window.location.replace(`/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
-        if old in txt:
-            Path(p).write_text(txt.replace(old, new))
+        if old_401 in txt:
+            Path(p).write_text(txt.replace(old_401, new_401))
+            patched_401 += 1
             print(f"✔ re-applied Saturn 401 redirect base in {Path(p).relative_to(ROOT)}")
+    if patched_401 == 0 and not any(new_401 in Path(p).read_text() for p in glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
+        raise SystemExit("✖ Orbit safety guard failed: Saturn 401 redirect target pattern not found in web/saturn/web/build/client/assets/*.js")
 
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js"))):
+    hydrate_patched = 0
+    hydrate_candidates = sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js")))
+    for p in hydrate_candidates:
         txt = Path(p).read_text()
         new_txt, count = hydrate_re.subn(r"\1=n(function(){return(0,\2.jsx)(`div`,{})})", txt)
         if count > 0:
             Path(p).write_text(new_txt)
+            hydrate_patched += count
             print(f"✔ re-applied HydrateFallback fix in {Path(p).relative_to(ROOT)}")
+    if hydrate_patched == 0:
+        for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
+            if p in hydrate_candidates:
+                continue
+            txt = Path(p).read_text()
+            new_txt, count = hydrate_re.subn(r"\1=n(function(){return(0,\2.jsx)(`div`,{})})", txt)
+            if count > 0:
+                Path(p).write_text(new_txt)
+                hydrate_patched += count
+                print(f"✔ re-applied HydrateFallback fix in {Path(p).relative_to(ROOT)}")
 
 def verify_orbit_guards() -> None:
     guards = [

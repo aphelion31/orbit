@@ -1,1 +1,0 @@
-import{S as e}from"./menu-item-Cfmuetfx.js";import{I as t,T as n}from"./CompositeRootContext-DOkuoNfE.js";function r({render:r,...i}){return n({defaultTagName:`div`,render:r,props:t({className:e()},i)})}export{r as t};

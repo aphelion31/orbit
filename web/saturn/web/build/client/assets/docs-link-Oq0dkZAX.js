@@ -1,0 +1,1 @@
+import{ts as e}from"./ui-vendor-CUU0o13e.js";import{a as t}from"./i18n-core-CdXbtsqo.js";import{R as n}from"./react-vendor-DuvvUhzU.js";var r=n();function i({href:n}){let{t:i}=t();return(0,r.jsx)(`span`,{className:`ms-1 inline-flex align-middle`,children:(0,r.jsx)(e,{variant:`secondary`,size:`xs`,href:n,external:!0,label:i(`docs`)})})}export{i as t};
