@@ -84,14 +84,16 @@ pub fn parse_and_validate_theme(body: &Value) -> Result<OrbitTheme, pulsar::comm
         .ok_or_else(|| pulsar::common::ApiError::bad("Theme payload must be a JSON object"))?;
 
     let primary = match obj.get("primary").and_then(|v| v.as_str()) {
-        Some(raw) if !raw.trim().is_empty() => normalize_hex(raw)
-            .ok_or_else(|| pulsar::common::ApiError::bad("primary must be a #RRGGBB hex color"))?,
+        Some(raw) if !raw.trim().is_empty() => {
+            normalize_hex(raw).ok_or_else(|| pulsar::common::ApiError::bad("primary must be a #RRGGBB hex color"))?
+        }
         _ => DEFAULT_PRIMARY_HEX.to_string(),
     };
 
     let surface = match obj.get("surface").and_then(|v| v.as_str()) {
-        Some(raw) if !raw.trim().is_empty() => normalize_hex(raw)
-            .ok_or_else(|| pulsar::common::ApiError::bad("surface must be a #RRGGBB hex color"))?,
+        Some(raw) if !raw.trim().is_empty() => {
+            normalize_hex(raw).ok_or_else(|| pulsar::common::ApiError::bad("surface must be a #RRGGBB hex color"))?
+        }
         _ => String::new(),
     };
 
@@ -147,10 +149,7 @@ async fn load_stored_theme(db: &sqlx::PgPool) -> Result<OrbitTheme, pulsar::comm
     Ok(parse_and_validate_theme(val).unwrap_or_default())
 }
 
-async fn save_stored_theme(
-    db: &sqlx::PgPool,
-    theme: &OrbitTheme,
-) -> Result<(), pulsar::common::ApiError> {
+async fn save_stored_theme(db: &sqlx::PgPool, theme: &OrbitTheme) -> Result<(), pulsar::common::ApiError> {
     let payload = json!({ "value": theme });
     sqlx::query(
         "INSERT INTO installation_configs (name, serialized_value, locked, created_at, updated_at)
@@ -169,28 +168,18 @@ async fn get_theme(State(st): State<OrbitState>) -> pulsar::common::ApiResult {
     Ok(Json(json!(theme)))
 }
 
-async fn put_theme(
-    State(st): State<OrbitState>,
-    req: Request,
-) -> Result<Response, pulsar::common::ApiError> {
+async fn put_theme(State(st): State<OrbitState>, req: Request) -> Result<Response, pulsar::common::ApiError> {
     let (mut parts, body) = req.into_parts();
 
     let pulsar_authed =
-        <pulsar::common::CurrentUser as FromRequestParts<sqlx::PgPool>>::from_request_parts(
-            &mut parts,
-            &st.pulsar.db,
-        )
-        .await
-        .is_ok();
+        <pulsar::common::CurrentUser as FromRequestParts<sqlx::PgPool>>::from_request_parts(&mut parts, &st.pulsar.db)
+            .await
+            .is_ok();
 
     let saturn_authed = if pulsar_authed {
         false
     } else if let Some(key) = saturn::session::cookie(&parts.headers, saturn::session::COOKIE) {
-        saturn::session::load(&st.saturn, &key)
-            .await
-            .ok()
-            .flatten()
-            .is_some()
+        saturn::session::load(&st.saturn, &key).await.ok().flatten().is_some()
     } else {
         false
     };
@@ -217,10 +206,7 @@ async fn get_theme_js() -> Response {
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/javascript; charset=utf-8"),
     );
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("no-cache"),
-    );
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     res
 }
 

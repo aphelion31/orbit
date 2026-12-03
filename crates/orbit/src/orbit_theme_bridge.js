@@ -253,7 +253,7 @@
     if (!style) {
       style = document.createElement("style");
       style.id = STYLE_ID;
-      (document.head || document.documentElement).appendChild(style);
+      (document.body || document.head || document.documentElement).appendChild(style);
     }
     if (style.textContent !== css) {
       style.textContent = css;

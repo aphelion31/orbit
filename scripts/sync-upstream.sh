@@ -118,27 +118,30 @@ def map_saturn(rel: str) -> str | None:
 def reapply_saturn_web_patches() -> None:
     loader_js = (
         ";/* Orbit Pulsar CS Desk + Theme Bridge */"
-        "(function(){if(window.__orbitThemeLoaded)return;window.__orbitThemeLoaded=1;"
+        "(function(){if(window.__orbitThemeLoaded)return;window.__orbitThemeLoaded=1;var t0=Date.now();"
         "function l(){if(document.getElementById('orbit-theme-bridge-js'))return;"
         "var s=document.createElement('script');s.id='orbit-theme-bridge-js';"
-        "s.src='/api/v1/orbit/theme.js';s.defer=true;document.head.appendChild(s);}"
-        "if(document.readyState==='complete'){setTimeout(l,150);}else{"
-        "window.addEventListener('load',function(){setTimeout(l,150);});}})();"
+        "s.src='/api/v1/orbit/theme.js';s.defer=true;(document.body||document.documentElement).appendChild(s);}"
+        "function w(){if((document.body&&document.querySelector('main,aside,form,button,nav'))||Date.now()-t0>2500){"
+        "requestAnimationFrame(function(){setTimeout(l,50);});}else{setTimeout(w,50);}}"
+        "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',w);}else{w();}})();"
     )
     old_switcher_re = re.compile(r";\(function\(\)\{function m\(\)\{[\s\S]*?orbit-cs-switcher[\s\S]*?\}\)\(\);\s*$")
+    old_bridge_re = re.compile(r";/\* Orbit Pulsar CS Desk \+ Theme Bridge \*/[\s\S]*$")
     for app in ("web", "admin", "space"):
         for p in sorted(glob.glob(str(ROOT / f"web/saturn/{app}/build/client/assets/entry.client-*.js"))):
             txt = Path(p).read_text()
             txt = old_switcher_re.sub("", txt)
+            txt = old_bridge_re.sub("", txt)
             if "orbit-theme-bridge-js" not in txt:
                 Path(p).write_text(txt.rstrip() + loader_js)
                 print(f"✔ re-applied Orbit Pulsar CS Desk + Theme bridge in {Path(p).relative_to(ROOT)}")
 
     hydrate_re = re.compile(
-        r"([A-Za-z0-9_$]+)=n\(function\(\)\{let\{resolvedTheme:[^}]+\}=[^;]+;"
+        r"([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(function\(\)\{let\{resolvedTheme:[^}]+\}=[^;]+;"
         r"return typeof window>`u`\|\|[^?]+\?\(0,([A-Za-z0-9_$]+)\.jsx\)\(`div`,\{\}\):"
-        r"\(0,\2\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
-        r"children:\(0,\2\.jsx\)\([^,]+,\{\}\)\}\)\}\)"
+        r"\(0,\3\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
+        r"children:\(0,\3\.jsx\)\([^,]+,\{\}\)\}\)\}\)"
     )
     for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html"))):
         txt = Path(p).read_text()
@@ -163,7 +166,7 @@ def reapply_saturn_web_patches() -> None:
     hydrate_candidates = sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js")))
     for p in hydrate_candidates:
         txt = Path(p).read_text()
-        new_txt, count = hydrate_re.subn(r"\1=n(function(){return(0,\2.jsx)(`div`,{})})", txt)
+        new_txt, count = hydrate_re.subn(r"\1=\2(function(){return(0,\3.jsx)(`div`,{})})", txt)
         if count > 0:
             Path(p).write_text(new_txt)
             hydrate_patched += count
@@ -173,7 +176,7 @@ def reapply_saturn_web_patches() -> None:
             if p in hydrate_candidates:
                 continue
             txt = Path(p).read_text()
-            new_txt, count = hydrate_re.subn(r"\1=n(function(){return(0,\2.jsx)(`div`,{})})", txt)
+            new_txt, count = hydrate_re.subn(r"\1=\2(function(){return(0,\3.jsx)(`div`,{})})", txt)
             if count > 0:
                 Path(p).write_text(new_txt)
                 hydrate_patched += count

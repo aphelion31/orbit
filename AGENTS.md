@@ -4,18 +4,19 @@ Guidance for AI agents working in this repository.
 
 ## What this is
 
-Orbit unifies **Pulsar** (CS Helpdesk — Rust rewrite of Chatwoot) and **Saturn** (Project & Backlog — Rust rewrite of Plane) into **one Rust workspace and single compiled binary** (`orbit`, `axum` + `sqlx`) on one port (`:3000`) with dual PostgreSQL databases (`orbit_pulsar` with `pgvector`, and `orbit_saturn`).
+Orbit unifies **Pulsar** (CS Helpdesk — Rust rewrite of Chatwoot), **Saturn** (Project & Backlog — Rust rewrite of Plane), and **Mercury** (Email — MailCraft WASM + Stalwart pure-Rust mail server) into **one Rust platform** on `:3000` with standardized PostgreSQL databases (`db_orbit_pulsar` with `pgvector`, `db_orbit_saturn`, and `db_orbit_mercury`).
 
 Both constituent products remain visible in UI and attribution (`Orbit = Pulsar CS Desk + Saturn Backlog`).
 
 | Path | Role |
 | --- | --- |
-| `crates/orbit/` | Unified binary entrypoint (`main.rs`), in-process CS→Backlog bridge (`bridge.rs`), 1x SSO auth bridge (`auth_bridge.rs`) |
+| `crates/orbit/` | Unified binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), DB auto-creator & stats (`databases.rs`) |
 | `crates/pulsar/` | Library crate extracted from Pulsar (Chatwoot-compatible CS desk APIs, ActionCable `/cable`, live chat `/widget`, MFA/SAML) |
 | `crates/saturn/` | Library crate extracted from Saturn (Plane-compatible workspaces, work items, intake, assets, admin, public spaces, live docs) |
+| `crates/mercury/` | Library crate for Mercury (Axum + Tokio SPA mount `/mercury/`, `/api/v1/mercury/status`, `/.well-known/jmap` & `/jmap/*` proxy to Stalwart) |
 | `web/pulsar/` | Pulsar React Router SPA mounted at `/app/` (plus Orbit bug modal & settings integrations) |
 | `web/saturn/` | Prebuilt Saturn React Router SPAs (`web` at `/`, `admin` at `/god-mode`, `space` at `/spaces`) with floating CS switcher |
-| `docker/`, `docker-compose*.yaml` | Split `docker/{axum,nginx,postgres}` production stack (non-root `circleit`, `read_only`, `cap_drop`, Nginx WS proxy) + dev DB compose |
+| `docker/`, `docker-compose*.yaml` | Split `docker/{axum,nginx,postgres,mercury}` stack (hardened `read_only`, `cap_drop`, Nginx WS proxy, Stalwart `db_orbit_mercury`) + dev DB compose |
 | `upstream.lock`, `scripts/` | Upstream sync (`sync-upstream.sh` 3-way merge + `upstream.lock`), hooks (`check-branch.sh`, `check-commit-msg.sh`), `build-web.sh` |
 | `docs/` | Architecture docs, Git/PR rules, and Retina E2E screenshots (`docs/screenshots/`) |
 | `tools/` | Verification scripts (`smoke.sh`, `e2e-screenshots.sh`, `capture-screenshots.mjs`) |

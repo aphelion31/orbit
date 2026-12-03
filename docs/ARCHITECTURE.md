@@ -31,10 +31,13 @@ Git & PR process docs live in [`github/`](github/):
 flowchart LR
     B[Browser :3000] -->|"/app/* , /api/v1/* , /cable , /sdk.js"| P["Pulsar Engine (CS Desk)"]
     B -->|"/* , /god-mode/* , /spaces/* , /api/workspaces/*"| S["Saturn Engine (Backlog)"]
-    B -->|"/api/v1/orbit/* (1x SSO + CS->Backlog)"| O["Orbit In-Process Bridge"]
+    B -->|"/mercury/*"| M["Mercury Webmail (MailCraft WASM) -> Stalwart JMAP"]
+    B -->|"/api/v1/orbit/* (1x SSO + CS->Backlog + DBs)"| O["Orbit In-Process Bridge"]
     O -->|"InternalEvent bus (state change -> private note)"| P
-    P -->|sqlx| PDB[(orbit_pulsar + pgvector)]
-    S -->|sqlx| SDB[(orbit_saturn)]
-    O -->|dual pools| PDB
-    O -->|dual pools| SDB
+    P -->|sqlx| PDB[(db_orbit_pulsar + pgvector)]
+    S -->|sqlx| SDB[(db_orbit_saturn)]
+    M -->|"PostgreSql store"| MDB[(db_orbit_mercury)]
+    O -->|pools| PDB
+    O -->|pools| SDB
+    O -->|stats pool| MDB
 ```

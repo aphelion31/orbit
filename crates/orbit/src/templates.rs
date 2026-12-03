@@ -105,26 +105,91 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "ClickUp-style Agile Scrum board with Sprint backlog, Code Review, QA lane, bug labels, and sprint playbook.",
         has_sprints: true,
         states: &[
-            StateDef { name: "Backlog", color: "#94A3B8", group: "backlog", is_default: true },
-            StateDef { name: "Ready for Dev", color: "#3B82F6", group: "unstarted", is_default: false },
-            StateDef { name: "In Progress", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Code Review", color: "#8B5CF6", group: "started", is_default: false },
-            StateDef { name: "QA Testing", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Done", color: "#16A34A", group: "completed", is_default: false },
-            StateDef { name: "Cancelled", color: "#EF4444", group: "cancelled", is_default: false },
+            StateDef {
+                name: "Backlog",
+                color: "#94A3B8",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "Ready for Dev",
+                color: "#3B82F6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "In Progress",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Code Review",
+                color: "#8B5CF6",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "QA Testing",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Done",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
+            StateDef {
+                name: "Cancelled",
+                color: "#EF4444",
+                group: "cancelled",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "Bug", color: "#EF4444" },
-            LabelDef { name: "Feature", color: "#2E9B78" },
-            LabelDef { name: "Tech Debt", color: "#F59E0B" },
-            LabelDef { name: "Security", color: "#DC2626" },
-            LabelDef { name: "API", color: "#3B82F6" },
-            LabelDef { name: "UI/UX", color: "#8B5CF6" },
+            LabelDef {
+                name: "Bug",
+                color: "#EF4444",
+            },
+            LabelDef {
+                name: "Feature",
+                color: "#2E9B78",
+            },
+            LabelDef {
+                name: "Tech Debt",
+                color: "#F59E0B",
+            },
+            LabelDef {
+                name: "Security",
+                color: "#DC2626",
+            },
+            LabelDef {
+                name: "API",
+                color: "#3B82F6",
+            },
+            LabelDef {
+                name: "UI/UX",
+                color: "#8B5CF6",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Auth & OTP Security", description: "Email OTP, role-based access, and SuperAdmin approval gate.", status: "in-progress" },
-            ModuleDef { name: "Omnichannel Messaging", description: "WhatsApp QR, Meta Cloud API, and webhook reliability.", status: "planned" },
-            ModuleDef { name: "Performance & Infra", description: "Postgres indexing, Docker image tuning, and observability.", status: "backlog" },
+            ModuleDef {
+                name: "Auth & OTP Security",
+                description: "Email OTP, role-based access, and SuperAdmin approval gate.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Omnichannel Messaging",
+                description: "WhatsApp QR, Meta Cloud API, and webhook reliability.",
+                status: "planned",
+            },
+            ModuleDef {
+                name: "Performance & Infra",
+                description: "Postgres indexing, Docker image tuning, and observability.",
+                status: "backlog",
+            },
         ],
         issues: &[
             IssueDef {
@@ -209,17 +274,30 @@ const TEMPLATES: &[TemplateDef] = &[
             },
         ],
         views: &[
-            ViewDef { name: "Sprint Kanban Board", description: "Active sprint grouped by workflow state", layout: "kanban", priority_filter: None },
-            ViewDef { name: "Urgent & Blockers", description: "High-visibility urgent tasks", layout: "list", priority_filter: Some("urgent") },
-            ViewDef { name: "All Backlog Items", description: "Full sprint & backlog table", layout: "list", priority_filter: None },
-        ],
-        pages: &[
-            PageDef {
-                name: "Sprint Playbook & Definition of Done",
-                description_html: "<h1>Sprint Playbook</h1><p>Use this space like ClickUp Sprints: move cards from <strong>Ready for Dev</strong> → <strong>In Progress</strong> → <strong>Code Review</strong> → <strong>QA Testing</strong> → <strong>Done</strong>.</p><h2>Definition of Done</h2><ul><li>Unit tests &amp; smoke checks pass</li><li>Reviewed by 1 peer</li><li>Verified on staging/production</li></ul>",
-                description_stripped: "Sprint Playbook: move cards across Ready for Dev, In Progress, Code Review, QA Testing, Done.",
+            ViewDef {
+                name: "Sprint Kanban Board",
+                description: "Active sprint grouped by workflow state",
+                layout: "kanban",
+                priority_filter: None,
+            },
+            ViewDef {
+                name: "Urgent & Blockers",
+                description: "High-visibility urgent tasks",
+                layout: "list",
+                priority_filter: Some("urgent"),
+            },
+            ViewDef {
+                name: "All Backlog Items",
+                description: "Full sprint & backlog table",
+                layout: "list",
+                priority_filter: None,
             },
         ],
+        pages: &[PageDef {
+            name: "Sprint Playbook & Definition of Done",
+            description_html: "<h1>Sprint Playbook</h1><p>Use this space like ClickUp Sprints: move cards from <strong>Ready for Dev</strong> → <strong>In Progress</strong> → <strong>Code Review</strong> → <strong>QA Testing</strong> → <strong>Done</strong>.</p><h2>Definition of Done</h2><ul><li>Unit tests &amp; smoke checks pass</li><li>Reviewed by 1 peer</li><li>Verified on staging/production</li></ul>",
+            description_stripped: "Sprint Playbook: move cards across Ready for Dev, In Progress, Code Review, QA Testing, Done.",
+        }],
     },
     TemplateDef {
         id: "product-roadmap",
@@ -230,22 +308,72 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "End-to-end product discovery, spec review, engineering build, beta launch, and GTM readiness.",
         has_sprints: true,
         states: &[
-            StateDef { name: "Ideas & Discovery", color: "#94A3B8", group: "backlog", is_default: true },
-            StateDef { name: "Spec & Design", color: "#8B5CF6", group: "unstarted", is_default: false },
-            StateDef { name: "Planned", color: "#3B82F6", group: "unstarted", is_default: false },
-            StateDef { name: "Building", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Beta Launch", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Shipped", color: "#16A34A", group: "completed", is_default: false },
+            StateDef {
+                name: "Ideas & Discovery",
+                color: "#94A3B8",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "Spec & Design",
+                color: "#8B5CF6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "Planned",
+                color: "#3B82F6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "Building",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Beta Launch",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Shipped",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "Q4 Priority", color: "#4F46E5" },
-            LabelDef { name: "Customer Request", color: "#2E9B78" },
-            LabelDef { name: "Design", color: "#EC4899" },
-            LabelDef { name: "GTM", color: "#F59E0B" },
+            LabelDef {
+                name: "Q4 Priority",
+                color: "#4F46E5",
+            },
+            LabelDef {
+                name: "Customer Request",
+                color: "#2E9B78",
+            },
+            LabelDef {
+                name: "Design",
+                color: "#EC4899",
+            },
+            LabelDef {
+                name: "GTM",
+                color: "#F59E0B",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Discovery & Specs", description: "PRDs, user interviews, and Figma prototypes.", status: "in-progress" },
-            ModuleDef { name: "Launch Readiness", description: "Docs, changelog, and onboarding walkthrough.", status: "planned" },
+            ModuleDef {
+                name: "Discovery & Specs",
+                description: "PRDs, user interviews, and Figma prototypes.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Launch Readiness",
+                description: "Docs, changelog, and onboarding walkthrough.",
+                status: "planned",
+            },
         ],
         issues: &[
             IssueDef {
@@ -319,16 +447,17 @@ const TEMPLATES: &[TemplateDef] = &[
                 in_current_cycle: false,
             },
         ],
-        views: &[
-            ViewDef { name: "Roadmap Board", description: "Features organized by launch stage", layout: "kanban", priority_filter: None },
-        ],
-        pages: &[
-            PageDef {
-                name: "Product Launch Brief",
-                description_html: "<h1>Product Launch Brief</h1><p>Track milestones from Discovery through Shipped. Link every feature card to customer feedback in Pulsar.</p>",
-                description_stripped: "Product Launch Brief: Track milestones from Discovery through Shipped.",
-            },
-        ],
+        views: &[ViewDef {
+            name: "Roadmap Board",
+            description: "Features organized by launch stage",
+            layout: "kanban",
+            priority_filter: None,
+        }],
+        pages: &[PageDef {
+            name: "Product Launch Brief",
+            description_html: "<h1>Product Launch Brief</h1><p>Track milestones from Discovery through Shipped. Link every feature card to customer feedback in Pulsar.</p>",
+            description_stripped: "Product Launch Brief: Track milestones from Discovery through Shipped.",
+        }],
     },
     TemplateDef {
         id: "cs-escalation",
@@ -339,23 +468,76 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "ClickUp-style CS-to-Engineering escalation board synced with Pulsar conversations and SLA priorities.",
         has_sprints: false,
         states: &[
-            StateDef { name: "New Ticket", color: "#3B82F6", group: "backlog", is_default: true },
-            StateDef { name: "Triaged", color: "#6366F1", group: "unstarted", is_default: false },
-            StateDef { name: "Investigating", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Waiting Customer", color: "#EC4899", group: "started", is_default: false },
-            StateDef { name: "Fix Deployed", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Closed", color: "#16A34A", group: "completed", is_default: false },
+            StateDef {
+                name: "New Ticket",
+                color: "#3B82F6",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "Triaged",
+                color: "#6366F1",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "Investigating",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Waiting Customer",
+                color: "#EC4899",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Fix Deployed",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Closed",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "SLA Breach Risk", color: "#EF4444" },
-            LabelDef { name: "VIP Customer", color: "#D97706" },
-            LabelDef { name: "WhatsApp", color: "#16A34A" },
-            LabelDef { name: "Billing", color: "#3B82F6" },
-            LabelDef { name: "Workaround Ready", color: "#8B5CF6" },
+            LabelDef {
+                name: "SLA Breach Risk",
+                color: "#EF4444",
+            },
+            LabelDef {
+                name: "VIP Customer",
+                color: "#D97706",
+            },
+            LabelDef {
+                name: "WhatsApp",
+                color: "#16A34A",
+            },
+            LabelDef {
+                name: "Billing",
+                color: "#3B82F6",
+            },
+            LabelDef {
+                name: "Workaround Ready",
+                color: "#8B5CF6",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Tier-2 Bug Triage", description: "Reproducible bugs escalated from Pulsar CS Desk.", status: "in-progress" },
-            ModuleDef { name: "Billing & Account Ops", description: "Invoice, refund, and plan quota adjustments.", status: "planned" },
+            ModuleDef {
+                name: "Tier-2 Bug Triage",
+                description: "Reproducible bugs escalated from Pulsar CS Desk.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Billing & Account Ops",
+                description: "Invoice, refund, and plan quota adjustments.",
+                status: "planned",
+            },
         ],
         issues: &[
             IssueDef {
@@ -420,16 +602,24 @@ const TEMPLATES: &[TemplateDef] = &[
             },
         ],
         views: &[
-            ViewDef { name: "Escalation Board", description: "Live support escalations by triage status", layout: "kanban", priority_filter: None },
-            ViewDef { name: "SLA Breach Watch", description: "Urgent escalations requiring immediate response", layout: "list", priority_filter: Some("urgent") },
-        ],
-        pages: &[
-            PageDef {
-                name: "CS → Engineering Escalation SOP",
-                description_html: "<h1>CS Escalation SOP</h1><p>Right-click any customer message in <strong>Pulsar CS Desk</strong> and click <em>Masukin Backlog (Orbit)</em> to create a linked card here. Status updates automatically post a private note back to the CS agent.</p>",
-                description_stripped: "CS Escalation SOP: Push customer bugs from Pulsar CS Desk into this board for automatic status sync.",
+            ViewDef {
+                name: "Escalation Board",
+                description: "Live support escalations by triage status",
+                layout: "kanban",
+                priority_filter: None,
+            },
+            ViewDef {
+                name: "SLA Breach Watch",
+                description: "Urgent escalations requiring immediate response",
+                layout: "list",
+                priority_filter: Some("urgent"),
             },
         ],
+        pages: &[PageDef {
+            name: "CS → Engineering Escalation SOP",
+            description_html: "<h1>CS Escalation SOP</h1><p>Right-click any customer message in <strong>Pulsar CS Desk</strong> and click <em>Masukin Backlog (Orbit)</em> to create a linked card here. Status updates automatically post a private note back to the CS agent.</p>",
+            description_stripped: "CS Escalation SOP: Push customer bugs from Pulsar CS Desk into this board for automatic status sync.",
+        }],
     },
     TemplateDef {
         id: "marketing-campaign",
@@ -440,22 +630,72 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "Plan social posts, product announcements, email newsletters, and launch campaigns in one visual pipeline.",
         has_sprints: false,
         states: &[
-            StateDef { name: "Content Ideas", color: "#94A3B8", group: "backlog", is_default: true },
-            StateDef { name: "Briefing", color: "#8B5CF6", group: "unstarted", is_default: false },
-            StateDef { name: "In Production", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Review & Legal", color: "#3B82F6", group: "started", is_default: false },
-            StateDef { name: "Scheduled", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Published", color: "#16A34A", group: "completed", is_default: false },
+            StateDef {
+                name: "Content Ideas",
+                color: "#94A3B8",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "Briefing",
+                color: "#8B5CF6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "In Production",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Review & Legal",
+                color: "#3B82F6",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Scheduled",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Published",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "Social Media", color: "#EC4899" },
-            LabelDef { name: "Blog / SEO", color: "#2E9B78" },
-            LabelDef { name: "Video", color: "#F59E0B" },
-            LabelDef { name: "Newsletter", color: "#3B82F6" },
+            LabelDef {
+                name: "Social Media",
+                color: "#EC4899",
+            },
+            LabelDef {
+                name: "Blog / SEO",
+                color: "#2E9B78",
+            },
+            LabelDef {
+                name: "Video",
+                color: "#F59E0B",
+            },
+            LabelDef {
+                name: "Newsletter",
+                color: "#3B82F6",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Q4 Product Launch", description: "Launch assets, landing page copy, and demo reels.", status: "in-progress" },
-            ModuleDef { name: "Always-On SEO", description: "Weekly tutorials and customer case studies.", status: "planned" },
+            ModuleDef {
+                name: "Q4 Product Launch",
+                description: "Launch assets, landing page copy, and demo reels.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Always-On SEO",
+                description: "Weekly tutorials and customer case studies.",
+                status: "planned",
+            },
         ],
         issues: &[
             IssueDef {
@@ -519,16 +759,17 @@ const TEMPLATES: &[TemplateDef] = &[
                 in_current_cycle: false,
             },
         ],
-        views: &[
-            ViewDef { name: "Content Pipeline", description: "Kanban board from Idea to Published", layout: "kanban", priority_filter: None },
-        ],
-        pages: &[
-            PageDef {
-                name: "Brand Voice & Campaign Checklist",
-                description_html: "<h1>Campaign Checklist</h1><ul><li>Hook &amp; clear value proposition</li><li>High-res 2x screenshot or short clip</li><li>UTM links verified before scheduling</li></ul>",
-                description_stripped: "Campaign Checklist: Hook, high-res visuals, and UTM links verified.",
-            },
-        ],
+        views: &[ViewDef {
+            name: "Content Pipeline",
+            description: "Kanban board from Idea to Published",
+            layout: "kanban",
+            priority_filter: None,
+        }],
+        pages: &[PageDef {
+            name: "Brand Voice & Campaign Checklist",
+            description_html: "<h1>Campaign Checklist</h1><ul><li>Hook &amp; clear value proposition</li><li>High-res 2x screenshot or short clip</li><li>UTM links verified before scheduling</li></ul>",
+            description_stripped: "Campaign Checklist: Hook, high-res visuals, and UTM links verified.",
+        }],
     },
     TemplateDef {
         id: "client-delivery",
@@ -539,22 +780,72 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "Manage client onboarding, deliverables, client review loops, revisions, and final handoff cleanly.",
         has_sprints: false,
         states: &[
-            StateDef { name: "Onboarding", color: "#8B5CF6", group: "backlog", is_default: true },
-            StateDef { name: "To Do", color: "#3B82F6", group: "unstarted", is_default: false },
-            StateDef { name: "In Progress", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Client Review", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Revisions", color: "#EC4899", group: "started", is_default: false },
-            StateDef { name: "Delivered", color: "#16A34A", group: "completed", is_default: false },
+            StateDef {
+                name: "Onboarding",
+                color: "#8B5CF6",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "To Do",
+                color: "#3B82F6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "In Progress",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Client Review",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Revisions",
+                color: "#EC4899",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Delivered",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "Kickoff", color: "#8B5CF6" },
-            LabelDef { name: "Design", color: "#EC4899" },
-            LabelDef { name: "Development", color: "#2E9B78" },
-            LabelDef { name: "Sign-off", color: "#16A34A" },
+            LabelDef {
+                name: "Kickoff",
+                color: "#8B5CF6",
+            },
+            LabelDef {
+                name: "Design",
+                color: "#EC4899",
+            },
+            LabelDef {
+                name: "Development",
+                color: "#2E9B78",
+            },
+            LabelDef {
+                name: "Sign-off",
+                color: "#16A34A",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Phase 1 · Discovery & Wireframes", description: "Requirements workshop, sitemap, and Figma wireframes.", status: "in-progress" },
-            ModuleDef { name: "Phase 2 · Build & Launch", description: "Implementation, UAT, and DNS cutover.", status: "planned" },
+            ModuleDef {
+                name: "Phase 1 · Discovery & Wireframes",
+                description: "Requirements workshop, sitemap, and Figma wireframes.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Phase 2 · Build & Launch",
+                description: "Implementation, UAT, and DNS cutover.",
+                status: "planned",
+            },
         ],
         issues: &[
             IssueDef {
@@ -618,16 +909,17 @@ const TEMPLATES: &[TemplateDef] = &[
                 in_current_cycle: false,
             },
         ],
-        views: &[
-            ViewDef { name: "Client Delivery Board", description: "Track deliverables through Client Review & Delivery", layout: "kanban", priority_filter: None },
-        ],
-        pages: &[
-            PageDef {
-                name: "Client Kickoff Checklist",
-                description_html: "<h1>Client Kickoff Checklist</h1><ul><li>Signed SOW &amp; deposit confirmed</li><li>Stakeholder contacts added</li><li>Weekly demo cadence booked</li></ul>",
-                description_stripped: "Client Kickoff Checklist: Signed SOW, stakeholder contacts, weekly demo cadence.",
-            },
-        ],
+        views: &[ViewDef {
+            name: "Client Delivery Board",
+            description: "Track deliverables through Client Review & Delivery",
+            layout: "kanban",
+            priority_filter: None,
+        }],
+        pages: &[PageDef {
+            name: "Client Kickoff Checklist",
+            description_html: "<h1>Client Kickoff Checklist</h1><ul><li>Signed SOW &amp; deposit confirmed</li><li>Stakeholder contacts added</li><li>Weekly demo cadence booked</li></ul>",
+            description_stripped: "Client Kickoff Checklist: Signed SOW, stakeholder contacts, weekly demo cadence.",
+        }],
     },
     TemplateDef {
         id: "sales-crm",
@@ -638,23 +930,78 @@ const TEMPLATES: &[TemplateDef] = &[
         description: "ClickUp-style B2B deal pipeline from New Lead, Qualification, Demo, Proposal, Negotiation to Closed Won.",
         has_sprints: false,
         states: &[
-            StateDef { name: "New Lead", color: "#94A3B8", group: "backlog", is_default: true },
-            StateDef { name: "Qualified", color: "#3B82F6", group: "unstarted", is_default: false },
-            StateDef { name: "Demo Scheduled", color: "#8B5CF6", group: "started", is_default: false },
-            StateDef { name: "Proposal Sent", color: "#F59E0B", group: "started", is_default: false },
-            StateDef { name: "Negotiation", color: "#06B6D4", group: "started", is_default: false },
-            StateDef { name: "Closed Won", color: "#16A34A", group: "completed", is_default: false },
-            StateDef { name: "Closed Lost", color: "#EF4444", group: "cancelled", is_default: false },
+            StateDef {
+                name: "New Lead",
+                color: "#94A3B8",
+                group: "backlog",
+                is_default: true,
+            },
+            StateDef {
+                name: "Qualified",
+                color: "#3B82F6",
+                group: "unstarted",
+                is_default: false,
+            },
+            StateDef {
+                name: "Demo Scheduled",
+                color: "#8B5CF6",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Proposal Sent",
+                color: "#F59E0B",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Negotiation",
+                color: "#06B6D4",
+                group: "started",
+                is_default: false,
+            },
+            StateDef {
+                name: "Closed Won",
+                color: "#16A34A",
+                group: "completed",
+                is_default: false,
+            },
+            StateDef {
+                name: "Closed Lost",
+                color: "#EF4444",
+                group: "cancelled",
+                is_default: false,
+            },
         ],
         labels: &[
-            LabelDef { name: "Enterprise", color: "#4F46E5" },
-            LabelDef { name: "SMB", color: "#2E9B78" },
-            LabelDef { name: "Inbound WA", color: "#16A34A" },
-            LabelDef { name: "Expansion", color: "#F59E0B" },
+            LabelDef {
+                name: "Enterprise",
+                color: "#4F46E5",
+            },
+            LabelDef {
+                name: "SMB",
+                color: "#2E9B78",
+            },
+            LabelDef {
+                name: "Inbound WA",
+                color: "#16A34A",
+            },
+            LabelDef {
+                name: "Expansion",
+                color: "#F59E0B",
+            },
         ],
         modules: &[
-            ModuleDef { name: "Inbound Leads", description: "Leads captured from Pulsar WhatsApp & web widget.", status: "in-progress" },
-            ModuleDef { name: "Enterprise Renewals", description: "Annual contract upgrades and multi-seat expansions.", status: "planned" },
+            ModuleDef {
+                name: "Inbound Leads",
+                description: "Leads captured from Pulsar WhatsApp & web widget.",
+                status: "in-progress",
+            },
+            ModuleDef {
+                name: "Enterprise Renewals",
+                description: "Annual contract upgrades and multi-seat expansions.",
+                status: "planned",
+            },
         ],
         issues: &[
             IssueDef {
@@ -718,16 +1065,17 @@ const TEMPLATES: &[TemplateDef] = &[
                 in_current_cycle: false,
             },
         ],
-        views: &[
-            ViewDef { name: "Deal Pipeline Board", description: "Visual CRM pipeline by deal stage", layout: "kanban", priority_filter: None },
-        ],
-        pages: &[
-            PageDef {
-                name: "Sales Discovery Script (MEDDIC)",
-                description_html: "<h1>Sales Discovery Script</h1><ul><li>Current CS &amp; ticketing tools</li><li>Monthly WhatsApp/chat volume</li><li>Engineering escalation pain points</li><li>Target launch timeline</li></ul>",
-                description_stripped: "Sales Discovery Script: current tools, chat volume, escalation pain points, timeline.",
-            },
-        ],
+        views: &[ViewDef {
+            name: "Deal Pipeline Board",
+            description: "Visual CRM pipeline by deal stage",
+            layout: "kanban",
+            priority_filter: None,
+        }],
+        pages: &[PageDef {
+            name: "Sales Discovery Script (MEDDIC)",
+            description_html: "<h1>Sales Discovery Script</h1><ul><li>Current CS &amp; ticketing tools</li><li>Monthly WhatsApp/chat volume</li><li>Engineering escalation pain points</li><li>Target launch timeline</li></ul>",
+            description_stripped: "Sales Discovery Script: current tools, chat volume, escalation pain points, timeline.",
+        }],
     },
 ];
 
@@ -766,10 +1114,7 @@ async fn list_templates() -> Json<Value> {
     Json(json!({ "templates": items }))
 }
 
-async fn resolve_actor(
-    st: &OrbitState,
-    headers: &HeaderMap,
-) -> Result<Uuid, (StatusCode, Json<Value>)> {
+async fn resolve_actor(st: &OrbitState, headers: &HeaderMap) -> Result<Uuid, (StatusCode, Json<Value>)> {
     if let Some(key) = saturn::session::cookie(headers, saturn::session::COOKIE) {
         if let Ok(Some(uid)) = saturn::session::load(&st.saturn, &key).await {
             return Ok(uid);
@@ -781,26 +1126,24 @@ async fn resolve_actor(
         headers.get("client").and_then(|v| v.to_str().ok()),
         headers.get("uid").and_then(|v| v.to_str().ok()),
     ) {
-        let row: Option<(Option<Value>, Option<String>)> = sqlx::query_as(
-            "SELECT tokens::jsonb, email FROM users WHERE uid = $1 AND provider = 'email'",
-        )
-        .bind(uid_hdr)
-        .fetch_optional(&st.pulsar.db)
-        .await
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                Json(json!({ "error": "Auth lookup failed" })),
-            )
-        })?;
+        let row: Option<(Option<Value>, Option<String>)> =
+            sqlx::query_as("SELECT tokens::jsonb, email FROM users WHERE uid = $1 AND provider = 'email'")
+                .bind(uid_hdr)
+                .fetch_optional(&st.pulsar.db)
+                .await
+                .map_err(|_| {
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({ "error": "Auth lookup failed" })),
+                    )
+                })?;
         if let Some((tokens, Some(email))) = row {
             if pulsar::auth::token_valid(tokens.as_ref(), client, tok) {
-                if let Ok(Some(sid)) = sqlx::query_scalar::<_, Uuid>(
-                    "SELECT id FROM users WHERE lower(email) = $1 AND is_active LIMIT 1",
-                )
-                .bind(email.trim().to_lowercase())
-                .fetch_optional(&st.saturn.db)
-                .await
+                if let Ok(Some(sid)) =
+                    sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE lower(email) = $1 AND is_active LIMIT 1")
+                        .bind(email.trim().to_lowercase())
+                        .fetch_optional(&st.saturn.db)
+                        .await
                 {
                     return Ok(sid);
                 }
@@ -866,20 +1209,14 @@ async fn apply_template(
 ) -> Result<(StatusCode, Json<Value>), (StatusCode, Json<Value>)> {
     let actor_id = resolve_actor(&st, &headers).await?;
     let template_id = body["template_id"].as_str().unwrap_or("").trim();
-    let tpl = TEMPLATES
-        .iter()
-        .find(|t| t.id == template_id)
-        .ok_or_else(|| {
-            (
-                StatusCode::UNPROCESSABLE_ENTITY,
-                Json(json!({ "error": "Unknown template_id" })),
-            )
-        })?;
+    let tpl = TEMPLATES.iter().find(|t| t.id == template_id).ok_or_else(|| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            Json(json!({ "error": "Unknown template_id" })),
+        )
+    })?;
 
-    let ws_slug_opt = body["workspace_slug"]
-        .as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty());
+    let ws_slug_opt = body["workspace_slug"].as_str().map(str::trim).filter(|s| !s.is_empty());
 
     let ws_row = if let Some(slug) = ws_slug_opt {
         sqlx::query(
@@ -1306,10 +1643,7 @@ async fn instantiate_template(
 }
 
 /// Idempotently seed ClickUp-style example Kanban projects (`SPR` + `CSE`) into the target (or first) workspace.
-pub async fn seed_default_examples(
-    st: &OrbitState,
-    workspace_slug: Option<&str>,
-) -> anyhow::Result<()> {
+pub async fn seed_default_examples(st: &OrbitState, workspace_slug: Option<&str>) -> anyhow::Result<()> {
     let ws_row = if let Some(slug) = workspace_slug {
         sqlx::query("SELECT id, slug, owner_id FROM workspaces WHERE slug = $1 AND deleted_at IS NULL LIMIT 1")
             .bind(slug)
@@ -1341,16 +1675,8 @@ pub async fn seed_default_examples(
         if exists {
             continue;
         }
-        let created = instantiate_template(
-            st,
-            workspace_id,
-            &slug,
-            owner_id,
-            tpl,
-            tpl.name,
-            tpl.default_identifier,
-        )
-        .await?;
+        let created =
+            instantiate_template(st, workspace_id, &slug, owner_id, tpl, tpl.name, tpl.default_identifier).await?;
         tracing::info!(
             workspace = %slug,
             template = tpl_id,
