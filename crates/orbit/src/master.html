@@ -119,14 +119,32 @@
     }
     .card:hover {
       transform: translateY(-2px);
-      border-color: var(--accent);
+      border-color: var(--card-accent, var(--accent));
       background: var(--card-hover);
     }
+    .card.is-pulsar { --card-accent: #3B7AF5; }
+    .card.is-saturn { --card-accent: #C96E32; }
+    .card.is-mercury { --card-accent: #17859C; }
+    html[data-theme="dark"] .card.is-saturn { --card-accent: #E0864B; }
+    html[data-theme="dark"] .card.is-mercury { --card-accent: #38B6CE; }
     .card-top {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+    }
+    .card-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .app-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      flex-shrink: 0;
+      display: block;
     }
     .badge {
       display: inline-flex;
@@ -136,8 +154,8 @@
       border-radius: 9999px;
       font-size: 11px;
       font-weight: 600;
-      background: color-mix(in srgb, var(--accent) 14%, transparent);
-      color: var(--accent);
+      background: color-mix(in srgb, var(--card-accent, var(--accent)) 14%, transparent);
+      color: var(--card-accent, var(--accent));
     }
     .arrow {
       font-size: 16px;
@@ -153,7 +171,7 @@
       font-size: 12px;
       font-style: italic;
       line-height: 1.45;
-      color: var(--accent);
+      color: var(--card-accent, var(--accent));
     }
     .card p {
       margin: 0;
@@ -164,12 +182,148 @@
     .card-url {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
-      color: var(--accent);
+      color: var(--card-accent, var(--accent));
     }
     .secondary-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 10px;
+    }
+    .db-section {
+      margin: 0 0 16px;
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      box-shadow: var(--shadow);
+    }
+    .db-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .db-title {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .db-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .db-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 9999px;
+      border: 1px solid var(--border);
+      font-size: 11px;
+      font-weight: 600;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--muted);
+    }
+    .db-pill.accent {
+      border-color: transparent;
+      background: color-mix(in srgb, var(--accent) 14%, transparent);
+      color: var(--accent);
+    }
+    .db-refresh {
+      padding: 5px 11px;
+      font-size: 11px;
+    }
+    .db-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 10px;
+    }
+    .db-card {
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      border-top: 2.5px solid var(--db-accent, var(--accent));
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .db-card.is-pulsar { --db-accent: #3B7AF5; }
+    .db-card.is-saturn { --db-accent: #C96E32; }
+    .db-card.is-mercury { --db-accent: #17859C; }
+    html[data-theme="dark"] .db-card.is-saturn { --db-accent: #E0864B; }
+    html[data-theme="dark"] .db-card.is-mercury { --db-accent: #38B6CE; }
+    .db-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .db-ident {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .db-mark {
+      width: 18px;
+      height: 18px;
+      border-radius: 5px;
+      flex-shrink: 0;
+      display: block;
+    }
+    .db-name {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .db-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .db-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background: #94a3b8;
+    }
+    .db-dot.ok { background: #2E9B78; }
+    .db-dot.not_created { background: #f59e0b; }
+    .db-dot.unavailable { background: #ef4444; }
+    .db-app {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .db-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 2px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .db-ext {
+      padding: 1px 6px;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--db-accent, var(--accent)) 14%, transparent);
+      color: var(--db-accent, var(--accent));
+      font-weight: 600;
     }
     .mini {
       display: flex;
@@ -222,10 +376,13 @@
     </p>
 
     <section class="primary-grid" aria-label="Core Apps">
-      <a class="card" href="/pulsar/">
+      <a class="card is-pulsar" href="/pulsar/">
         <div>
           <div class="card-top">
-            <span class="badge">Customer Support</span>
+            <div class="card-brand">
+              <img class="app-mark" src="/pulsar/brand-assets/pulsar-mark.svg" alt="Pulsar" />
+              <span class="badge">Customer Support</span>
+            </div>
             <span class="arrow">↗</span>
           </div>
           <h2>Pulsar · CS Desk</h2>
@@ -235,10 +392,13 @@
         <div class="card-url">/pulsar/</div>
       </a>
 
-      <a class="card" href="/saturn/">
+      <a class="card is-saturn" href="/saturn/">
         <div>
           <div class="card-top">
-            <span class="badge">Project Management</span>
+            <div class="card-brand">
+              <img class="app-mark" src="/pulsar/brand-assets/saturn-mark.svg" alt="Saturn" />
+              <span class="badge">Project Management</span>
+            </div>
             <span class="arrow">↗</span>
           </div>
           <h2>Saturn · Kanban &amp; Backlog</h2>
@@ -248,10 +408,13 @@
         <div class="card-url">/saturn/</div>
       </a>
 
-      <a class="card" href="/mercury/">
+      <a class="card is-mercury" href="/mercury/">
         <div>
           <div class="card-top">
-            <span class="badge">Email · JMAP</span>
+            <div class="card-brand">
+              <img class="app-mark" src="/pulsar/brand-assets/mercury-mark.svg" alt="Mercury" />
+              <span class="badge">Email · JMAP</span>
+            </div>
             <span class="arrow">↗</span>
           </div>
           <h2>Mercury · Mail</h2>
@@ -260,6 +423,55 @@
         </div>
         <div class="card-url">/mercury/</div>
       </a>
+    </section>
+
+    <section class="db-section" aria-label="PostgreSQL Databases">
+      <div class="db-head">
+        <div class="db-title">
+          <span>PostgreSQL Databases</span>
+          <span class="db-pill accent" id="db-standard-pill">db_orbit_*</span>
+          <span class="db-pill" id="db-autocreate-pill">auto-create</span>
+        </div>
+        <div class="db-actions">
+          <span class="db-pill" id="db-total-pill">Total: --</span>
+          <button id="db-refresh" class="mode-btn db-refresh" type="button">Refresh</button>
+        </div>
+      </div>
+      <div class="db-grid" id="db-grid">
+        <div class="db-card is-pulsar">
+          <div class="db-card-top">
+            <div class="db-ident">
+              <img class="db-mark" src="/pulsar/brand-assets/pulsar-mark.svg" alt="" />
+              <span class="db-name">db_orbit_pulsar</span>
+            </div>
+            <span class="db-status"><span class="db-dot"></span>checking</span>
+          </div>
+          <div class="db-app">Pulsar · CS Desk</div>
+          <div class="db-meta">Loading status...</div>
+        </div>
+        <div class="db-card is-saturn">
+          <div class="db-card-top">
+            <div class="db-ident">
+              <img class="db-mark" src="/pulsar/brand-assets/saturn-mark.svg" alt="" />
+              <span class="db-name">db_orbit_saturn</span>
+            </div>
+            <span class="db-status"><span class="db-dot"></span>checking</span>
+          </div>
+          <div class="db-app">Saturn · Backlog</div>
+          <div class="db-meta">Loading status...</div>
+        </div>
+        <div class="db-card is-mercury">
+          <div class="db-card-top">
+            <div class="db-ident">
+              <img class="db-mark" src="/pulsar/brand-assets/mercury-mark.svg" alt="" />
+              <span class="db-name">db_orbit_mercury</span>
+            </div>
+            <span class="db-status"><span class="db-dot"></span>checking</span>
+          </div>
+          <div class="db-app">Mercury · Mail</div>
+          <div class="db-meta">Loading status...</div>
+        </div>
+      </div>
     </section>
 
     <section class="secondary-grid" aria-label="Admin & Boards">
@@ -328,6 +540,96 @@
           try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
           apply(cur);
         });
+      }
+
+      var dbGrid = document.getElementById("db-grid");
+      var dbTotalPill = document.getElementById("db-total-pill");
+      var dbStandardPill = document.getElementById("db-standard-pill");
+      var dbAutoPill = document.getElementById("db-autocreate-pill");
+      var dbRefreshBtn = document.getElementById("db-refresh");
+
+      function el(tag, cls, text) {
+        var node = document.createElement(tag);
+        if (cls) node.className = cls;
+        if (text !== undefined && text !== null) node.textContent = text;
+        return node;
+      }
+
+      function renderDatabases(data) {
+        if (!dbGrid || !data || !Array.isArray(data.databases)) return;
+        if (dbTotalPill) {
+          dbTotalPill.textContent = "Total: " + (data.total_size_pretty || "--");
+        }
+        if (dbStandardPill && data.naming_standard) {
+          dbStandardPill.textContent = data.naming_standard;
+        }
+        if (dbAutoPill) {
+          dbAutoPill.textContent = data.auto_create ? "auto-create: on" : "auto-create: off";
+        }
+
+        dbGrid.replaceChildren();
+        var marks = {
+          pulsar: "/pulsar/brand-assets/pulsar-mark.svg",
+          saturn: "/pulsar/brand-assets/saturn-mark.svg",
+          mercury: "/pulsar/brand-assets/mercury-mark.svg"
+        };
+        data.databases.forEach(function (db) {
+          var keyCls = marks[db.key] ? " is-" + db.key : "";
+          var card = el("div", "db-card" + keyCls);
+          var top = el("div", "db-card-top");
+          var ident = el("div", "db-ident");
+          if (marks[db.key]) {
+            var img = document.createElement("img");
+            img.className = "db-mark";
+            img.src = marks[db.key];
+            img.alt = "";
+            ident.appendChild(img);
+          }
+          ident.appendChild(el("span", "db-name", db.name || "db_orbit_*"));
+          top.appendChild(ident);
+
+          var statusWrap = el("span", "db-status");
+          var st = db.status === "ok" || db.status === "not_created" ? db.status : "unavailable";
+          statusWrap.appendChild(el("span", "db-dot " + st));
+          statusWrap.appendChild(document.createTextNode(st.replace("_", " ")));
+          top.appendChild(statusWrap);
+          card.appendChild(top);
+
+          card.appendChild(el("div", "db-app", db.app || db.key || ""));
+
+          var meta = el("div", "db-meta");
+          var parts = [];
+          if (db.size_pretty) parts.push(db.size_pretty);
+          if (typeof db.tables === "number") parts.push(db.tables + " tables");
+          if (typeof db.latency_ms === "number") parts.push(db.latency_ms + " ms");
+          meta.appendChild(document.createTextNode(parts.length ? parts.join(" · ") : "offline"));
+
+          if (Array.isArray(db.extensions)) {
+            db.extensions.forEach(function (ext) {
+              meta.appendChild(el("span", "db-ext", ext));
+            });
+          }
+          card.appendChild(meta);
+          dbGrid.appendChild(card);
+        });
+      }
+
+      function loadDatabases() {
+        if (dbRefreshBtn) dbRefreshBtn.disabled = true;
+        fetch("/api/v1/orbit/databases", { cache: "no-store" })
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (data) {
+            if (data) renderDatabases(data);
+          })
+          .catch(function () {})
+          .finally(function () {
+            if (dbRefreshBtn) dbRefreshBtn.disabled = false;
+          });
+      }
+
+      loadDatabases();
+      if (dbRefreshBtn) {
+        dbRefreshBtn.addEventListener("click", loadDatabases);
       }
     })();
   </script>

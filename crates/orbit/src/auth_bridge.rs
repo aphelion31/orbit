@@ -17,21 +17,16 @@ pub fn routes() -> Router<OrbitState> {
         .route("/sign_out", post(sign_out))
 }
 
-async fn ensure_saturn_user(
-    st: &OrbitState,
-    email: &str,
-    name: &str,
-) -> Result<Uuid, pulsar::common::ApiError> {
+async fn ensure_saturn_user(st: &OrbitState, email: &str, name: &str) -> Result<Uuid, pulsar::common::ApiError> {
     let norm = email.trim().to_lowercase();
     if norm.is_empty() {
         return Err(pulsar::common::ApiError::bad("User email is required for SSO"));
     }
-    if let Some(id) = sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM users WHERE lower(email) = $1 AND is_active LIMIT 1",
-    )
-    .bind(&norm)
-    .fetch_optional(&st.saturn.db)
-    .await?
+    if let Some(id) =
+        sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE lower(email) = $1 AND is_active LIMIT 1")
+            .bind(&norm)
+            .fetch_optional(&st.saturn.db)
+            .await?
     {
         return Ok(id);
     }
@@ -45,11 +40,10 @@ async fn ensure_saturn_user(
         .await
         .map_err(|_| pulsar::common::ApiError::bad("Could not provision Saturn user"))?;
 
-    let ws_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1",
-    )
-    .fetch_optional(&st.saturn.db)
-    .await?;
+    let ws_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1")
+            .fetch_optional(&st.saturn.db)
+            .await?;
 
     if let Some(wid) = ws_id {
         sqlx::query(
@@ -93,14 +87,9 @@ async fn sync_saturn(
     user: pulsar::common::CurrentUser,
 ) -> Result<Response, pulsar::common::ApiError> {
     let saturn_uid = ensure_saturn_user(&st, &user.email, &user.name).await?;
-    let key = saturn::session::create(
-        &st.saturn,
-        saturn_uid,
-        false,
-        json!({ "source": "orbit_sso" }),
-    )
-    .await
-    .map_err(|_| pulsar::common::ApiError::bad("Could not create Saturn session"))?;
+    let key = saturn::session::create(&st.saturn, saturn_uid, false, json!({ "source": "orbit_sso" }))
+        .await
+        .map_err(|_| pulsar::common::ApiError::bad("Could not create Saturn session"))?;
 
     let cookie = saturn::session::set_cookie(
         &st.saturn,
@@ -112,11 +101,7 @@ async fn sync_saturn(
     if let Ok(val) = HeaderValue::from_str(&cookie) {
         headers.insert(header::SET_COOKIE, val);
     }
-    Ok((
-        headers,
-        Json(json!({ "synced": true, "saturn_user_id": saturn_uid })),
-    )
-        .into_response())
+    Ok((headers, Json(json!({ "synced": true, "saturn_user_id": saturn_uid }))).into_response())
 }
 
 /// Exchange an existing Saturn `session-id` cookie for Pulsar devise_token_auth headers (1x login Saturn -> Pulsar).
@@ -138,8 +123,7 @@ async fn exchange_saturn(
     .bind(saturn_uid)
     .fetch_optional(&st.saturn.db)
     .await?;
-    let (email, display_name, first_name, last_name) =
-        row.ok_or_else(pulsar::common::ApiError::unauthorized)?;
+    let (email, display_name, first_name, last_name) = row.ok_or_else(pulsar::common::ApiError::unauthorized)?;
 
     let full_name = if !display_name.trim().is_empty() {
         display_name
@@ -147,8 +131,7 @@ async fn exchange_saturn(
         format!("{first_name} {last_name}").trim().to_string()
     };
 
-    let (pid, uid, tokens) =
-        pulsar::auth::provision_sso_user(&st.pulsar.db, &email, &full_name).await?;
+    let (pid, uid, tokens) = pulsar::auth::provision_sso_user(&st.pulsar.db, &email, &full_name).await?;
     let (client, token, expiry) = pulsar::auth::issue_token(&st.pulsar.db, pid, tokens).await?;
     let data = pulsar::auth::user_json(&st.pulsar.db, pid).await?;
     Ok((

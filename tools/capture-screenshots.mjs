@@ -58,7 +58,7 @@ const errors = [];
 const failedApi = [];
 let allowUnauthExchangeProbe = true;
 
-page.on("pageerror", (err) => errors.push(`pageerror: ${err.message}`));
+page.on("pageerror", (err) => errors.push(`pageerror (${page.url()}): ${err.message}`));
 page.on("console", (msg) => {
   if (msg.type() === "error") {
     const txt = msg.text();
@@ -180,15 +180,46 @@ async function seedDemoConversation(pngBuf) {
 const pngBuf = await makeBugScreenshotPng();
 const convId = await seedDemoConversation(pngBuf);
 
-// 1. Login screen (verify default Orbit Jade #2E9B78 + engraved Orbit logo)
-await page.goto(`${BASE}/app/login`, { waitUntil: "networkidle" });
+// 1. Orbit Master Hub (/master/) w/ Pulsar/Saturn/Mercury logos & live PostgreSQL Databases
+await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
+await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 3, null, {
+  timeout: 10000,
+});
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll("img.app-mark, img.db-mark, .brand img")).every(
+    (img) => img.complete && img.naturalWidth > 0
+  )
+);
+await page.waitForTimeout(250);
+await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
+console.log("✔ captured master-hub.png");
+
+// 2. Mercury Mail (/mercury/ MailCraft WASM + floating Orbit Hub switcher)
+await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
+await page.waitForSelector("#mailcraft_canvas", { timeout: 15000 });
+await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
+await page
+  .waitForFunction(() => {
+    const l = document.getElementById("mailcraft_loading");
+    return !l || getComputedStyle(l).display === "none" || l.innerText.trim() === "";
+  }, null, { timeout: 15000 })
+  .catch(() => {});
+await page.waitForTimeout(1200);
+await page.screenshot({ path: path.join(OUT_DIR, "mercury-mail.png") });
+console.log("✔ captured mercury-mail.png");
+
+// 3. Login screen (verify default Orbit Jade #2E9B78 + engraved Orbit logo)
+await page.goto(`${BASE}/pulsar/login`, { waitUntil: "networkidle" });
 await page.waitForSelector('input[name="email"]');
 await page.waitForTimeout(300);
 const loginBtnBg = await page.locator('button[type="submit"]').evaluate((el) => getComputedStyle(el).backgroundColor);
 if (loginBtnBg !== "rgb(46, 155, 120)") {
   throw new Error(`Expected default Orbit Jade login button rgb(46, 155, 120), got ${loginBtnBg}`);
 }
-const logoLoaded = await page.locator('img[src="/app/brand-assets/logo_thumbnail.svg"]').first().evaluate((img) => img.complete && img.naturalWidth > 0);
+const logoLoaded = await page
+  .locator('img[src="/pulsar/brand-assets/logo_thumbnail.svg"]')
+  .first()
+  .evaluate((img) => img.complete && img.naturalWidth > 0);
 if (!logoLoaded) {
   throw new Error("Expected Orbit logo_thumbnail.svg to load");
 }
@@ -201,10 +232,10 @@ allowUnauthExchangeProbe = false;
 await page.fill('input[name="email"]', EMAIL);
 await page.fill('input[name="password"]', PASSWORD);
 await page.click('button[type="submit"]');
-await page.waitForURL(/\/app\/accounts\/\d+\/conversations/, { timeout: 15000 });
+await page.waitForURL(/\/pulsar\/accounts\/\d+\/conversations/, { timeout: 15000 });
 
-// 2. Open conversation & right-click bug bubble
-await page.goto(`${BASE}/app/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
+// 4. Open conversation & right-click bug bubble
+await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
 const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
 await bugBubbleText.waitFor({ state: "visible", timeout: 15000 });
 await page.locator('img[alt="Attached image"]').first().waitFor({ state: "visible", timeout: 10000 });
@@ -240,8 +271,8 @@ if (!createdIssue.attachments_copied || createdIssue.attachments_copied.length !
 await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", timeout: 10000 });
 console.log(`✔ created ${createdIssue.identifier} via UI modal with carried-over attachment`);
 
-// 4. Orbit Destination Settings & Custom Theme Studio
-await page.goto(`${BASE}/app/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
+// 6. Orbit Destination Settings & Custom Theme Studio
+await page.goto(`${BASE}/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
 await page.locator("h1", { hasText: "Orbit Backlog (Saturn)" }).waitFor({ state: "visible" });
 await page.locator("text=Default Destination").waitFor({ state: "visible", timeout: 10000 });
 await page.locator("#orbit-theme-card").waitFor({ state: "visible", timeout: 10000 });
@@ -254,7 +285,7 @@ await page.locator('[data-orbit-theme-preset="cosmic-violet"]').click();
 await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "124 58 237");
 await page.waitForFunction(() => {
   const btn = document.querySelector("#orbit-save-theme-btn");
-  const icon = document.querySelector('aside a[href="/"] svg');
+  const icon = document.querySelector("#orbit-theme-card svg.text-n-brand");
   return (
     btn &&
     icon &&
@@ -282,11 +313,11 @@ if (themeSaveRes.status() !== 200) {
 }
 console.log("✔ verified live Pulsar custom theme switch (#7C3AED & #E11D48)");
 
-// 5. Switch directly to Saturn Backlog WITHOUT signing in again (1x Login SSO!) & verify synced custom theme
+// 7. Switch directly to Saturn Backlog WITHOUT signing in again (1x Login SSO!) & verify synced custom theme
 await page.goto(`${BASE}${createdIssue.url}`, { waitUntil: "networkidle" });
 await page.locator(`text=${createdIssue.identifier}`).first().waitFor({ state: "visible", timeout: 15000 });
 await page.locator("text=Checkout gagal 500").first().waitFor({ state: "visible", timeout: 15000 });
-await page.locator('a[href="/app/"]', { hasText: "Pulsar CS Desk" }).waitFor({ state: "visible", timeout: 15000 });
+await page.locator("#orbit-master-link").waitFor({ state: "visible", timeout: 15000 });
 await page.waitForSelector("#orbit-theme-override", { state: "attached", timeout: 10000 });
 await page.waitForFunction(() => {
   const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
