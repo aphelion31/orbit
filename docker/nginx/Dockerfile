@@ -8,7 +8,8 @@ RUN bun run build
 FROM alpine:3.21 AS mercury-fetcher
 RUN apk add --no-cache bash curl unzip
 COPY scripts/fetch-mercury.sh /tmp/fetch-mercury.sh
-RUN bash /tmp/fetch-mercury.sh /srv/orbit/web/mercury
+COPY docs/brand/mercury-mark.svg docs/brand/mercury-favicon.ico /tmp/brand/
+RUN BRAND_DIR=/tmp/brand bash /tmp/fetch-mercury.sh /srv/orbit/web/mercury
 
 FROM nginx:1.30.7-alpine
 

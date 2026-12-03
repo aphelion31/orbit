@@ -261,9 +261,11 @@ async function pulseAndClick(locator, options = {}) {
   await locator.click(options);
 }
 
-// Chapter 1: 1x Unified SSO Login (Orbit Jade #2E9B78)
-await page.goto(`${BASE}/app/login`, { waitUntil: "networkidle" });
-await page.waitForSelector('input[name="email"]');
+// Chapter 1: Orbit Master Hub (/master/) · Pulsar, Saturn, Mercury & Live PostgreSQL DBs
+await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
+await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 3, null, {
+  timeout: 10000,
+});
 await cdp.send("Emulation.setDeviceMetricsOverride", {
   width: 1280,
   height: 800,
@@ -271,21 +273,27 @@ await cdp.send("Emulation.setDeviceMetricsOverride", {
   mobile: false,
 });
 await startRecording();
-await setBanner("1/4", "1x Unified Login · Orbit Jade (#2E9B78)");
+await setBanner("1/5", "Orbit Hub · Pulsar, Saturn, Mercury & db_orbit_* Postgres");
+await page.waitForTimeout(1300);
+
+// Chapter 2: 1x Unified SSO Login (Orbit Jade #2E9B78)
+await page.goto(`${BASE}/pulsar/login`, { waitUntil: "networkidle" });
+await page.waitForSelector('input[name="email"]');
+await setBanner("2/5", "1x Unified Login · Orbit Jade (#2E9B78)");
 await page.waitForTimeout(600);
 
 allowUnauthExchangeProbe = false;
 await page.fill('input[name="email"]', EMAIL);
 await page.fill('input[name="password"]', PASSWORD);
 await pulseAndClick(page.locator('button[type="submit"]'));
-await page.waitForURL(/\/app\/accounts\/\d+\/conversations/, { timeout: 15000 });
+await page.waitForURL(/\/pulsar\/accounts\/\d+\/conversations/, { timeout: 15000 });
 
-// Chapter 2: Right-Click CS Chat -> Masukin Backlog (Orbit) + Attachment Carry-Over
-await page.goto(`${BASE}/app/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
+// Chapter 3: Right-Click CS Chat -> Masukin Backlog (Orbit) + Attachment Carry-Over
+await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
 const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
 await bugBubbleText.waitFor({ state: "visible", timeout: 15000 });
 await page.locator('img[alt="Attached image"]').first().waitFor({ state: "visible", timeout: 10000 });
-await setBanner("2/4", "Right-Click Chat -> Masukin Backlog (Orbit)");
+await setBanner("3/5", "Right-Click Chat -> Masukin Backlog (Orbit)");
 await page.waitForTimeout(700);
 
 await pulseAndClick(bugBubbleText, { button: "right" });
@@ -307,7 +315,7 @@ const createdIssue = await createRes.json();
 await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", timeout: 10000 });
 await page.waitForTimeout(900);
 
-// Chapter 3: 1x SSO Into Saturn Backlog Board in Unified Orbit Jade (#2E9B78)
+// Chapter 4: 1x SSO Into Saturn Backlog Board + Live Custom Theme Sync
 const saturnBoardUrl = createdIssue.url.replace(/\/issues\/[^/]+\/?$/, "/issues/");
 await page.goto(`${BASE}${saturnBoardUrl}`, { waitUntil: "networkidle" });
 await page.locator(`text=${createdIssue.identifier}`).first().waitFor({ state: "visible", timeout: 15000 });
@@ -317,19 +325,17 @@ await page.waitForFunction(() => {
   const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
   return bd === "#2e9b78" || bd === "rgb(46, 155, 120)";
 });
-await setBanner("3/4", "1x SSO Into Saturn Backlog · Unified Orbit Jade (#2E9B78)");
-await page.waitForTimeout(1300);
+await setBanner("4/5", "1x SSO Saturn Backlog · Live Custom Theme Sync");
+await page.waitForTimeout(1000);
 
-// Chapter 4: Live Custom Theme Sync -> Reset to Orbit Jade
-await setBanner("4/4", "Live Custom Theme Sync · Reset to Orbit Jade");
 await page.locator("#orbit-theme-btn").evaluate((el) => el.click());
 await page.locator("#orbit-theme-popover").waitFor({ state: "visible" });
-await page.waitForTimeout(500);
+await page.waitForTimeout(450);
 
 await page.locator('#orbit-theme-popover [data-orbit-preset="orbit-blue"]').evaluate((el) => el.click());
-await page.waitForTimeout(700);
+await page.waitForTimeout(600);
 await page.locator('#orbit-theme-popover [data-orbit-preset="cosmic-violet"]').evaluate((el) => el.click());
-await page.waitForTimeout(700);
+await page.waitForTimeout(600);
 
 const resetPromise = page.waitForResponse(
   (res) => res.url().includes("/api/v1/orbit/theme") && res.request().method() === "PUT"
@@ -341,9 +347,22 @@ await page.waitForFunction(() => {
   const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
   return bd === "#2e9b78" || bd === "rgb(46, 155, 120)";
 });
-await page.waitForTimeout(650);
+await page.waitForTimeout(550);
 await page.locator("#orbit-theme-btn").evaluate((el) => el.click());
-await page.waitForTimeout(1100);
+await page.waitForTimeout(700);
+
+// Chapter 5: Mercury Mail (/mercury/ Rust/WASM JMAP Webmail + Orbit Hub Switcher)
+await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
+await page.waitForSelector("#mailcraft_canvas", { timeout: 15000 });
+await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
+await page
+  .waitForFunction(() => {
+    const l = document.getElementById("mailcraft_loading");
+    return !l || getComputedStyle(l).display === "none" || l.innerText.trim() === "";
+  }, null, { timeout: 15000 })
+  .catch(() => {});
+await setBanner("5/5", "Mercury Mail · Rust/WASM JMAP + Orbit Hub Switcher");
+await page.waitForTimeout(1500);
 
 await stopRecording();
 await context.close();

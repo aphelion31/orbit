@@ -6,8 +6,9 @@ cd "$ROOT"
 
 PORT="${PORT:-38422}"
 BASE="http://127.0.0.1:${PORT}"
-P_DB="orbit_pulsar_e2e_$$"
-S_DB="orbit_saturn_e2e_$$"
+P_DB="db_orbit_pulsar_e2e_$$"
+S_DB="db_orbit_saturn_e2e_$$"
+M_DB="db_orbit_mercury_e2e_$$"
 PG_BASE="${PG_BASE:-postgres://localhost}"
 ORBIT_BIN="${ORBIT_BIN:-}"
 LOG="$(mktemp)"
@@ -22,14 +23,17 @@ cleanup() {
   rm -rf "$ROOT/storage/pulsar_e2e" "$ROOT/storage/saturn_e2e"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$M_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 createdb "$P_DB"
 createdb "$S_DB"
+createdb "$M_DB"
 
 export PULSAR_DATABASE_URL="${PG_BASE}/${P_DB}"
 export SATURN_DATABASE_URL="${PG_BASE}/${S_DB}"
+export MERCURY_DATABASE_URL="${PG_BASE}/${M_DB}"
 export FRONTEND_URL="$BASE"
 export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
@@ -37,6 +41,7 @@ export SECRET_KEY="orbit-e2e-secret-key"
 export SECRET_KEY_BASE="orbit-e2e-secret-key-base"
 export PULSAR_WEB_DIR="$ROOT/web/pulsar/build/client"
 export SATURN_WEB_DIR="$ROOT/web/saturn"
+export MERCURY_WEB_DIR="$ROOT/web/mercury"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_e2e"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_e2e"
 

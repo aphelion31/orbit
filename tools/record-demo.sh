@@ -6,8 +6,9 @@ cd "$ROOT"
 
 PORT="${PORT:-38423}"
 BASE="http://127.0.0.1:${PORT}"
-P_DB="orbit_pulsar_demo_$$"
-S_DB="orbit_saturn_demo_$$"
+P_DB="db_orbit_pulsar_demo_$$"
+S_DB="db_orbit_saturn_demo_$$"
+M_DB="db_orbit_mercury_demo_$$"
 PG_BASE="${PG_BASE:-postgres://localhost}"
 ORBIT_BIN="${ORBIT_BIN:-}"
 OUT_DIR="${OUT_DIR:-/tmp/orbit-readme-assets}"
@@ -23,15 +24,18 @@ cleanup() {
   rm -rf "$RAW_DIR" "$LOG" "$ROOT/storage/pulsar_demo" "$ROOT/storage/saturn_demo"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$M_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
 mkdir -p "$OUT_DIR"
 createdb "$P_DB"
 createdb "$S_DB"
+createdb "$M_DB"
 
 export PULSAR_DATABASE_URL="${PG_BASE}/${P_DB}"
 export SATURN_DATABASE_URL="${PG_BASE}/${S_DB}"
+export MERCURY_DATABASE_URL="${PG_BASE}/${M_DB}"
 export FRONTEND_URL="$BASE"
 export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
@@ -39,6 +43,7 @@ export SECRET_KEY="orbit-demo-secret-key"
 export SECRET_KEY_BASE="orbit-demo-secret-key-base"
 export PULSAR_WEB_DIR="$ROOT/web/pulsar/build/client"
 export SATURN_WEB_DIR="$ROOT/web/saturn"
+export MERCURY_WEB_DIR="$ROOT/web/mercury"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_demo"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_demo"
 

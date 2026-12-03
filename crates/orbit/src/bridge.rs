@@ -14,6 +14,8 @@ use uuid::Uuid;
 pub struct OrbitState {
     pub pulsar: pulsar::common::AppState,
     pub saturn: saturn::common::AppState,
+    pub mercury: mercury::AppState,
+    pub db_meta: crate::databases::DbMeta,
 }
 
 impl FromRef<OrbitState> for PgPool {
@@ -131,12 +133,10 @@ async fn resolve_account_config(
 
     let mut configured = false;
     let ws_row: Option<(Uuid, String)> = if let Some(ws_id) = saved_ws {
-        sqlx::query_as(
-            "SELECT id, slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL LIMIT 1",
-        )
-        .bind(ws_id)
-        .fetch_optional(&st.saturn.db)
-        .await?
+        sqlx::query_as("SELECT id, slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL LIMIT 1")
+            .bind(ws_id)
+            .fetch_optional(&st.saturn.db)
+            .await?
     } else {
         None
     };
@@ -168,11 +168,10 @@ async fn resolve_account_config(
             }
         }
         None => {
-            let Some((wid, wslug)): Option<(Uuid, String)> = sqlx::query_as(
-                "SELECT id, slug FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1",
-            )
-            .fetch_optional(&st.saturn.db)
-            .await?
+            let Some((wid, wslug)): Option<(Uuid, String)> =
+                sqlx::query_as("SELECT id, slug FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1")
+                    .fetch_optional(&st.saturn.db)
+                    .await?
             else {
                 return Ok(None);
             };
@@ -288,13 +287,11 @@ async fn put_config(
     let project_id = parse_uuid_val(body.get("project_id"))
         .ok_or_else(|| pulsar::common::ApiError::bad("project_id is required"))?;
 
-    let workspace_slug: String = sqlx::query_scalar(
-        "SELECT slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL",
-    )
-    .bind(workspace_id)
-    .fetch_optional(&st.saturn.db)
-    .await?
-    .ok_or_else(|| pulsar::common::ApiError::bad("Invalid workspace_id"))?;
+    let workspace_slug: String = sqlx::query_scalar("SELECT slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL")
+        .bind(workspace_id)
+        .fetch_optional(&st.saturn.db)
+        .await?
+        .ok_or_else(|| pulsar::common::ApiError::bad("Invalid workspace_id"))?;
 
     let project_identifier: String = sqlx::query_scalar(
         "SELECT identifier FROM projects WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL AND archived_at IS NULL",
@@ -305,10 +302,7 @@ async fn put_config(
     .await?
     .ok_or_else(|| pulsar::common::ApiError::bad("Invalid project_id"))?;
 
-    let target_mode = body
-        .get("target_mode")
-        .and_then(|v| v.as_str())
-        .unwrap_or("work_item");
+    let target_mode = body.get("target_mode").and_then(|v| v.as_str()).unwrap_or("work_item");
     if !valid_mode(target_mode) {
         return Err(pulsar::common::ApiError::bad(
             "target_mode must be 'work_item' or 'intake'",
@@ -335,10 +329,7 @@ async fn put_config(
             .map(|r| r.0),
     };
 
-    let priority = body
-        .get("priority")
-        .and_then(|v| v.as_str())
-        .unwrap_or("medium");
+    let priority = body.get("priority").and_then(|v| v.as_str()).unwrap_or("medium");
     if !valid_priority(priority) {
         return Err(pulsar::common::ApiError::bad("Invalid priority"));
     }
@@ -357,10 +348,7 @@ async fn put_config(
         .await?
     };
 
-    let sync_status_notes = body
-        .get("sync_status_notes")
-        .and_then(|v| v.as_bool())
-        .unwrap_or(true);
+    let sync_status_notes = body.get("sync_status_notes").and_then(|v| v.as_bool()).unwrap_or(true);
 
     let cfg = ResolvedConfig {
         configured: true,
@@ -399,18 +387,13 @@ async fn get_meta(
 ) -> pulsar::common::ApiResult {
     pulsar::common::require_account(&st.pulsar.db, &user, account_id).await?;
 
-    let ws_filter = q
-        .get("workspace_id")
-        .and_then(|s| Uuid::parse_str(s.trim()).ok());
-    let proj_filter = q
-        .get("project_id")
-        .and_then(|s| Uuid::parse_str(s.trim()).ok());
+    let ws_filter = q.get("workspace_id").and_then(|s| Uuid::parse_str(s.trim()).ok());
+    let proj_filter = q.get("project_id").and_then(|s| Uuid::parse_str(s.trim()).ok());
 
-    let workspaces: Vec<(Uuid, String, String)> = sqlx::query_as(
-        "SELECT id, name, slug FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at, name",
-    )
-    .fetch_all(&st.saturn.db)
-    .await?;
+    let workspaces: Vec<(Uuid, String, String)> =
+        sqlx::query_as("SELECT id, name, slug FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at, name")
+            .fetch_all(&st.saturn.db)
+            .await?;
 
     let projects: Vec<(Uuid, String, String, Uuid)> = sqlx::query_as(
         "SELECT id, name, identifier, workspace_id
@@ -465,18 +448,13 @@ async fn get_meta(
     })))
 }
 
-async fn resolve_saturn_actor(
-    db: &PgPool,
-    email: &str,
-    workspace_id: Uuid,
-) -> Result<Uuid, pulsar::common::ApiError> {
+async fn resolve_saturn_actor(db: &PgPool, email: &str, workspace_id: Uuid) -> Result<Uuid, pulsar::common::ApiError> {
     if !email.trim().is_empty() {
-        let by_email: Option<Uuid> = sqlx::query_scalar(
-            "SELECT id FROM users WHERE lower(email) = lower($1) AND is_active LIMIT 1",
-        )
-        .bind(email.trim())
-        .fetch_optional(db)
-        .await?;
+        let by_email: Option<Uuid> =
+            sqlx::query_scalar("SELECT id FROM users WHERE lower(email) = lower($1) AND is_active LIMIT 1")
+                .bind(email.trim())
+                .fetch_optional(db)
+                .await?;
         if let Some(id) = by_email {
             return Ok(id);
         }
@@ -553,9 +531,7 @@ async fn create_issue(
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty() && s.chars().count() <= 255)
-        .ok_or_else(|| {
-            pulsar::common::ApiError::bad("title is required (max 255 characters)")
-        })?;
+        .ok_or_else(|| pulsar::common::ApiError::bad("title is required (max 255 characters)"))?;
 
     let conv_row: Option<(i64, Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT c.id::bigint, ct.name, ct.email
@@ -567,19 +543,16 @@ async fn create_issue(
     .bind(conv_disp_id)
     .fetch_optional(&st.pulsar.db)
     .await?;
-    let (conv_id, contact_name, contact_email) =
-        conv_row.ok_or_else(pulsar::common::ApiError::not_found)?;
+    let (conv_id, contact_name, contact_email) = conv_row.ok_or_else(pulsar::common::ApiError::not_found)?;
 
     let msg_content: Option<String> = if let Some(mid) = message_id {
-        sqlx::query_scalar(
-            "SELECT content FROM messages WHERE id = $1 AND conversation_id = $2 AND account_id = $3",
-        )
-        .bind(mid)
-        .bind(conv_id)
-        .bind(account_id as i32)
-        .fetch_optional(&st.pulsar.db)
-        .await?
-        .flatten()
+        sqlx::query_scalar("SELECT content FROM messages WHERE id = $1 AND conversation_id = $2 AND account_id = $3")
+            .bind(mid)
+            .bind(conv_id)
+            .bind(account_id as i32)
+            .fetch_optional(&st.pulsar.db)
+            .await?
+            .flatten()
     } else {
         None
     };
@@ -589,21 +562,18 @@ async fn create_issue(
     let workspace_id = parse_uuid_val(body.get("workspace_id"))
         .or_else(|| defaults.as_ref().map(|c| c.workspace_id))
         .ok_or_else(|| pulsar::common::ApiError::bad("No Saturn workspace configured or found"))?;
-    let workspace_slug: String = sqlx::query_scalar(
-        "SELECT slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL",
-    )
-    .bind(workspace_id)
-    .fetch_optional(&st.saturn.db)
-    .await?
-    .ok_or_else(|| pulsar::common::ApiError::bad("Invalid Saturn workspace_id"))?;
+    let workspace_slug: String = sqlx::query_scalar("SELECT slug FROM workspaces WHERE id = $1 AND deleted_at IS NULL")
+        .bind(workspace_id)
+        .fetch_optional(&st.saturn.db)
+        .await?
+        .ok_or_else(|| pulsar::common::ApiError::bad("Invalid Saturn workspace_id"))?;
 
-    let project_id = parse_uuid_val(body.get("project_id"))
-        .or_else(|| {
-            defaults
-                .as_ref()
-                .filter(|c| c.workspace_id == workspace_id)
-                .map(|c| c.project_id)
-        });
+    let project_id = parse_uuid_val(body.get("project_id")).or_else(|| {
+        defaults
+            .as_ref()
+            .filter(|c| c.workspace_id == workspace_id)
+            .map(|c| c.project_id)
+    });
     let (project_id, project_identifier): (Uuid, String) = if let Some(pid) = project_id {
         sqlx::query_as(
             "SELECT id, identifier FROM projects WHERE id = $1 AND workspace_id = $2 AND deleted_at IS NULL AND archived_at IS NULL",
@@ -785,20 +755,19 @@ async fn create_issue(
         .execute(&mut *tx)
         .await?;
 
-    let (state_id, state_name, state_color, state_group): (Uuid, String, String, String) =
-        if target_mode == "intake" {
-            let existing: Option<(Uuid, String, String, String)> = sqlx::query_as(
-                "SELECT id, name, color, \"group\" FROM states
+    let (state_id, state_name, state_color, state_group): (Uuid, String, String, String) = if target_mode == "intake" {
+        let existing: Option<(Uuid, String, String, String)> = sqlx::query_as(
+            "SELECT id, name, color, \"group\" FROM states
                  WHERE project_id = $1 AND workspace_id = $2 AND is_triage AND deleted_at IS NULL LIMIT 1",
-            )
-            .bind(project_id)
-            .bind(workspace_id)
-            .fetch_optional(&mut *tx)
-            .await?;
-            match existing {
-                Some(s) => s,
-                None => {
-                    let tid: Uuid = sqlx::query_scalar(
+        )
+        .bind(project_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?;
+        match existing {
+            Some(s) => s,
+            None => {
+                let tid: Uuid = sqlx::query_scalar(
                         "INSERT INTO states (name, color, \"group\", \"default\", is_triage, sequence, slug, project_id, workspace_id, created_by_id, updated_by_id)
                          VALUES ('Triage', '#4E5355', 'triage', false, true, 65000, 'triage', $1, $2, $3, $3)
                          RETURNING id",
@@ -808,38 +777,38 @@ async fn create_issue(
                     .bind(actor_id)
                     .fetch_one(&mut *tx)
                     .await?;
-                    (tid, "Triage".into(), "#4E5355".into(), "triage".into())
-                }
+                (tid, "Triage".into(), "#4E5355".into(), "triage".into())
             }
-        } else if let Some(sid) = explicit_state_id {
-            sqlx::query_as(
-                "SELECT id, name, color, \"group\" FROM states
+        }
+    } else if let Some(sid) = explicit_state_id {
+        sqlx::query_as(
+            "SELECT id, name, color, \"group\" FROM states
                  WHERE id = $1 AND project_id = $2 AND workspace_id = $3 AND deleted_at IS NULL AND NOT is_triage",
-            )
-            .bind(sid)
-            .bind(project_id)
-            .bind(workspace_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| pulsar::common::ApiError::bad("Invalid state_id for selected project"))?
-        } else if let Some(cfg_sid) = defaults
-            .as_ref()
-            .filter(|c| c.project_id == project_id)
-            .and_then(|c| c.state_id)
+        )
+        .bind(sid)
+        .bind(project_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| pulsar::common::ApiError::bad("Invalid state_id for selected project"))?
+    } else if let Some(cfg_sid) = defaults
+        .as_ref()
+        .filter(|c| c.project_id == project_id)
+        .and_then(|c| c.state_id)
+    {
+        if let Some(row) = sqlx::query_as::<_, (Uuid, String, String, String)>(
+            "SELECT id, name, color, \"group\" FROM states
+                 WHERE id = $1 AND project_id = $2 AND workspace_id = $3 AND deleted_at IS NULL AND NOT is_triage",
+        )
+        .bind(cfg_sid)
+        .bind(project_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?
         {
-            if let Some(row) = sqlx::query_as::<_, (Uuid, String, String, String)>(
-                "SELECT id, name, color, \"group\" FROM states
-                 WHERE id = $1 AND project_id = $2 AND workspace_id = $3 AND deleted_at IS NULL AND NOT is_triage",
-            )
-            .bind(cfg_sid)
-            .bind(project_id)
-            .bind(workspace_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            {
-                row
-            } else {
-                sqlx::query_as(
+            row
+        } else {
+            sqlx::query_as(
                     "SELECT id, name, color, \"group\" FROM states
                      WHERE project_id = $1 AND workspace_id = $2 AND deleted_at IS NULL AND NOT is_triage
                      ORDER BY (\"group\" = 'backlog') DESC, (lower(name) LIKE '%backlog%') DESC, \"default\" DESC, sequence
@@ -850,20 +819,20 @@ async fn create_issue(
                 .fetch_optional(&mut *tx)
                 .await?
                 .ok_or_else(|| pulsar::common::ApiError::bad("Project has no active states"))?
-            }
-        } else {
-            sqlx::query_as(
-                "SELECT id, name, color, \"group\" FROM states
+        }
+    } else {
+        sqlx::query_as(
+            "SELECT id, name, color, \"group\" FROM states
                  WHERE project_id = $1 AND workspace_id = $2 AND deleted_at IS NULL AND NOT is_triage
                  ORDER BY (\"group\" = 'backlog') DESC, (lower(name) LIKE '%backlog%') DESC, \"default\" DESC, sequence
                  LIMIT 1",
-            )
-            .bind(project_id)
-            .bind(workspace_id)
-            .fetch_optional(&mut *tx)
-            .await?
-            .ok_or_else(|| pulsar::common::ApiError::bad("Project has no active states"))?
-        };
+        )
+        .bind(project_id)
+        .bind(workspace_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| pulsar::common::ApiError::bad("Project has no active states"))?
+    };
 
     let completed_at: Option<chrono::DateTime<chrono::Utc>> =
         if matches!(state_group.as_str(), "completed" | "cancelled") {
@@ -879,8 +848,7 @@ async fn create_issue(
     .bind(workspace_id)
     .fetch_one(&mut *tx)
     .await?;
-    let seq_i32 = i32::try_from(sequence)
-        .map_err(|_| pulsar::common::ApiError::bad("Issue sequence exhausted"))?;
+    let seq_i32 = i32::try_from(sequence).map_err(|_| pulsar::common::ApiError::bad("Issue sequence exhausted"))?;
 
     let issue_id: Uuid = sqlx::query_scalar(
         "INSERT INTO issues (name, project_id, workspace_id, state_id, sequence_id, created_by_id, updated_by_id,
@@ -1203,8 +1171,8 @@ async fn unlink_issue(
         .as_i64()
         .or_else(|| body["conversation_id"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| pulsar::common::ApiError::bad("conversation_id is required"))?;
-    let link_id = parse_uuid_val(body.get("link_id"))
-        .ok_or_else(|| pulsar::common::ApiError::bad("link_id is required"))?;
+    let link_id =
+        parse_uuid_val(body.get("link_id")).ok_or_else(|| pulsar::common::ApiError::bad("link_id is required"))?;
     let suffix = format!("%/pulsar/accounts/{account_id}/conversations/{conv_disp_id}");
     let legacy_suffix = format!("%/app/accounts/{account_id}/conversations/{conv_disp_id}");
 
@@ -1231,13 +1199,12 @@ async fn unlink_issue(
         return Err(pulsar::common::ApiError::not_found());
     }
 
-    if let Ok(conv_id) = sqlx::query_scalar::<_, i64>(
-        "SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2",
-    )
-    .bind(account_id)
-    .bind(conv_disp_id)
-    .fetch_one(&st.pulsar.db)
-    .await
+    if let Ok(conv_id) =
+        sqlx::query_scalar::<_, i64>("SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2")
+            .bind(account_id)
+            .bind(conv_disp_id)
+            .fetch_one(&st.pulsar.db)
+            .await
     {
         if let Ok(conv) = pulsar::conversations::reload(&st.pulsar.db, conv_id).await {
             let _ = pulsar::conversations::insert_message(
@@ -1261,10 +1228,9 @@ async fn unlink_issue(
 /// Seed a default Orbit integration hook for the first Pulsar account pointing to the first
 /// Saturn workspace + project + Backlog state (if not already configured).
 pub async fn seed_default_hook(st: &OrbitState) -> anyhow::Result<()> {
-    let account_id: Option<i64> =
-        sqlx::query_scalar("SELECT id::bigint FROM accounts ORDER BY id LIMIT 1")
-            .fetch_optional(&st.pulsar.db)
-            .await?;
+    let account_id: Option<i64> = sqlx::query_scalar("SELECT id::bigint FROM accounts ORDER BY id LIMIT 1")
+        .fetch_optional(&st.pulsar.db)
+        .await?;
     let Some(account_id) = account_id else {
         return Ok(());
     };
@@ -1331,9 +1297,7 @@ pub fn spawn_status_sync(st: OrbitState) {
             else {
                 continue;
             };
-            let state_name = ev.data["state"]["name"]
-                .as_str()
-                .unwrap_or("Updated");
+            let state_name = ev.data["state"]["name"].as_str().unwrap_or("Updated");
             let title = ev.data["name"].as_str().unwrap_or("Work item");
 
             let links: Vec<(Option<i64>, Option<i64>, String)> = match sqlx::query_as(
@@ -1382,9 +1346,7 @@ pub fn spawn_status_sync(st: OrbitState) {
                 let Ok(conv) = pulsar::conversations::reload(&st.pulsar.db, conv_id).await else {
                     continue;
                 };
-                let note = format!(
-                    "Orbit Backlog update: {identifier} \"{title}\" → {state_name}"
-                );
+                let note = format!("Orbit Backlog update: {identifier} \"{title}\" → {state_name}");
                 if let Err(e) = pulsar::conversations::insert_message(
                     &st.pulsar,
                     &conv,

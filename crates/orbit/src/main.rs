@@ -1,5 +1,6 @@
 mod auth_bridge;
 mod bridge;
+mod databases;
 mod templates;
 mod theme;
 
@@ -14,11 +15,7 @@ use axum::{
 use bridge::OrbitState;
 use serde_json::json;
 use std::sync::Arc;
-use tower_http::{
-    compression::CompressionLayer,
-    services::{ServeDir, ServeFile},
-    trace::TraceLayer,
-};
+use tower_http::{compression::CompressionLayer, trace::TraceLayer};
 
 fn env(k: &str, d: &str) -> String {
     std::env::var(k)
@@ -36,6 +33,7 @@ async fn health(State(st): State<OrbitState>) -> Response {
         .fetch_one(&st.saturn.db)
         .await
         .is_ok();
+    let m_ok = mercury::probe_db(st.mercury.db.as_ref()).await;
     let status = if p_ok && s_ok {
         StatusCode::OK
     } else {
@@ -47,6 +45,7 @@ async fn health(State(st): State<OrbitState>) -> Response {
             "status": if p_ok && s_ok { "OK" } else { "UNAVAILABLE" },
             "pulsar": if p_ok { "ok" } else { "error" },
             "saturn": if s_ok { "ok" } else { "error" },
+            "mercury": if m_ok { "ok" } else { "unavailable" },
         })),
     )
         .into_response()
@@ -66,16 +65,13 @@ async fn master_hub() -> axum::response::Html<&'static str> {
     axum::response::Html(include_str!("master.html"))
 }
 
-async fn static_cache_headers(
-    req: axum::http::Request<axum::body::Body>,
-    next: middleware::Next,
-) -> Response {
+async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: middleware::Next) -> Response {
     let path = req.uri().path().to_owned();
     let mut res = next.run(req).await;
     if path.starts_with("/mercury/") {
-        res.headers_mut().entry("cross-origin-opener-policy").or_insert(
-            axum::http::HeaderValue::from_static("same-origin"),
-        );
+        res.headers_mut()
+            .entry("cross-origin-opener-policy")
+            .or_insert(axum::http::HeaderValue::from_static("same-origin"));
     }
     if res.status() != StatusCode::OK || res.headers().contains_key(axum::http::header::CACHE_CONTROL) {
         return res;
@@ -86,10 +82,7 @@ async fn static_cache_headers(
         || path.starts_with("/god-mode/assets/")
         || path.starts_with("/spaces/assets/")
         || (path.starts_with("/mercury/")
-            && (path.ends_with(".wasm")
-                || path.ends_with(".js")
-                || path.ends_with(".otf")
-                || path.ends_with(".ico")))
+            && (path.ends_with(".wasm") || path.ends_with(".js") || path.ends_with(".otf") || path.ends_with(".ico")))
     {
         Some("public, max-age=31536000, immutable")
     } else if path.starts_with("/pulsar/fonts/")
@@ -117,28 +110,24 @@ async fn static_cache_headers(
 }
 
 pub fn build_router(state: OrbitState) -> Router {
-    let mercury_dir = std::path::PathBuf::from(env("MERCURY_WEB_DIR", "web/mercury"));
-    let mercury_spa = ServeDir::new(&mercury_dir).fallback(ServeFile::new(mercury_dir.join("index.html")));
-
     let orbit_api = Router::new()
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
         .nest("/api/v1/orbit/templates", templates::routes())
-        .nest("/api/v1/orbit", theme::routes())
+        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()))
         .with_state(state.clone());
 
     Router::new()
         .route("/", get(|| async { axum::response::Redirect::temporary("/master/") }))
         .route("/master", get(|| async { axum::response::Redirect::to("/master/") }))
         .route("/master/", get(master_hub))
-        .route("/mercury", get(|| async { axum::response::Redirect::to("/mercury/") }))
         .route("/health", get(health))
         .route("/ready", get(health))
         .route("/favicon.ico", get(favicon_ico))
         .route("/robots.txt", get(saturn::web::robots_txt))
         .with_state(state.clone())
         .merge(orbit_api)
-        .nest_service("/mercury/", mercury_spa)
+        .merge(mercury::router(state.mercury))
         .merge(pulsar::router(state.pulsar))
         .merge(saturn::api_router(state.saturn.clone()))
         .route("/api/{*rest}", any(saturn::web::api_not_found))
@@ -162,18 +151,49 @@ async fn main() -> anyhow::Result<()> {
         .with_env_filter(env("RUST_LOG", "info,tower_http=warn"))
         .init();
 
-    let pulsar_url = env("PULSAR_DATABASE_URL", "postgres://localhost/orbit_pulsar");
-    let saturn_url = env("SATURN_DATABASE_URL", "postgres://localhost/orbit_saturn");
+    let db_targets = databases::DbTargets::from_env();
+    let args: Vec<String> = std::env::args().collect();
+    let cmd = args.get(1).map(String::as_str);
+
+    if cmd == Some("init-db") {
+        databases::ensure_databases(&db_targets).await?;
+        tracing::info!(
+            pulsar = %db_targets.meta.pulsar_name,
+            saturn = %db_targets.meta.saturn_name,
+            mercury = %db_targets.meta.mercury_name,
+            "orbit databases initialized"
+        );
+        return Ok(());
+    }
+
+    if db_targets.auto_create {
+        databases::ensure_databases(&db_targets).await?;
+    }
+
     let max_conns: u32 = env("DB_POOL", "10").parse()?;
 
     let pulsar_db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(max_conns)
-        .connect(&pulsar_url)
+        .connect(&db_targets.pulsar_url)
         .await?;
     let saturn_db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(max_conns)
-        .connect(&saturn_url)
+        .connect(&db_targets.saturn_url)
         .await?;
+    let mercury_db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(2)
+        .acquire_timeout(std::time::Duration::from_secs(3))
+        .connect(&db_targets.mercury_url)
+        .await
+        .map_err(|e| {
+            tracing::warn!(
+                database = %db_targets.meta.mercury_name,
+                error = %e,
+                "mercury postgres pool unavailable; mail DB stats will show unavailable"
+            );
+            e
+        })
+        .ok();
 
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
@@ -228,13 +248,21 @@ async fn main() -> anyhow::Result<()> {
         cfg: Arc::new(saturn_cfg),
     };
 
+    let mercury_state = mercury::AppState::new(
+        mercury_db.clone(),
+        db_targets.meta.mercury_name.clone(),
+        env("MERCURY_WEB_DIR", "web/mercury").into(),
+        std::env::var("MERCURY_JMAP_URL").ok(),
+    );
+
     let orbit_state = OrbitState {
         pulsar: pulsar_state.clone(),
         saturn: saturn_state.clone(),
+        mercury: mercury_state.clone(),
+        db_meta: db_targets.meta.clone(),
     };
 
-    let args: Vec<String> = std::env::args().collect();
-    match args.get(1).map(String::as_str) {
+    match cmd {
         Some("migrate") => return Ok(()),
         Some("seed") => {
             let seed_args = &args[2..];
@@ -254,6 +282,7 @@ async fn main() -> anyhow::Result<()> {
 
     pulsar::spawn_background(pulsar_state);
     saturn::spawn_background(saturn_state.clone());
+    mercury::spawn_background(mercury_state);
     bridge::spawn_status_sync(orbit_state.clone());
 
     let addr = env("BIND", "0.0.0.0:3000");
@@ -269,6 +298,9 @@ async fn main() -> anyhow::Result<()> {
     saturn::flush_shutdown(&saturn_state).await;
     pulsar_db.close().await;
     saturn_db.close().await;
+    if let Some(m_db) = mercury_db {
+        m_db.close().await;
+    }
     tracing::info!("orbit shutdown complete");
     Ok(())
 }
@@ -279,9 +311,7 @@ async fn shutdown_signal() {
     };
     #[cfg(unix)]
     let terminate = async {
-        if let Ok(mut sig) =
-            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
-        {
+        if let Ok(mut sig) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
             sig.recv().await;
         } else {
             std::future::pending::<()>().await;
@@ -304,10 +334,10 @@ mod tests {
     #[tokio::test]
     async fn orbit_router_builds_without_overlapping_routes() {
         let pulsar_db = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://localhost/orbit_pulsar")
+            .connect_lazy("postgres://localhost/db_orbit_pulsar")
             .expect("lazy pulsar pool");
         let saturn_db = sqlx::postgres::PgPoolOptions::new()
-            .connect_lazy("postgres://localhost/orbit_saturn")
+            .connect_lazy("postgres://localhost/db_orbit_saturn")
             .expect("lazy saturn pool");
         let pulsar_state = pulsar::common::AppState {
             db: pulsar_db,
@@ -326,9 +356,12 @@ mod tests {
                 file_size_limit: 5_242_880,
             }),
         };
+        let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/mercury".into(), None);
         let _router = build_router(OrbitState {
             pulsar: pulsar_state,
             saturn: saturn_state,
+            mercury: mercury_state,
+            db_meta: databases::DbMeta::default(),
         });
     }
 }
