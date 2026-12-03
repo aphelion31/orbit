@@ -1,0 +1,1 @@
+import{D as e,O as t,R as n}from"./react-vendor-DuvvUhzU.js";var r=n(),i=t(function(){return(0,r.jsx)(e,{})}),a=()=>[{title:`Workspace Invitations`}];export{i as default,a as meta};

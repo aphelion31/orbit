@@ -33,6 +33,8 @@ import { Empty } from "~/components/ui";
 import {
   acct,
   api,
+  getInboxes,
+  getLabels,
   type Conversation,
   type Inbox,
   type Label,
@@ -108,17 +110,16 @@ export default function InboxRoute() {
 
   useEffect(() => {
     let active = true;
-    api<Inbox[] | { payload: Inbox[] }>(`${acct(accountId)}/inboxes`)
-      .then((r) => {
+    getInboxes(accountId)
+      .then((arr) => {
         if (!active) return;
-        const arr = Array.isArray(r) ? r : r.payload ?? [];
         setInboxes(Object.fromEntries(arr.map((i) => [i.id, i])));
       })
       .catch(() => {});
-    api<{ payload: Label[] }>(`${acct(accountId)}/labels`)
-      .then((r) => {
+    getLabels(accountId)
+      .then((arr) => {
         if (!active) return;
-        setLabelColors(Object.fromEntries((r.payload ?? []).map((l) => [l.title, l.color])));
+        setLabelColors(Object.fromEntries(arr.map((l) => [l.title, l.color])));
       })
       .catch(() => {});
     return () => {

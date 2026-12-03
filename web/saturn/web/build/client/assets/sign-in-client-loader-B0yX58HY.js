@@ -1,0 +1,1 @@
+import{F as e}from"./react-vendor-DuvvUhzU.js";var t=({request:t})=>{throw e(`/${new URL(t.url).search}`)};export{t as clientLoader};

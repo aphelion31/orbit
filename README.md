@@ -5,8 +5,8 @@
 # Orbit
 
 <p>
-  <strong>Unified Customer Support Desk + Project &amp; Backlog in one compiled Rust binary.</strong><br>
-  Pulsar CS Desk + Saturn Backlog on one port (<code>:3000</code>) with 1x SSO, Argon2id security, and live custom themes.
+  <strong>Unified Customer Support Desk + Project &amp; Backlog + JMAP Webmail in one compiled Rust platform.</strong><br>
+  Pulsar CS Desk + Saturn Backlog + Mercury Mail on one port (<code>:3000</code>) with 1x SSO, Argon2id security, and live custom themes.
 </p>
 
 [![Last Commit](https://img.shields.io/github/last-commit/aphelion31/orbit/develop?style=flat-square&logo=github)](https://github.com/aphelion31/orbit/commits/develop)
@@ -28,11 +28,27 @@
 
 </div>
 
-> **Attribution:** Orbit is not a hidden rebrand — it explicitly unifies two existing Rust rewrites into a single runtime while preserving both products' visual identities and database schemas:
-> - **Orbit Hub** (`crates/orbit/src/master.html`) mounted at **`/master/`** (`/` redirects to `/master/`) — unified launcher with quick cards for Pulsar, Saturn, SuperAdmin, God Mode, and Spaces
+> **Attribution:** Orbit is not a hidden rebrand — it explicitly unifies open-source Rust projects under one workspace while preserving each product's visual identity and schemas:
+> - **Orbit Hub** (`crates/orbit/src/master.html`) mounted at **`/master/`** (`/` redirects to `/master/`) — unified launcher with quick cards for Pulsar, Saturn, Mercury, SuperAdmin, God Mode, and Spaces
 > - **Pulsar** (`crates/pulsar`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.2, Chatwoot © Chatwoot Inc.) mounted at **`/pulsar/`** (`/app/` redirects to `/pulsar/`) — includes **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with built-in anti-spam/anti-broadcast guardrails + Meta WhatsApp Cloud API with lossless in-place upgrade) and **SuperAdmin Role/Approval & 6-Digit Email OTP** (`App Configs -> Email OTP Sender`)
 > - **Saturn** (`crates/saturn`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/saturn/`** (plus `/god-mode/` admin & `/spaces/` public boards) with **ClickUp-Style Template Center** (`orbit seed-templates` + `/api/v1/orbit/templates`)
+> - **Mercury** (`web/mercury`, MIT / Apache-2.0 — [MailCraft Web](https://github.com/ZIDAN44/mailcraft) Rust/WASM email client by Zinadin Zidan & MailCraft contributors, fetched via [`scripts/fetch-mercury.sh`](scripts/fetch-mercury.sh)) mounted at **`/mercury/`** — local-first JMAP webmail with floating Orbit Hub navigation
 > - **Orbit Bridge** (`crates/orbit/`) connecting Pulsar and Saturn in-process on **one port (`:3000`)**
+
+---
+
+<div align="center">
+
+## Naming &amp; Philosophy
+
+</div>
+
+| Product | Astronomical / Mythological Root | Meaning | Philosophy &amp; Role | Mount Path |
+| --- | --- | --- | --- | --- |
+| **Orbit** | Lintasan benda langit mengelilingi benda langit lain | Keterhubungan, ekosistem, pergerakan, pusat koordinasi | Induk platform yang menyatukan seluruh aplikasi bekerja dalam satu ekosistem | `/master/` (`/`) |
+| **Pulsar** | Bintang neutron yang berputar sangat cepat dan memancarkan gelombang radiasi secara berkala | Sinyal, komunikasi, frekuensi, respons | Pusat komunikasi yang terus menerima dan mengirim sinyal (**Customer Support** — rewrite Chatwoot) | `/pulsar/` (`/app/`) |
+| **Saturn** | Planet keenam dari Matahari yang terkenal dengan sistem cincinnya | Struktur, keteraturan, sistem, organisasi | Segala pekerjaan tersusun dan terorganisasi (**Project Management** — rewrite Plane) | `/saturn/` |
+| **Mercury** | Planet terdekat Matahari sekaligus dewa pembawa pesan dalam mitologi Romawi | Kecepatan, pengantaran pesan, koneksi langsung | Pengantar pesan yang gesit dan terhubung dalam ekosistem Orbit (**Email Client** — MailCraft Web JMAP) | `/mercury/` |
 
 ---
 
@@ -51,6 +67,7 @@ docker compose up --build -d
 - **Orbit Hub:** `http://localhost:3000/master/` (`/` redirects here)
 - **Pulsar CS Desk:** `http://localhost:3000/pulsar/` (`/app/` redirects here)
 - **Saturn Project & Backlog:** `http://localhost:3000/saturn/` (`http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
+- **Mercury Mail (JMAP):** `http://localhost:3000/mercury/` (local-first MailCraft Web WASM client with Orbit Hub switcher)
 - Compose runs **`nginx` (`:3000 -> :80`) -> `axum` (`:3000`, [`docker/axum/Dockerfile`](docker/axum/Dockerfile)) -> `postgres` (`pgvector/pgvector:pg17` with [`docker/postgres/init-dbs.sql`](docker/postgres/init-dbs.sql))**, hardened with `read_only: true`, `cap_drop: [ALL]`, and `tmpfs` mounts.
 
 <details>
@@ -62,8 +79,9 @@ createdb orbit_pulsar
 psql orbit_pulsar -c 'CREATE EXTENSION IF NOT EXISTS vector;'
 createdb orbit_saturn
 
-# 2. Build Pulsar SPA once
-scripts/build-web.sh
+# 2. Build Pulsar SPA & fetch Mercury Web bundle once
+./scripts/build-web.sh
+./scripts/fetch-mercury.sh
 
 # 3. Seed admin account + workspace + default Orbit Backlog integration
 cargo run --release -- seed admin@orbit.local 'Change-me-2026' OrbitCo
@@ -83,6 +101,7 @@ For Postgres-only local development, use `docker compose -f docker-compose.dev.y
 | `SECRET_KEY` / `SECRET_KEY_BASE` | dev key | Signs sessions, widget tokens, and file URLs |
 | `PULSAR_WEB_DIR` | `web/pulsar/build/client` | Built Pulsar React Router SPA |
 | `SATURN_WEB_DIR` | `web/saturn` | Prebuilt Saturn React Router SPAs (`web`, `admin`, `space`) |
+| `MERCURY_WEB_DIR` | `web/mercury` | MailCraft Web WASM static bundle (`/mercury/`) |
 | `PULSAR_STORAGE_DIR` | `storage/pulsar` | Pulsar media & upload storage |
 | `SATURN_STORAGE_DIR` | `storage/saturn` | Saturn work-item asset storage |
 
@@ -211,7 +230,8 @@ cargo test --workspace       # orbit: 4 passed | pulsar: 53 passed, 1 ignored | 
 
 ## License &amp; Credits
 
-Orbit combines two components:
+Orbit combines three components:
 - `crates/pulsar` &amp; `web/pulsar` are licensed under **MIT** (see [`LICENSE`](LICENSE) and [`LICENSE-CHATWOOT`](LICENSE-CHATWOOT)).
 - `crates/saturn` &amp; `web/saturn` are licensed under **AGPL-3.0-only** (see [`LICENSE-SATURN`](LICENSE-SATURN)).
-- When distributing the unified binary/container, AGPL-3.0 obligations apply to the combined work alongside upstream Chatwoot MIT &amp; Plane AGPL-3.0 notices.
+- `web/mercury` ([MailCraft](https://github.com/ZIDAN44/mailcraft)) is dual-licensed under **MIT OR Apache-2.0** (bundled `LICENSE-MIT`, `LICENSE-APACHE`, and `ATTRIBUTION.md` are preserved inside the served `/mercury/` bundle).
+- When distributing the unified binary/container, AGPL-3.0 obligations apply to the combined work alongside upstream Chatwoot MIT, Plane AGPL-3.0, and MailCraft MIT / Apache-2.0 notices.
