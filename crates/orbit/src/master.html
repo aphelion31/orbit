@@ -42,15 +42,26 @@
     }
     .wrap {
       width: 100%;
-      max-width: 780px;
+      max-width: 960px;
     }
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 16px;
-      margin-bottom: 24px;
+      margin-bottom: 14px;
     }
+    .hero-philo {
+      margin: 0 0 22px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+    .hero-philo strong { color: var(--text); }
     .brand {
       display: flex;
       align-items: center;
@@ -133,9 +144,16 @@
       color: var(--muted);
     }
     .card h2 {
-      margin: 12px 0 6px;
+      margin: 12px 0 4px;
       font-size: 18px;
       font-weight: 700;
+    }
+    .card-philo {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-style: italic;
+      line-height: 1.45;
+      color: var(--accent);
     }
     .card p {
       margin: 0;
@@ -199,6 +217,10 @@
       <button id="theme-toggle" class="mode-btn" type="button">Theme</button>
     </header>
 
+    <p class="hero-philo">
+      <strong>Orbit</strong> — Lintasan benda langit mengelilingi pusat gravitasi. Ekosistem terhubung &amp; pusat koordinasi yang menaungi seluruh aplikasi dalam satu ruang kerja.
+    </p>
+
     <section class="primary-grid" aria-label="Core Apps">
       <a class="card" href="/pulsar/">
         <div>
@@ -207,7 +229,8 @@
             <span class="arrow">↗</span>
           </div>
           <h2>Pulsar · CS Desk</h2>
-          <p>Omnichannel inbox, WhatsApp QR &amp; Meta Cloud API, live chat widget, and Captain AI.</p>
+          <p class="card-philo">Bintang neutron berputar cepat pemancar sinyal berkala — sinyal, komunikasi, frekuensi, dan respons.</p>
+          <p>Omnichannel inbox, WhatsApp QR &amp; Cloud API, live chat widget, dan Captain AI (rewrite Chatwoot).</p>
         </div>
         <div class="card-url">/pulsar/</div>
       </a>
@@ -215,13 +238,27 @@
       <a class="card" href="/saturn/">
         <div>
           <div class="card-top">
-            <span class="badge">Projects &amp; Backlog</span>
+            <span class="badge">Project Management</span>
             <span class="arrow">↗</span>
           </div>
           <h2>Saturn · Kanban &amp; Backlog</h2>
-          <p>ClickUp-style Kanban boards, sprints, cycles, templates, and wiki pages.</p>
+          <p class="card-philo">Planet keenam bercincin — struktur, keteraturan, sistem, dan organisasi pekerjaan.</p>
+          <p>Kanban board, sprint, cycle, template ClickUp-style, dan wiki kolaboratif (rewrite Plane).</p>
         </div>
         <div class="card-url">/saturn/</div>
+      </a>
+
+      <a class="card" href="/mercury/">
+        <div>
+          <div class="card-top">
+            <span class="badge">Email · JMAP</span>
+            <span class="arrow">↗</span>
+          </div>
+          <h2>Mercury · Mail</h2>
+          <p class="card-philo">Planet terdekat Matahari &amp; dewa pembawa pesan Romawi — kecepatan dan pengantaran pesan.</p>
+          <p>Email client local-first (MailCraft Web WASM) dengan koneksi JMAP langsung ke mail server.</p>
+        </div>
+        <div class="card-url">/mercury/</div>
       </a>
     </section>
 
@@ -240,7 +277,7 @@
       </a>
     </section>
 
-    <footer>Orbit Single-Binary Platform · Pulsar CS Desk + Saturn Backlog</footer>
+    <footer>Orbit Single-Binary Platform · Pulsar CS Desk + Saturn Backlog + Mercury Mail</footer>
   </main>
 
   <script>

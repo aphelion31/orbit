@@ -14,13 +14,73 @@ export function getSession(): Session | null {
 
 export function clearSession() {
   invalidateProfileCache();
+  invalidateAccountCaches();
   localStorage.removeItem(KEY);
 }
 
 let profileCache: { token: string; value?: Profile; promise?: Promise<Profile>; expiresAt: number } | null = null;
+const acctCache = new Map<string, { token: string; value?: unknown; promise?: Promise<unknown>; expiresAt: number }>();
 
 export function invalidateProfileCache() {
   profileCache = null;
+}
+
+export function invalidateAccountCaches() {
+  acctCache.clear();
+}
+
+function cachedAcctFetch<T>(key: string, fetcher: () => Promise<T>, force = false): Promise<T> {
+  const token = getSession()?.["access-token"] ?? "";
+  const now = Date.now();
+  const entry = acctCache.get(key);
+  if (!force && entry && entry.token === token) {
+    if (entry.value !== undefined && entry.expiresAt > now) return Promise.resolve(entry.value as T);
+    if (entry.promise) return entry.promise as Promise<T>;
+  }
+  const promise = fetcher()
+    .then((val) => {
+      acctCache.set(key, { token, value: val, expiresAt: Date.now() + 10_000 });
+      return val;
+    })
+    .catch((err) => {
+      if (acctCache.get(key)?.promise === promise) acctCache.delete(key);
+      throw err;
+    });
+  acctCache.set(key, { token, promise, expiresAt: now + 10_000 });
+  return promise;
+}
+
+export function getInboxes(accountId: number, force = false): Promise<Inbox[]> {
+  return cachedAcctFetch(
+    `inboxes:${accountId}`,
+    async () => {
+      const r = await api<Inbox[] | { payload: Inbox[] }>(`${acct(accountId)}/inboxes`);
+      return Array.isArray(r) ? r : r?.payload ?? [];
+    },
+    force
+  );
+}
+
+export function getLabels(accountId: number, force = false): Promise<Label[]> {
+  return cachedAcctFetch(
+    `labels:${accountId}`,
+    async () => {
+      const r = await api<Label[] | { payload: Label[] }>(`${acct(accountId)}/labels`);
+      return Array.isArray(r) ? r : r?.payload ?? [];
+    },
+    force
+  );
+}
+
+export function getTeams(accountId: number, force = false): Promise<Team[]> {
+  return cachedAcctFetch(
+    `teams:${accountId}`,
+    async () => {
+      const r = await api<Team[] | { payload: Team[] }>(`${acct(accountId)}/teams`);
+      return Array.isArray(r) ? r : r?.payload ?? [];
+    },
+    force
+  );
 }
 
 export async function getProfile(force = false): Promise<Profile> {
@@ -81,6 +141,9 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
     if (!location.pathname.endsWith("/login")) location.assign("/pulsar/login");
   }
   if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status));
+  if (init.method && init.method.toUpperCase() !== "GET" && /\/(inboxes|labels|teams)(\/|$|\?)/.test(path)) {
+    invalidateAccountCaches();
+  }
   return data as T;
 }
 
@@ -105,6 +168,7 @@ export async function authResponse(res: Response) {
   };
   localStorage.setItem(KEY, JSON.stringify(session));
   invalidateProfileCache();
+  invalidateAccountCaches();
   return data.data as Profile;
 }
 

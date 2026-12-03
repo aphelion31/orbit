@@ -1,1 +1,0 @@
-import{m as e}from"./dialog-main-Cz4iNR3b.js";import{I as t,T as n}from"./CompositeRootContext-DOkuoNfE.js";function r({render:r,...i}){return n({defaultTagName:`div`,render:r,props:t({className:e()},i)})}export{r as t};

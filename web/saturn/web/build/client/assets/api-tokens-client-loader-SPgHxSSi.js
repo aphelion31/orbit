@@ -1,0 +1,1 @@
+import{F as e}from"./react-vendor-DuvvUhzU.js";var t=()=>{throw e(`/settings/profile/api-tokens/`)};export{t as clientLoader};

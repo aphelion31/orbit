@@ -1,0 +1,1 @@
+import{O as e,R as t}from"./react-vendor-DuvvUhzU.js";import{t as n}from"./auth-base-D0yIgKY0.js";import{Oi as r,ki as i,oa as a,yi as o}from"./app-core-DtIKv7_B.js";var s=t();function c(){return(0,s.jsx)(a,{children:(0,s.jsx)(o,{pageType:i.NON_AUTHENTICATED,children:(0,s.jsx)(n,{authType:r.SIGN_UP})})})}var l=e(c);export{l as default};

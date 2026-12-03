@@ -19,6 +19,8 @@ import Avatar from "~/components/next/Avatar";
 import {
   acct,
   api,
+  getLabels,
+  getTeams,
   type Agent,
   type Conversation,
   type Label,
@@ -130,14 +132,14 @@ export function ConversationSidebar({
     let live = true;
     Promise.all([
       api<Agent[]>(`${acct(accountId)}/agents`),
-      api<Team[]>(`${acct(accountId)}/teams`),
-      api<{ payload: Label[] }>(`${acct(accountId)}/labels`),
+      getTeams(accountId),
+      getLabels(accountId),
     ])
       .then(([a, t, l]) => {
         if (!live) return;
         setAgents(Array.isArray(a) ? a : []);
-        setTeams(Array.isArray(t) ? t : []);
-        setLabels(l?.payload ?? []);
+        setTeams(t);
+        setLabels(l);
       })
       .catch((e) => {
         if (live) setError(e instanceof Error ? e.message : "Failed to load conversation details");

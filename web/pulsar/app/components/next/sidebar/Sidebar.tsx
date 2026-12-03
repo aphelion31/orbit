@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router";
-import { acct, api, type Inbox, type Label, type Profile, type Team } from "~/lib/api";
+import { getInboxes, getLabels, getTeams, type Inbox, type Label, type Profile, type Team } from "~/lib/api";
 import SidebarAccountSwitcher, { Logo } from "./SidebarAccountSwitcher";
 import SidebarGroup from "./SidebarGroup";
 import SidebarProfileMenu from "./SidebarProfileMenu";
@@ -65,26 +65,25 @@ export default function Sidebar({
   // Fetch inboxes, labels, teams
   useEffect(() => {
     let active = true;
-    const base = acct(accountId);
 
-    api<Inbox[] | { payload: Inbox[] }>(`${base}/inboxes`)
+    getInboxes(accountId)
       .then((r) => {
         if (!active) return;
-        setInboxes(Array.isArray(r) ? r : r.payload || []);
+        setInboxes(r);
       })
       .catch(() => {});
 
-    api<Label[] | { payload: Label[] }>(`${base}/labels`)
+    getLabels(accountId)
       .then((r) => {
         if (!active) return;
-        setLabels(Array.isArray(r) ? r : r.payload || []);
+        setLabels(r);
       })
       .catch(() => {});
 
-    api<Team[] | { payload: Team[] }>(`${base}/teams`)
+    getTeams(accountId)
       .then((r) => {
         if (!active) return;
-        setTeams(Array.isArray(r) ? r : r.payload || []);
+        setTeams(r);
       })
       .catch(() => {});
 
