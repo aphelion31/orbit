@@ -144,7 +144,7 @@ Captured headlessly against a live **Orbit** server connected to PostgreSQL (**z
 
 <table>
   <tr>
-    <td align="center"><a href="docs/screenshots/master-hub.png"><img src="docs/screenshots/master-hub.png" alt="Orbit Workspace Hub with engraved Pulsar, Saturn, Mercury logos and live db_orbit_* PostgreSQL cards" width="440" /></a><br>Orbit Hub (<code>/master/</code>) &amp; Live PostgreSQL DBs</td>
+    <td align="center"><a href="docs/screenshots/master-hub.png"><img src="docs/screenshots/master-hub.png" alt="Orbit Workspace Hub with astronomical ephemeris, Pulsar/Saturn/Mercury core apps, live db_orbit_* PostgreSQL ledger, and admin/public ownership" width="440" /></a><br>Orbit Hub (<code>/master/</code>) &amp; Live PostgreSQL DBs</td>
     <td align="center"><a href="docs/screenshots/mercury-mail.png"><img src="docs/screenshots/mercury-mail.png" alt="Mercury Mail Rust/WASM JMAP client with Quicksilver Teal theme and floating Orbit Hub switcher" width="440" /></a><br>Mercury Mail (<code>/mercury/</code> · JMAP WASM)</td>
   </tr>
   <tr>
