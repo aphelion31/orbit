@@ -61,8 +61,61 @@ async fn favicon_ico() -> impl IntoResponse {
     )
 }
 
-async fn master_hub() -> axum::response::Html<&'static str> {
-    axum::response::Html(include_str!("master.html"))
+fn no_store_private(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(
+        axum::http::header::CACHE_CONTROL,
+        axum::http::HeaderValue::from_static("no-store, private"),
+    );
+    h.insert(axum::http::header::VARY, axum::http::HeaderValue::from_static("Cookie"));
+    res
+}
+
+async fn master_hub(State(st): State<OrbitState>, headers: axum::http::HeaderMap) -> Response {
+    let res = if auth_bridge::authenticate_browser_session(&st, &headers).await.is_some() {
+        axum::response::Html(include_str!("master.html")).into_response()
+    } else {
+        axum::response::Redirect::to("/pulsar/login?next=%2Fmaster%2F").into_response()
+    };
+    no_store_private(res)
+}
+
+async fn require_orbit_auth(
+    State(st): State<OrbitState>,
+    req: axum::http::Request<axum::body::Body>,
+    next: middleware::Next,
+) -> Response {
+    let path = req.uri().path().to_owned();
+    let is_mercury_spa = path == "/mercury" || path.starts_with("/mercury/");
+    let is_saturn_spa = (path == "/saturn" || path.starts_with("/saturn/"))
+        && !path.starts_with("/saturn/assets/")
+        && !path.starts_with("/saturn/icons/")
+        && !path.starts_with("/saturn/favicon/");
+
+    if is_mercury_spa || is_saturn_spa {
+        if auth_bridge::authenticate_browser_session(&st, req.headers())
+            .await
+            .is_none()
+        {
+            let full_next = req.uri().path_and_query().map(|pq| pq.as_str()).unwrap_or(&path);
+            let encoded = mercury::jmap::percent_encode(full_next);
+            return no_store_private(
+                axum::response::Redirect::to(&format!("/pulsar/login?next={encoded}")).into_response(),
+            );
+        }
+        return no_store_private(next.run(req).await);
+    }
+
+    if path.starts_with("/api/v1/mercury/") {
+        let (mut parts, body) = req.into_parts();
+        if auth_bridge::authenticate_request(&st, &mut parts).await.is_none() {
+            return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return no_store_private(next.run(req).await);
+    }
+
+    next.run(req).await
 }
 
 async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: middleware::Next) -> Response {
@@ -127,12 +180,13 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/robots.txt", get(saturn::web::robots_txt))
         .with_state(state.clone())
         .merge(orbit_api)
-        .merge(mercury::router(state.mercury))
-        .merge(pulsar::router(state.pulsar))
+        .merge(mercury::router(state.mercury.clone()))
+        .merge(pulsar::router(state.pulsar.clone()))
         .merge(saturn::api_router(state.saturn.clone()))
         .route("/api/{*rest}", any(saturn::web::api_not_found))
         .route("/auth/{*rest}", any(saturn::web::not_implemented))
-        .merge(saturn::spa_router(state.saturn))
+        .merge(saturn::spa_router(state.saturn.clone()))
+        .layer(middleware::from_fn_with_state(state, require_orbit_auth))
         .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn(saturn::web::security_headers))
         .layer(saturn::cors_layer())
@@ -197,6 +251,7 @@ async fn main() -> anyhow::Result<()> {
 
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
+    mercury::ensure_vault_schema(&pulsar_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
         .or_else(|_| std::env::var("WEB_URL"))
@@ -238,7 +293,7 @@ async fn main() -> anyhow::Result<()> {
     let saturn_cfg = saturn::common::Config {
         cookie_secure: frontend_url.starts_with("https://"),
         web_url: frontend_url.clone(),
-        secret_key,
+        secret_key: secret_key.clone(),
         web_dir: env("SATURN_WEB_DIR", "web/saturn").into(),
         storage_dir: saturn_storage_dir.into(),
         file_size_limit: env("FILE_SIZE_LIMIT", "5242880").parse()?,
@@ -251,9 +306,10 @@ async fn main() -> anyhow::Result<()> {
     let mercury_state = mercury::AppState::new(
         mercury_db.clone(),
         db_targets.meta.mercury_name.clone(),
-        env("MERCURY_WEB_DIR", "web/mercury").into(),
+        "web/mercury".into(),
         std::env::var("MERCURY_JMAP_URL").ok(),
-    );
+    )
+    .with_vault(pulsar_db.clone(), secret_key);
 
     let orbit_state = OrbitState {
         pulsar: pulsar_state.clone(),
@@ -275,6 +331,45 @@ async fn main() -> anyhow::Result<()> {
         Some("seed-templates") => {
             let ws_slug = args.get(2).map(String::as_str);
             templates::seed_default_examples(&orbit_state, ws_slug).await?;
+            return Ok(());
+        }
+        Some("mercury-add") => {
+            use std::io::Read;
+            let email = args.get(2).map(String::as_str).ok_or_else(|| {
+                anyhow::anyhow!("Usage: orbit mercury-add <email> --password-stdin [--default] [display_name]")
+            })?;
+            let rest = &args[3..];
+            let is_default = rest.iter().any(|a| a == "--default");
+            let from_stdin = rest.iter().any(|a| a == "--password-stdin");
+            let positional: Vec<&str> = rest
+                .iter()
+                .map(String::as_str)
+                .filter(|a| *a != "--default" && *a != "--password-stdin")
+                .collect();
+            let password = if from_stdin {
+                let mut buf = String::new();
+                std::io::stdin().read_to_string(&mut buf)?;
+                buf.trim_end_matches(['\r', '\n']).to_string()
+            } else {
+                positional
+                    .first()
+                    .copied()
+                    .ok_or_else(|| anyhow::anyhow!("Password required (pass --password-stdin or <password>)"))?
+                    .to_string()
+            };
+            let display_name = if from_stdin {
+                positional.first().copied()
+            } else {
+                positional.get(1).copied()
+            };
+            let acct = mercury_state
+                .upsert_account_verified(email, &password, display_name, None, is_default)
+                .await
+                .map_err(|(code, msg)| anyhow::anyhow!("mercury-add failed ({code}): {msg}"))?;
+            println!(
+                "Added Mercury account id={} email={} default={}",
+                acct.id, acct.email, acct.is_default
+            );
             return Ok(());
         }
         _ => {}
@@ -331,8 +426,7 @@ async fn shutdown_signal() {
 mod tests {
     use super::*;
 
-    #[tokio::test]
-    async fn orbit_router_builds_without_overlapping_routes() {
+    fn lazy_test_state() -> OrbitState {
         let pulsar_db = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://localhost/db_orbit_pulsar")
             .expect("lazy pulsar pool");
@@ -357,11 +451,108 @@ mod tests {
             }),
         };
         let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/mercury".into(), None);
-        let _router = build_router(OrbitState {
+        OrbitState {
             pulsar: pulsar_state,
             saturn: saturn_state,
             mercury: mercury_state,
             db_meta: databases::DbMeta::default(),
+        }
+    }
+
+    #[tokio::test]
+    async fn orbit_router_builds_without_overlapping_routes() {
+        let _router = build_router(lazy_test_state());
+    }
+
+    #[tokio::test]
+    async fn master_hub_redirects_unauthenticated_to_login() {
+        let res = master_hub(State(lazy_test_state()), axum::http::HeaderMap::new()).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(
+            res.headers()
+                .get(axum::http::header::LOCATION)
+                .and_then(|v| v.to_str().ok()),
+            Some("/pulsar/login?next=%2Fmaster%2F")
+        );
+        assert_eq!(
+            res.headers()
+                .get(axum::http::header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some("no-store, private")
+        );
+        assert_eq!(
+            res.headers()
+                .get(axum::http::header::VARY)
+                .and_then(|v| v.to_str().ok()),
+            Some("Cookie")
+        );
+    }
+
+    async fn raw_http_get(addr: std::net::SocketAddr, path: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect loopback");
+        let req = format!("GET {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n");
+        stream.write_all(req.as_bytes()).await.expect("write request");
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).await.expect("read response");
+        String::from_utf8_lossy(&raw).into_owned()
+    }
+
+    #[tokio::test]
+    async fn auth_gates_block_unauthenticated_master_saturn_mercury_and_apis() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("bind ephemeral port");
+        let addr = listener.local_addr().expect("local addr");
+        let router = build_router(lazy_test_state());
+        let srv = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
         });
+
+        for (path, expected_loc) in [
+            ("/master/", "location: /pulsar/login?next=%2Fmaster%2F"),
+            ("/mercury/", "location: /pulsar/login?next=%2Fmercury%2F"),
+            ("/saturn/", "location: /pulsar/login?next=%2Fsaturn%2F"),
+            (
+                "/saturn/orbitco/projects/",
+                "location: /pulsar/login?next=%2Fsaturn%2Forbitco%2Fprojects%2F",
+            ),
+        ] {
+            let resp = raw_http_get(addr, path).await;
+            let lower = resp.to_ascii_lowercase();
+            assert!(resp.starts_with("HTTP/1.1 303 "), "path={path} resp={resp}");
+            assert!(
+                lower.contains(&expected_loc.to_ascii_lowercase()),
+                "path={path} resp={resp}"
+            );
+            assert!(
+                lower.contains("cache-control: no-store, private"),
+                "path={path} resp={resp}"
+            );
+        }
+
+        for api_path in [
+            "/api/v1/mercury/accounts",
+            "/api/v1/mercury/status",
+            "/api/v1/orbit/databases",
+        ] {
+            let resp = raw_http_get(addr, api_path).await;
+            assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
+        }
+
+        srv.abort();
+    }
+
+    #[tokio::test]
+    async fn databases_endpoint_rejects_unauthenticated() {
+        let req = axum::http::Request::builder()
+            .uri("/api/v1/orbit/databases")
+            .body(axum::body::Body::empty())
+            .expect("empty request");
+        let res = databases::get_databases(State(lazy_test_state()), req).await;
+        match res {
+            Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
+            other => panic!("expected 401 unauthorized, got {other:?}"),
+        }
     }
 }

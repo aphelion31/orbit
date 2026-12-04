@@ -180,36 +180,13 @@ async function seedDemoConversation(pngBuf) {
 const pngBuf = await makeBugScreenshotPng();
 const convId = await seedDemoConversation(pngBuf);
 
-// 1. Orbit Master Hub (/master/) w/ Pulsar/Saturn/Mercury logos & live PostgreSQL Databases
-await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
-await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 3, null, {
-  timeout: 10000,
-});
-await page.waitForFunction(() =>
-  Array.from(document.querySelectorAll("img.app-mark, img.db-mark, .brand img")).every(
-    (img) => img.complete && img.naturalWidth > 0
-  )
-);
-await page.waitForTimeout(250);
-await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
-console.log("✔ captured master-hub.png");
-
-// 2. Mercury Mail (/mercury/ MailCraft WASM + floating Orbit Hub switcher)
+// 1. Unauthenticated /mercury/, /saturn/, /master/ redirect to /pulsar/login?next=...
 await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
-await page.waitForSelector("#mailcraft_canvas", { timeout: 15000 });
-await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
-await page
-  .waitForFunction(() => {
-    const l = document.getElementById("mailcraft_loading");
-    return !l || getComputedStyle(l).display === "none" || l.innerText.trim() === "";
-  }, null, { timeout: 15000 })
-  .catch(() => {});
-await page.waitForTimeout(1200);
-await page.screenshot({ path: path.join(OUT_DIR, "mercury-mail.png") });
-console.log("✔ captured mercury-mail.png");
-
-// 3. Login screen (verify default Orbit Jade #2E9B78 + engraved Orbit logo)
-await page.goto(`${BASE}/pulsar/login`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/pulsar\/login\?next=%2Fmercury%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/saturn/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/pulsar\/login\?next=%2Fsaturn%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/pulsar\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
 await page.waitForSelector('input[name="email"]');
 await page.waitForTimeout(300);
 const loginBtnBg = await page.locator('button[type="submit"]').evaluate((el) => getComputedStyle(el).backgroundColor);
@@ -223,16 +200,44 @@ const logoLoaded = await page
 if (!logoLoaded) {
   throw new Error("Expected Orbit logo_thumbnail.svg to load");
 }
-console.log("✔ verified default Orbit Jade (#2E9B78) & Orbit logo on Pulsar login");
+console.log("✔ verified unified login guard (/master/, /saturn/, /mercury/), Orbit Jade (#2E9B78) & Orbit logo");
 await page.screenshot({ path: path.join(OUT_DIR, "login.png") });
 console.log("✔ captured login.png");
 
-// Sign in ONCE (proving 1x SSO to both CS Desk & Backlog)
+// 2. Sign in ONCE -> automatically returns to /master/ via ?next=%2Fmaster%2F & 1x SSO cookie
 allowUnauthExchangeProbe = false;
 await page.fill('input[name="email"]', EMAIL);
 await page.fill('input[name="password"]', PASSWORD);
 await page.click('button[type="submit"]');
-await page.waitForURL(/\/pulsar\/accounts\/\d+\/conversations/, { timeout: 15000 });
+await page.waitForURL(/\/master\/?$/, { timeout: 15000 });
+await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 3, null, {
+  timeout: 10000,
+});
+await page.waitForFunction(
+  () => document.getElementById("orbit-user-email")?.textContent?.trim().length > 0,
+  null,
+  { timeout: 10000 }
+);
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll("img.app-mark, img.db-mark, .brand img")).every(
+    (img) => img.complete && img.naturalWidth > 0
+  )
+);
+await page.waitForTimeout(250);
+await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
+console.log("✔ captured master-hub.png");
+
+// 3. Native Pure-Rust Mercury Mail (/mercury/ + AES-256-GCM vault + Orbit Hub switcher, 0 extra login)
+await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
+await page.waitForSelector("#mercury-app", { timeout: 15000 });
+await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
+await page.waitForFunction(() => {
+  const txt = document.getElementById("messages-list")?.innerText || "";
+  return txt.includes("Belum ada akun email") || document.querySelectorAll("#messages-list .msg-item").length > 0;
+}, null, { timeout: 10000 });
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(OUT_DIR, "mercury-mail.png") });
+console.log("✔ captured mercury-mail.png");
 
 // 4. Open conversation & right-click bug bubble
 await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });

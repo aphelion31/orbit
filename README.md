@@ -145,7 +145,7 @@ Captured headlessly against a live **Orbit** server connected to PostgreSQL (**z
 <table>
   <tr>
     <td align="center"><a href="docs/screenshots/master-hub.png"><img src="docs/screenshots/master-hub.png" alt="Orbit Workspace Hub with astronomical ephemeris, Pulsar/Saturn/Mercury core apps, live db_orbit_* PostgreSQL ledger, and admin/public ownership" width="440" /></a><br>Orbit Hub (<code>/master/</code>) &amp; Live PostgreSQL DBs</td>
-    <td align="center"><a href="docs/screenshots/mercury-mail.png"><img src="docs/screenshots/mercury-mail.png" alt="Mercury Mail Rust/WASM JMAP client with Quicksilver Teal theme and floating Orbit Hub switcher" width="440" /></a><br>Mercury Mail (<code>/mercury/</code> · JMAP WASM)</td>
+    <td align="center"><a href="docs/screenshots/mercury-mail.png"><img src="docs/screenshots/mercury-mail.png" alt="Mercury Mail pure-Rust Axum JMAP webmail with Quicksilver Teal theme and multi-account encrypted vault" width="440" /></a><br>Mercury Mail (<code>/mercury/</code> · Pure-Rust JMAP)</td>
   </tr>
   <tr>
     <td align="center"><a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Orbit Unified Login with Orbit Jade default" width="440" /></a><br>1x Unified Login (Orbit Jade <code>#2E9B78</code>)</td>

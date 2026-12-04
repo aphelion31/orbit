@@ -2,8 +2,15 @@ import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { AuthShell } from "~/components/next/AuthShell";
-import { authResponse, exchangeSaturnSession, syncSaturnSession } from "~/lib/api";
+import { type Profile, authResponse, exchangeSaturnSession, syncSaturnSession } from "~/lib/api";
 import { t } from "~/lib/i18n";
+
+function safeNextPath(raw: string | null): string | null {
+  if (!raw) return null;
+  if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return null;
+  if (/[\r\n\0]/.test(raw)) return null;
+  return raw;
+}
 
 const inputCls =
   "block h-10 w-full rounded-lg border-0 bg-n-alpha-black2 px-3 py-2 text-sm text-n-slate-12 outline outline-1 outline-n-weak transition-colors placeholder:text-n-slate-10 hover:outline-n-slate-6 focus:outline-n-brand";
@@ -18,6 +25,15 @@ export default function Login() {
   const [otpCode, setOtpCode] = useState("");
   const [useBackup, setUseBackup] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  function finishLogin(me: Profile, canLeavePulsar: boolean) {
+    const next = safeNextPath(searchParams.get("next"));
+    if (next && (next.startsWith("/pulsar/") || canLeavePulsar)) {
+      window.location.assign(next);
+      return;
+    }
+    nav(`/accounts/${me.account_id}/conversations`, { replace: true });
+  }
 
   useEffect(() => {
     let active = true;
@@ -42,7 +58,7 @@ export default function Login() {
       if (!oauthErr) {
         let live = true;
         exchangeSaturnSession().then((me) => {
-          if (live && me) nav(`/accounts/${me.account_id}/conversations`, { replace: true });
+          if (live && me) finishLogin(me, true);
         });
         return () => {
           live = false;
@@ -62,8 +78,8 @@ export default function Login() {
     })
       .then((res) => authResponse(res))
       .then(async (me) => {
-        await syncSaturnSession();
-        if (active) nav(`/accounts/${me.account_id}/conversations`, { replace: true });
+        const synced = await syncSaturnSession();
+        if (active) finishLogin(me, synced);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "SSO login failed");
@@ -99,8 +115,8 @@ export default function Login() {
         }
       }
       const me = await authResponse(res);
-      await syncSaturnSession();
-      nav(`/accounts/${me.account_id}/conversations`, { replace: true });
+      const synced = await syncSaturnSession();
+      finishLogin(me, synced);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
       setWiggle(true);
@@ -126,8 +142,8 @@ export default function Login() {
         ),
       });
       const me = await authResponse(res);
-      await syncSaturnSession();
-      nav(`/accounts/${me.account_id}/conversations`, { replace: true });
+      const synced = await syncSaturnSession();
+      finishLogin(me, synced);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid verification code");
       setWiggle(true);
