@@ -94,18 +94,24 @@ print("✔ /health OK:", h)
 PY
 
 curl -sf "$BASE/pulsar/" | grep -qi "<!doctype html" || fail "GET /pulsar/ missing HTML"
-curl -sf "$BASE/saturn/" | grep -qi "Saturn" || fail "GET /saturn/ missing Saturn HTML"
 ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
 [[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/master/|/master/)$ ]] || fail "Expected 30x -> /master/ on GET /, got: $ROOT_LOC"
-MASTER_HTML=$(curl -sf "$BASE/master/")
-echo "$MASTER_HTML" | grep -q "/pulsar/" || fail "GET /master/ missing /pulsar/ link"
-echo "$MASTER_HTML" | grep -q "/saturn/" || fail "GET /master/ missing /saturn/ link"
+for p_enc in "master/:%2Fmaster%2F" "mercury/:%2Fmercury%2F" "saturn/:%2Fsaturn%2F"; do
+  p="${p_enc%%:*}"
+  enc="${p_enc#*:}"
+  ANON_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/$p")
+  [[ "$ANON_LOC" =~ ^30[237]\ (${BASE}/pulsar/login\?next=${enc}|/pulsar/login\?next=${enc})$ ]] || fail "Expected 30x -> /pulsar/login?next=$enc on anon GET /$p, got: $ANON_LOC"
+  curl -sI "$BASE/$p" | grep -qi "^cache-control:.*no-store" || fail "GET /$p missing Cache-Control: no-store"
+done
+for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
+  ANON_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE$api_p")
+  [[ "$ANON_CODE" == "401" ]] || fail "Expected 401 on anon GET $api_p, got: $ANON_CODE"
+done
 APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
 [[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
 ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
 curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "orbit-theme-bridge-js" || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
 PULSAR_JS=$(basename "$(ls "$ROOT"/web/pulsar/build/client/assets/entry.client-*.js | head -n 1)")
-curl -sI "$BASE/master/" | grep -qi "^cache-control:.*no-cache" || fail "GET /master/ missing Cache-Control: no-cache"
 curl -sI "$BASE/pulsar/" | grep -qi "^cache-control:.*no-cache" || fail "GET /pulsar/ missing Cache-Control: no-cache"
 curl -sI "$BASE/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /pulsar/assets/$PULSAR_JS missing immutable Cache-Control"
 curl -sI "$BASE/assets/$ENTRY_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /assets/$ENTRY_JS missing immutable Cache-Control"
@@ -116,7 +122,7 @@ echo "$THEME_JS" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.
 echo "$THEME_JS" | grep -q "logo_thumbnail.svg" || fail "GET /api/v1/orbit/theme.js missing logo_thumbnail.svg"
 if echo "$THEME_JS" | grep -q "orbit-cs-switcher"; then fail "GET /api/v1/orbit/theme.js should not render orbit-cs-switcher"; fi
 curl -sf "$BASE/sdk.js" >/dev/null || fail "GET /sdk.js failed"
-echo "✔ SPAs (/master/, /pulsar/, /saturn/), redirects (/, /app/), cache headers, 404 missing chunks, and /sdk.js OK"
+echo "✔ SPAs (/pulsar/, /saturn/), auth-guarded /master/, redirects (/, /app/), cache headers, and /sdk.js OK"
 
 # Sign into Pulsar
 curl -sf -D "$P_HDR" -o /dev/null -H 'content-type: application/json' \
@@ -129,7 +135,20 @@ OA="$BASE/api/v1/orbit/accounts/1"
 # Sign into Saturn
 SATURN_LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" -d "email=$EMAIL&password=$PASS" "$BASE/auth/sign-in/")
 [[ "$SATURN_LOC" != *error_code* ]] || fail "Saturn sign-in failed: $SATURN_LOC"
-echo "✔ Signed into Pulsar & Saturn"
+MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
+echo "$MASTER_HTML" | grep -q "/pulsar/" || fail "Authenticated GET /master/ missing /pulsar/ link"
+echo "$MASTER_HTML" | grep -q "/saturn/" || fail "Authenticated GET /master/ missing /saturn/ link"
+echo "$MASTER_HTML" | grep -q "/mercury/" || fail "Authenticated GET /master/ missing /mercury/ link"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/databases" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert len(d["databases"]) == 3 and d.get("user", {}).get("email"), d'
+curl -sf "${AUTH[@]}" "$BASE/api/v1/orbit/databases" >/dev/null || fail "Token-authed GET /api/v1/orbit/databases failed"
+curl -sf -b "$JAR" "$BASE/saturn/" | grep -qi "Saturn" || fail "Authenticated GET /saturn/ missing Saturn HTML"
+curl -sf -b "$JAR" "$BASE/mercury/" | grep -q "mercury-app" || fail "Authenticated GET /mercury/ missing #mercury-app"
+curl -sf -b "$JAR" "$BASE/api/v1/mercury/accounts" | grep -q '"accounts"' || fail "Authenticated GET /api/v1/mercury/accounts failed"
+curl -sf -b "$JAR" "$BASE/api/v1/mercury/status" | grep -q '"engine":"axum+tokio"' || fail "Authenticated GET /api/v1/mercury/status failed"
+echo "✔ Signed into Pulsar & Saturn and verified authenticated /master/, /saturn/, /mercury/ + APIs"
 
 # Check Orbit integration entry in Pulsar apps list
 curl -sf "${AUTH[@]}" "$PA/integrations/apps" | python3 -c '
@@ -506,6 +525,18 @@ import sys, json
 d = json.loads(sys.argv[1])
 assert d["url"].startswith(f"/saturn/{sys.argv[2]}/projects/"), d
 print("✔ Applied ClickUp template sales-crm ->", d["url"])' "$APPLY_BODY" "$WS_SLUG"
+
+# Verify /api/v1/orbit/auth/sign_out revokes /master/, /saturn/, /mercury/ and APIs
+curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/api/v1/orbit/auth/sign_out" >/dev/null || fail "Orbit sign_out failed"
+for p in "master/" "saturn/" "mercury/"; do
+  AFTER_CODE=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE/$p")
+  [[ "$AFTER_CODE" == "303" || "$AFTER_CODE" == "302" ]] || fail "Expected redirect on GET /$p after sign_out, got: $AFTER_CODE"
+done
+for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
+  AFTER_API=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE$api_p")
+  [[ "$AFTER_API" == "401" ]] || fail "Expected 401 on GET $api_p after sign_out, got: $AFTER_API"
+done
+echo "✔ Orbit sign_out revoked /master/, /saturn/, /mercury/ & APIs cleanly"
 
 rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP"
 rm -rf "$ROOT/storage/pulsar_smoke" "$ROOT/storage/saturn_smoke"

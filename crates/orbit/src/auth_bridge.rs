@@ -1,7 +1,7 @@
 use axum::{
     Json, Router,
-    extract::State,
-    http::{HeaderMap, HeaderValue, header},
+    extract::{FromRequestParts, State},
+    http::{HeaderMap, HeaderValue, header, request::Parts},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -9,6 +9,48 @@ use serde_json::json;
 use uuid::Uuid;
 
 use crate::bridge::OrbitState;
+
+#[derive(Clone, Debug)]
+pub struct OrbitSessionUser {
+    pub email: String,
+    pub name: String,
+}
+
+/// Validates a Saturn browser session cookie (`session-id` or `admin-session-id`) and ensures the user is active.
+pub async fn authenticate_browser_session(st: &OrbitState, headers: &HeaderMap) -> Option<OrbitSessionUser> {
+    let key = saturn::session::cookie(headers, saturn::session::COOKIE)
+        .or_else(|| saturn::session::cookie(headers, saturn::session::ADMIN_COOKIE))?;
+    let saturn_uid = saturn::session::load(&st.saturn, &key).await.ok().flatten()?;
+    let row: (String, String) = sqlx::query_as(
+        "SELECT email,
+                COALESCE(NULLIF(display_name, ''), NULLIF(TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), email)
+         FROM users
+         WHERE id = $1 AND is_active",
+    )
+    .bind(saturn_uid)
+    .fetch_optional(&st.saturn.db)
+    .await
+    .ok()??;
+    Some(OrbitSessionUser {
+        email: row.0,
+        name: row.1,
+    })
+}
+
+/// Authenticates either a Saturn browser session cookie or Pulsar devise_token_auth / API access headers.
+pub async fn authenticate_request(st: &OrbitState, parts: &mut Parts) -> Option<OrbitSessionUser> {
+    if let Some(user) = authenticate_browser_session(st, &parts.headers).await {
+        return Some(user);
+    }
+    let pulsar_user =
+        <pulsar::common::CurrentUser as FromRequestParts<sqlx::PgPool>>::from_request_parts(parts, &st.pulsar.db)
+            .await
+            .ok()?;
+    Some(OrbitSessionUser {
+        email: pulsar_user.email,
+        name: pulsar_user.name,
+    })
+}
 
 pub fn routes() -> Router<OrbitState> {
     Router::new()

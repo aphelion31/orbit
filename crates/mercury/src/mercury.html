@@ -1,0 +1,1428 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mercury · Orbit Mail</title>
+  <link rel="icon" href="/favicon.ico" />
+  <style>
+    @font-face {
+      font-family: "InterVariable";
+      src: url("/pulsar/fonts/InterVariable.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: light dark;
+      --font-sans: "InterVariable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+      --bg: #F7F4EE;
+      --surface: #FDFBF7;
+      --raised: #EFE9DF;
+      --text: #1F1B16;
+      --secondary: #5E554A;
+      --muted: #756C60;
+      --border: rgba(31, 27, 22, 0.10);
+      --border-strong: rgba(31, 27, 22, 0.20);
+
+      --accent: #17859C;
+      --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+      --ok: #1E7E5C;
+      --err: #B91C1C;
+    }
+
+    html[data-theme="dark"] {
+      --bg: #141311;
+      --surface: #1B1917;
+      --raised: #24211E;
+      --text: #EFE9DE;
+      --secondary: #B2AA9E;
+      --muted: #8E877D;
+      --border: rgba(239, 233, 222, 0.09);
+      --border-strong: rgba(239, 233, 222, 0.19);
+      --accent: #38B6CE;
+      --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+      --ok: #4CC38A;
+      --err: #E5484D;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.45;
+      background-color: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a, button, input, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    a:focus-visible, button:focus-visible, input:focus-visible, textarea:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    #mercury-app {
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Top Bar */
+    .topbar {
+      height: 52px;
+      flex-shrink: 0;
+      padding: 0 20px;
+      border-bottom: 1px solid var(--border);
+      background-color: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .brand img {
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+
+    .brand-name {
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      color: var(--muted);
+      font-size: 12.5px;
+    }
+
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 8px;
+    }
+
+    .nav-link {
+      height: 30px;
+      padding: 0 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--secondary);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+    }
+
+    .nav-link:hover {
+      background-color: var(--raised);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .nav-link img {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      display: block;
+    }
+
+    .search-wrap {
+      flex: 1;
+      max-width: 360px;
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .search-icon {
+      position: absolute;
+      left: 10px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .search-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 12px 0 32px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      font-size: 12.5px;
+      color: var(--text);
+      transition: border-color 140ms var(--ease), background-color 140ms var(--ease);
+    }
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--surface);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), transform 140ms var(--ease);
+    }
+
+    .btn:hover {
+      background-color: var(--raised);
+      border-color: var(--border-strong);
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+
+    .btn-primary {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: #FDFBF7;
+    }
+
+    html[data-theme="dark"] .btn-primary {
+      color: #141311;
+    }
+
+    .btn-primary:hover {
+      background-color: color-mix(in srgb, var(--accent) 88%, #000);
+      border-color: color-mix(in srgb, var(--accent) 88%, #000);
+    }
+
+    .btn-compact {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+    }
+
+    .icon {
+      width: 15px;
+      height: 15px;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      fill: none;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+
+    /* 3-Pane Workspace */
+    .workspace {
+      flex: 1;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 248px 356px minmax(0, 1fr);
+    }
+
+    .rail {
+      border-right: 1px solid var(--border);
+      background-color: var(--surface);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .rail-sec {
+      padding: 14px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .rail-sec:last-child { border-bottom: none; }
+
+    .rail-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 8px 8px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted);
+    }
+
+    .rail-add {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .rail-add:hover { background: var(--raised); }
+
+    .acct-btn, .mb-btn {
+      width: 100%;
+      padding: 8px 10px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+      color: var(--secondary);
+      transition: background-color 120ms var(--ease), color 120ms var(--ease);
+    }
+
+    .acct-btn:hover, .mb-btn:hover {
+      background-color: var(--raised);
+      color: var(--text);
+    }
+
+    .acct-btn.active, .mb-btn.active {
+      background-color: var(--accent-soft);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .acct-meta {
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 9999px;
+      background-color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .dot.ok { background-color: var(--ok); }
+    .dot.err { background-color: var(--err); }
+
+    .acct-email {
+      font-size: 12.5px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .count-num {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .acct-btn.active .count-num, .mb-btn.active .count-num {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .acct-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .acct-del {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      flex-shrink: 0;
+    }
+
+    .acct-wrap:hover .acct-del, .acct-del:focus-visible { opacity: 1; }
+    .acct-del:hover { color: var(--err); background: var(--raised); }
+
+    /* Middle Pane: Message List */
+    .msg-pane {
+      border-right: 1px solid var(--border);
+      background-color: var(--bg);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .pane-bar {
+      height: 44px;
+      flex-shrink: 0;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pane-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .pane-sub {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    .msg-list {
+      flex: 1;
+      overflow-y: auto;
+      min-height: 0;
+    }
+
+    .msg-item {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      background: transparent;
+      display: block;
+      text-align: left;
+      cursor: pointer;
+      transition: background-color 120ms var(--ease);
+    }
+
+    .msg-item:hover { background-color: var(--raised); }
+    .msg-item.active { background-color: var(--accent-soft); }
+
+    .msg-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .msg-sender {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      font-size: 12.5px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .msg-item:not(.unread) .msg-sender { font-weight: 400; color: var(--secondary); }
+
+    .unread-pip {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background-color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .msg-sender-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .msg-date {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+
+    .msg-subject {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-bottom: 2px;
+    }
+
+    .msg-item:not(.unread) .msg-subject { font-weight: 400; }
+
+    .msg-preview {
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Right Pane: Reader */
+    .reader-pane {
+      background-color: var(--surface);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .reader-bar {
+      min-height: 44px;
+      flex-shrink: 0;
+      padding: 6px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .reader-body-wrap {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow-y: auto;
+    }
+
+    .reader-header {
+      padding: 20px 24px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .reader-subject {
+      margin: 0 0 12px;
+      font-size: 18px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--text);
+    }
+
+    .reader-meta-grid {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      font-size: 12.5px;
+      color: var(--secondary);
+    }
+
+    .reader-meta-lines {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .reader-date {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--muted);
+    }
+
+    .att-bar {
+      padding: 10px 24px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .att-chip {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      text-decoration: none;
+      font-size: 12px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text);
+    }
+
+    .att-chip:hover { background-color: var(--raised); }
+
+    .reader-iframe {
+      flex: 1;
+      width: 100%;
+      min-height: 360px;
+      border: none;
+      background-color: #ffffff;
+    }
+
+    .reader-plain {
+      padding: 20px 24px;
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: var(--text);
+    }
+
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px 24px;
+      color: var(--muted);
+      gap: 8px;
+    }
+
+    .empty-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background-color: rgba(20, 19, 17, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 1000;
+    }
+
+    .modal-backdrop[hidden] { display: none; }
+
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background-color: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .modal-body {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--secondary);
+    }
+
+    .field input, .field textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .field textarea {
+      min-height: 180px;
+      resize: vertical;
+      line-height: 1.5;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--secondary);
+    }
+
+    .err-banner {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--err);
+      color: var(--err);
+      font-size: 12px;
+    }
+
+    .err-banner[hidden] { display: none; }
+
+    .modal-foot {
+      padding: 12px 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    @media (max-width: 980px) {
+      .workspace { grid-template-columns: 210px 300px minmax(0, 1fr); }
+      .nav-pills { display: none; }
+    }
+
+    @media (max-width: 768px) {
+      #mercury-app { height: auto; min-height: 100dvh; overflow: visible; }
+      .workspace { grid-template-columns: 1fr; }
+      .rail, .msg-pane { border-right: none; border-bottom: 1px solid var(--border); max-height: 360px; }
+      .search-wrap { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div id="mercury-app">
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <img src="/pulsar/brand-assets/mercury-mark.svg" alt="Mercury" />
+          <div>
+            <span class="brand-name">Mercury</span>
+            <span class="brand-sub">· JMAP Mail</span>
+          </div>
+        </div>
+        <nav class="nav-pills" aria-label="Pindah aplikasi">
+          <a id="orbit-master-link" class="nav-link" href="/master/" title="Kembali ke Orbit Hub">
+            <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit Hub" />
+            <span>Hub</span>
+          </a>
+          <a class="nav-link" href="/pulsar/">Pulsar</a>
+          <a class="nav-link" href="/saturn/">Saturn</a>
+        </nav>
+      </div>
+
+      <form id="search-form" class="search-wrap" role="search">
+        <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <input id="search-input" class="search-input" type="search" placeholder="Cari subjek, pengirim, isi" aria-label="Cari email" />
+      </form>
+
+      <div class="topbar-right">
+        <button id="compose-btn" class="btn btn-primary" type="button">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 20h9" />
+            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+          </svg>
+          <span>Tulis email</span>
+        </button>
+        <button id="refresh-btn" class="btn" type="button" title="Muat ulang email">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+            <path d="M21 3v5h-5" />
+            <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+            <path d="M8 16H3v5" />
+          </svg>
+        </button>
+        <button id="theme-toggle" class="btn" type="button" aria-label="Ganti tema">
+          <svg id="theme-icon" class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+        </button>
+        <button id="mercury-signout" class="btn" type="button">Keluar</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="rail" aria-label="Akun dan folder">
+        <div class="rail-sec">
+          <div class="rail-head">
+            <span>Akun email</span>
+            <button id="add-account-btn" class="rail-add" type="button">+ Tambah</button>
+          </div>
+          <div id="accounts-list"></div>
+        </div>
+        <div class="rail-sec">
+          <div class="rail-head">
+            <span>Folder</span>
+          </div>
+          <div id="mailboxes-list"></div>
+        </div>
+      </aside>
+
+      <section class="msg-pane" aria-label="Daftar email">
+        <div class="pane-bar">
+          <span id="mailbox-title" class="pane-title">Inbox</span>
+          <span id="mailbox-count" class="pane-sub">0 pesan</span>
+        </div>
+        <div id="messages-list" class="msg-list">
+          <div class="empty-state">
+            <div class="empty-title">Memuat akun email</div>
+            <div>Menghubungkan ke server Mercury JMAP</div>
+          </div>
+        </div>
+      </section>
+
+      <main class="reader-pane" aria-label="Isi email">
+        <div id="reader-bar" class="reader-bar" hidden>
+          <button id="reply-btn" class="btn btn-compact" type="button">Balas</button>
+          <button id="forward-btn" class="btn btn-compact" type="button">Teruskan</button>
+          <button id="toggle-read-btn" class="btn btn-compact" type="button">Tandai belum dibaca</button>
+          <button id="star-btn" class="btn btn-compact" type="button">Bintang</button>
+          <button id="archive-btn" class="btn btn-compact" type="button">Arsip</button>
+          <button id="trash-btn" class="btn btn-compact" type="button">Hapus</button>
+        </div>
+        <div id="reader-content" class="reader-body-wrap">
+          <div class="empty-state">
+            <div class="empty-title">Pilih email untuk dibaca</div>
+            <div>Semua kredensial disimpan terenkripsi AES-256-GCM di server Orbit</div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add Account Modal -->
+  <div id="account-modal" class="modal-backdrop" hidden>
+    <form id="account-form" class="modal">
+      <div class="modal-head">
+        <h3>Tambah akun email Mercury</h3>
+        <button id="account-close" class="btn btn-compact" type="button">Tutup</button>
+      </div>
+      <div class="modal-body">
+        <div id="account-err" class="err-banner" hidden></div>
+        <div class="field">
+          <label for="acct-email">Email</label>
+          <input id="acct-email" type="email" required placeholder="nama@circleit.dev" />
+        </div>
+        <div class="field">
+          <label for="acct-pass">Password</label>
+          <input id="acct-pass" type="password" required />
+        </div>
+        <div class="field">
+          <label for="acct-name">Nama tampilan (opsional)</label>
+          <input id="acct-name" type="text" placeholder="Tim Support CircleIT" />
+        </div>
+        <label class="check-row">
+          <input id="acct-default" type="checkbox" />
+          <span>Jadikan akun utama</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button id="account-cancel" class="btn" type="button">Batal</button>
+        <button id="account-submit" class="btn btn-primary" type="submit">Verifikasi &amp; Simpan</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Compose Modal -->
+  <div id="compose-modal" class="modal-backdrop" hidden>
+    <form id="compose-form" class="modal">
+      <div class="modal-head">
+        <h3 id="compose-title">Tulis email baru</h3>
+        <button id="compose-close" class="btn btn-compact" type="button">Tutup</button>
+      </div>
+      <div class="modal-body">
+        <div id="compose-err" class="err-banner" hidden></div>
+        <div class="field">
+          <label for="cmp-from">Dari</label>
+          <input id="cmp-from" type="text" readonly />
+        </div>
+        <div class="field">
+          <label for="cmp-to">Kepada (pisahkan dengan koma)</label>
+          <input id="cmp-to" type="text" required placeholder="klien@domain.com" />
+        </div>
+        <div class="field">
+          <label for="cmp-cc">Cc (opsional)</label>
+          <input id="cmp-cc" type="text" />
+        </div>
+        <div class="field">
+          <label for="cmp-subject">Subjek</label>
+          <input id="cmp-subject" type="text" required />
+        </div>
+        <div class="field">
+          <label for="cmp-body">Pesan</label>
+          <textarea id="cmp-body" required></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="compose-cancel" class="btn" type="button">Batal</button>
+        <button id="compose-submit" class="btn btn-primary" type="submit">Kirim</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    (function () {
+      var THEME_KEY = "orbit_theme_v1";
+      var accounts = [];
+      var mailboxes = [];
+      var messages = [];
+      var activeAccountId = null;
+      var activeMailboxId = null;
+      var activeMessage = null;
+      var searchQuery = "";
+      var inReplyTo = null;
+
+      var SVG_NS = "http://www.w3.org/2000/svg";
+      var SUN_PATHS = [
+        "M12 2v2", "M12 20v2", "M4.93 4.93l1.41 1.41", "M17.66 17.66l1.41 1.41",
+        "M2 12h2", "M20 12h2", "M6.34 17.66l-1.41 1.41", "M19.07 4.93l-1.41 1.41"
+      ];
+
+      function resolveMode(m) {
+        if (m === "light" || m === "dark") return m;
+        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+
+      function applyTheme(cfg) {
+        var m = resolveMode((cfg && cfg.mode) || "auto");
+        document.documentElement.setAttribute("data-theme", m);
+        var icon = document.getElementById("theme-icon");
+        if (!icon) return;
+        icon.replaceChildren();
+        if (m === "dark") {
+          var c = document.createElementNS(SVG_NS, "circle");
+          c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "4");
+          icon.appendChild(c);
+          SUN_PATHS.forEach(function (d) {
+            var p = document.createElementNS(SVG_NS, "path");
+            p.setAttribute("d", d);
+            icon.appendChild(p);
+          });
+        } else {
+          var p = document.createElementNS(SVG_NS, "path");
+          p.setAttribute("d", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z");
+          icon.appendChild(p);
+        }
+      }
+
+      function readTheme() {
+        try {
+          var raw = localStorage.getItem(THEME_KEY);
+          return raw ? JSON.parse(raw) : { mode: "auto" };
+        } catch (e) {
+          return { mode: "auto" };
+        }
+      }
+
+      applyTheme(readTheme());
+      fetch("/api/v1/orbit/theme", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (srv) {
+          if (!srv) return;
+          try { localStorage.setItem(THEME_KEY, JSON.stringify(srv)); } catch (e) {}
+          applyTheme(srv);
+        })
+        .catch(function () {});
+
+      document.getElementById("theme-toggle").addEventListener("click", function () {
+        var cur = readTheme();
+        cur.mode = resolveMode(cur.mode || "auto") === "dark" ? "light" : "dark";
+        try { localStorage.setItem(THEME_KEY, JSON.stringify(cur)); } catch (e) {}
+        applyTheme(cur);
+      });
+
+      document.getElementById("mercury-signout").addEventListener("click", function () {
+        var reqs = [fetch("/api/v1/orbit/auth/sign_out", { method: "POST", credentials: "include" }).catch(function () {})];
+        try {
+          var raw = localStorage.getItem("pulsar.session");
+          if (raw) {
+            var s = JSON.parse(raw);
+            if (s && s["access-token"] && s.client && s.uid) {
+              reqs.push(fetch("/auth/sign_out", {
+                method: "DELETE",
+                headers: { "access-token": s["access-token"], client: s.client, uid: s.uid }
+              }).catch(function () {}));
+            }
+          }
+          localStorage.removeItem("pulsar.session");
+        } catch (e) {}
+        Promise.all(reqs).finally(function () { window.location.assign("/pulsar/login"); });
+      });
+
+      function apiFetch(url, opts) {
+        var o = Object.assign({ credentials: "include", cache: "no-store" }, opts || {});
+        return fetch(url, o).then(function (res) {
+          if (res.status === 401) {
+            window.location.assign("/pulsar/login?next=%2Fmercury%2F");
+            throw new Error("unauthorized");
+          }
+          return res.json().catch(function () { return {}; }).then(function (data) {
+            if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+            return data;
+          });
+        });
+      }
+
+      function el(tag, cls, text) {
+        var n = document.createElement(tag);
+        if (cls) n.className = cls;
+        if (text !== undefined && text !== null) n.textContent = text;
+        return n;
+      }
+
+      function formatAddrs(list) {
+        if (!Array.isArray(list) || !list.length) return "(tidak diketahui)";
+        return list.map(function (a) {
+          return a.name ? (a.name + " <" + a.email + ">") : a.email;
+        }).join(", ");
+      }
+
+      function formatShortDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso);
+        if (isNaN(d.getTime())) return iso.slice(0, 10);
+        var now = new Date();
+        if (d.toDateString() === now.toDateString()) {
+          return d.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+        }
+        return d.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+      }
+
+      function renderEmpty(container, title, subtitle, actionLabel, onAction) {
+        container.replaceChildren();
+        var box = el("div", "empty-state");
+        box.appendChild(el("div", "empty-title", title));
+        if (subtitle) box.appendChild(el("div", "", subtitle));
+        if (actionLabel && onAction) {
+          var b = el("button", "btn btn-primary", actionLabel);
+          b.type = "button";
+          b.style.marginTop = "8px";
+          b.addEventListener("click", onAction);
+          box.appendChild(b);
+        }
+        container.appendChild(box);
+      }
+
+      function renderAccounts() {
+        var root = document.getElementById("accounts-list");
+        root.replaceChildren();
+        if (!accounts.length) {
+          root.appendChild(el("div", "pane-sub", "Belum ada akun terhubung"));
+          return;
+        }
+        accounts.forEach(function (a) {
+          var wrap = el("div", "acct-wrap");
+          var btn = el("button", "acct-btn" + (a.id === activeAccountId ? " active" : ""));
+          btn.type = "button";
+          var meta = el("span", "acct-meta");
+          meta.appendChild(el("span", "dot " + (a.status === "ok" ? "ok" : "err")));
+          meta.appendChild(el("span", "acct-email", a.email));
+          btn.appendChild(meta);
+          var badge = a.inbox_unread > 0 ? String(a.inbox_unread) : String(a.total_emails || 0);
+          btn.appendChild(el("span", "count-num", badge));
+          btn.addEventListener("click", function () { selectAccount(a.id); });
+          wrap.appendChild(btn);
+
+          var del = el("button", "acct-del", "×");
+          del.type = "button";
+          del.title = "Hapus akun " + a.email;
+          del.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            apiFetch("/api/v1/mercury/accounts/" + a.id, { method: "DELETE" })
+              .then(function () {
+                if (activeAccountId === a.id) activeAccountId = null;
+                loadAccounts();
+              })
+              .catch(function () {});
+          });
+          wrap.appendChild(del);
+          root.appendChild(wrap);
+        });
+      }
+
+      function renderMailboxes() {
+        var root = document.getElementById("mailboxes-list");
+        root.replaceChildren();
+        mailboxes.forEach(function (m) {
+          var btn = el("button", "mb-btn" + (m.id === activeMailboxId ? " active" : ""));
+          btn.type = "button";
+          btn.appendChild(el("span", "", m.name));
+          var cnt = m.unread_emails > 0 ? (m.unread_emails + "/" + m.total_emails) : String(m.total_emails);
+          btn.appendChild(el("span", "count-num", cnt));
+          btn.addEventListener("click", function () {
+            activeMailboxId = m.id;
+            renderMailboxes();
+            loadMessages();
+          });
+          root.appendChild(btn);
+        });
+      }
+
+      function renderMessages(total) {
+        var root = document.getElementById("messages-list");
+        var activeMb = mailboxes.find(function (m) { return m.id === activeMailboxId; });
+        document.getElementById("mailbox-title").textContent = searchQuery
+          ? ("Hasil: " + searchQuery)
+          : (activeMb ? activeMb.name : "Email");
+        document.getElementById("mailbox-count").textContent = total + " pesan";
+
+        root.replaceChildren();
+        if (!messages.length) {
+          renderEmpty(root, "Folder ini kosong", searchQuery ? "Coba kata kunci lain" : "Belum ada email masuk");
+          return;
+        }
+        messages.forEach(function (msg) {
+          var cls = "msg-item" + (msg.unread ? " unread" : "") + (activeMessage && activeMessage.id === msg.id ? " active" : "");
+          var item = el("button", cls);
+          item.type = "button";
+          var top = el("div", "msg-top");
+          var sender = el("span", "msg-sender");
+          if (msg.unread) sender.appendChild(el("span", "unread-pip"));
+          var fromFirst = Array.isArray(msg.from) && msg.from[0] ? (msg.from[0].name || msg.from[0].email) : "(Tanpa pengirim)";
+          sender.appendChild(el("span", "msg-sender-text", fromFirst));
+          top.appendChild(sender);
+          top.appendChild(el("span", "msg-date", formatShortDate(msg.received_at)));
+          item.appendChild(top);
+          item.appendChild(el("div", "msg-subject", (msg.flagged ? "★ " : "") + msg.subject));
+          item.appendChild(el("div", "msg-preview", msg.preview || ""));
+          item.addEventListener("click", function () { openMessage(msg.id); });
+          root.appendChild(item);
+        });
+      }
+
+      function renderReader(detail) {
+        activeMessage = detail;
+        var bar = document.getElementById("reader-bar");
+        var wrap = document.getElementById("reader-content");
+        bar.hidden = !detail;
+        if (!detail) {
+          renderEmpty(wrap, "Pilih email untuk dibaca", "Gunakan daftar akun dan folder di sebelah kiri");
+          return;
+        }
+        document.getElementById("toggle-read-btn").textContent = detail.unread ? "Tandai dibaca" : "Tandai belum dibaca";
+        document.getElementById("star-btn").textContent = detail.flagged ? "Hapus bintang" : "Bintang";
+
+        wrap.replaceChildren();
+        var head = el("div", "reader-header");
+        head.appendChild(el("h2", "reader-subject", detail.subject));
+        var meta = el("div", "reader-meta-grid");
+        var lines = el("div", "reader-meta-lines");
+        lines.appendChild(el("div", "", "Dari: " + formatAddrs(detail.from)));
+        lines.appendChild(el("div", "", "Kepada: " + formatAddrs(detail.to)));
+        if (detail.cc && detail.cc.length) {
+          lines.appendChild(el("div", "", "Cc: " + formatAddrs(detail.cc)));
+        }
+        meta.appendChild(lines);
+        meta.appendChild(el("div", "reader-date", detail.received_at ? new Date(detail.received_at).toLocaleString("id-ID") : ""));
+        head.appendChild(meta);
+        wrap.appendChild(head);
+
+        if (detail.attachments && detail.attachments.length) {
+          var attBar = el("div", "att-bar");
+          detail.attachments.forEach(function (att) {
+            var a = el("a", "att-chip", att.name + " (" + Math.max(1, Math.round(att.size / 1024)) + " KB)");
+            a.href = "/api/v1/mercury/accounts/" + activeAccountId + "/blobs/" + encodeURIComponent(att.blob_id) +
+              "?name=" + encodeURIComponent(att.name) + "&type=" + encodeURIComponent(att.mime_type);
+            a.download = att.name;
+            attBar.appendChild(a);
+          });
+          wrap.appendChild(attBar);
+        }
+
+        if (detail.html_body) {
+          var frame = document.createElement("iframe");
+          frame.className = "reader-iframe";
+          frame.sandbox = "allow-popups allow-popups-to-escape-sandbox";
+          frame.referrerPolicy = "no-referrer";
+          frame.srcdoc = detail.html_body;
+          wrap.appendChild(frame);
+        } else {
+          wrap.appendChild(el("pre", "reader-plain", detail.text_body || "(Isi pesan kosong)"));
+        }
+      }
+
+      function loadAccounts() {
+        return apiFetch("/api/v1/mercury/accounts")
+          .then(function (data) {
+            accounts = Array.isArray(data.accounts) ? data.accounts : [];
+            if (!activeAccountId || !accounts.some(function (a) { return a.id === activeAccountId; })) {
+              var def = accounts.find(function (a) { return a.is_default; }) || accounts[0];
+              activeAccountId = def ? def.id : null;
+            }
+            renderAccounts();
+            if (!activeAccountId) {
+              mailboxes = [];
+              messages = [];
+              renderMailboxes();
+              renderMessages(0);
+              renderEmpty(
+                document.getElementById("messages-list"),
+                "Belum ada akun email",
+                "Tambahkan akun email @circleit.dev untuk mulai membaca inbox",
+                "+ Tambah akun email",
+                openAddAccountModal
+              );
+              renderReader(null);
+              return;
+            }
+            return selectAccount(activeAccountId);
+          })
+          .catch(function (err) {
+            if (err.message !== "unauthorized") {
+              renderEmpty(document.getElementById("messages-list"), "Gagal memuat akun", err.message);
+            }
+          });
+      }
+
+      function selectAccount(id) {
+        activeAccountId = id;
+        activeMailboxId = null;
+        renderAccounts();
+        renderReader(null);
+        return apiFetch("/api/v1/mercury/accounts/" + id + "/mailboxes")
+          .then(function (data) {
+            mailboxes = Array.isArray(data.mailboxes) ? data.mailboxes : [];
+            var inbox = mailboxes.find(function (m) { return m.role === "inbox"; }) || mailboxes[0];
+            activeMailboxId = inbox ? inbox.id : null;
+            renderMailboxes();
+            return loadMessages();
+          });
+      }
+
+      function loadMessages() {
+        if (!activeAccountId) return Promise.resolve();
+        var qs = [];
+        if (activeMailboxId && !searchQuery) qs.push("mailbox_id=" + encodeURIComponent(activeMailboxId));
+        if (searchQuery) qs.push("q=" + encodeURIComponent(searchQuery));
+        qs.push("limit=50");
+        return apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/messages?" + qs.join("&"))
+          .then(function (data) {
+            messages = Array.isArray(data.messages) ? data.messages : [];
+            renderMessages(data.total || messages.length);
+          });
+      }
+
+      function openMessage(emailId) {
+        apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/messages/" + encodeURIComponent(emailId))
+          .then(function (data) {
+            renderReader(data.message);
+            if (data.message && data.message.unread) {
+              return doAction("read", false).then(function () {
+                data.message.unread = false;
+                var row = messages.find(function (m) { return m.id === emailId; });
+                if (row) row.unread = false;
+                renderMessages(messages.length);
+                renderReader(data.message);
+              });
+            }
+          });
+      }
+
+      function doAction(action, reloadAfter) {
+        if (!activeAccountId || !activeMessage) return Promise.resolve();
+        return apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/messages/" + encodeURIComponent(activeMessage.id) + "/action", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ action: action })
+        }).then(function () {
+          if (reloadAfter !== false) {
+            return selectAccount(activeAccountId);
+          }
+        });
+      }
+
+      document.getElementById("reply-btn").addEventListener("click", function () {
+        if (!activeMessage) return;
+        var replyTarget = (activeMessage.reply_to && activeMessage.reply_to[0]) || (activeMessage.from && activeMessage.from[0]);
+        inReplyTo = activeMessage.message_id || null;
+        openComposeModal({
+          title: "Balas email",
+          to: replyTarget ? replyTarget.email : "",
+          subject: /^re:/i.test(activeMessage.subject) ? activeMessage.subject : ("Re: " + activeMessage.subject),
+          body: "\n\n--- Pesan asli ---\n" + (activeMessage.text_body || "")
+        });
+      });
+
+      document.getElementById("forward-btn").addEventListener("click", function () {
+        if (!activeMessage) return;
+        inReplyTo = null;
+        openComposeModal({
+          title: "Teruskan email",
+          to: "",
+          subject: /^fwd:/i.test(activeMessage.subject) ? activeMessage.subject : ("Fwd: " + activeMessage.subject),
+          body: "\n\n--- Diteruskan ---\nDari: " + formatAddrs(activeMessage.from) + "\n\n" + (activeMessage.text_body || "")
+        });
+      });
+
+      document.getElementById("toggle-read-btn").addEventListener("click", function () {
+        if (!activeMessage) return;
+        doAction(activeMessage.unread ? "read" : "unread", true);
+      });
+      document.getElementById("star-btn").addEventListener("click", function () {
+        if (!activeMessage) return;
+        doAction(activeMessage.flagged ? "unstar" : "star", true);
+      });
+      document.getElementById("archive-btn").addEventListener("click", function () { doAction("archive", true); });
+      document.getElementById("trash-btn").addEventListener("click", function () { doAction("trash", true); });
+
+      document.getElementById("search-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        searchQuery = document.getElementById("search-input").value.trim();
+        loadMessages();
+      });
+
+      document.getElementById("refresh-btn").addEventListener("click", loadAccounts);
+
+      // Account Modal
+      function openAddAccountModal() {
+        document.getElementById("account-err").hidden = true;
+        document.getElementById("account-form").reset();
+        document.getElementById("account-modal").hidden = false;
+      }
+      function closeAddAccountModal() { document.getElementById("account-modal").hidden = true; }
+      document.getElementById("add-account-btn").addEventListener("click", openAddAccountModal);
+      document.getElementById("account-close").addEventListener("click", closeAddAccountModal);
+      document.getElementById("account-cancel").addEventListener("click", closeAddAccountModal);
+      document.getElementById("account-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var errEl = document.getElementById("account-err");
+        var subBtn = document.getElementById("account-submit");
+        errEl.hidden = true;
+        subBtn.disabled = true;
+        apiFetch("/api/v1/mercury/accounts", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: document.getElementById("acct-email").value.trim(),
+            password: document.getElementById("acct-pass").value,
+            display_name: document.getElementById("acct-name").value.trim() || null,
+            is_default: document.getElementById("acct-default").checked
+          })
+        })
+          .then(function (data) {
+            closeAddAccountModal();
+            if (data.account && data.account.id) activeAccountId = data.account.id;
+            return loadAccounts();
+          })
+          .catch(function (err) {
+            errEl.textContent = err.message;
+            errEl.hidden = false;
+          })
+          .finally(function () { subBtn.disabled = false; });
+      });
+
+      // Compose Modal
+      function openComposeModal(prefill) {
+        if (!activeAccountId) { openAddAccountModal(); return; }
+        var acct = accounts.find(function (a) { return a.id === activeAccountId; });
+        document.getElementById("compose-err").hidden = true;
+        document.getElementById("compose-title").textContent = (prefill && prefill.title) || "Tulis email baru";
+        document.getElementById("cmp-from").value = acct ? acct.email : "";
+        document.getElementById("cmp-to").value = (prefill && prefill.to) || "";
+        document.getElementById("cmp-cc").value = "";
+        document.getElementById("cmp-subject").value = (prefill && prefill.subject) || "";
+        document.getElementById("cmp-body").value = (prefill && prefill.body) || "";
+        document.getElementById("compose-modal").hidden = false;
+      }
+      function closeComposeModal() { document.getElementById("compose-modal").hidden = true; inReplyTo = null; }
+      document.getElementById("compose-btn").addEventListener("click", function () { inReplyTo = null; openComposeModal(); });
+      document.getElementById("compose-close").addEventListener("click", closeComposeModal);
+      document.getElementById("compose-cancel").addEventListener("click", closeComposeModal);
+      document.getElementById("compose-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var errEl = document.getElementById("compose-err");
+        var subBtn = document.getElementById("compose-submit");
+        errEl.hidden = true;
+        subBtn.disabled = true;
+        var splitEmails = function (s) {
+          return s.split(",").map(function (x) { return x.trim(); }).filter(Boolean);
+        };
+        apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/send", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            to: splitEmails(document.getElementById("cmp-to").value),
+            cc: splitEmails(document.getElementById("cmp-cc").value),
+            subject: document.getElementById("cmp-subject").value,
+            text_body: document.getElementById("cmp-body").value,
+            in_reply_to: inReplyTo
+          })
+        })
+          .then(function () {
+            closeComposeModal();
+            return selectAccount(activeAccountId);
+          })
+          .catch(function (err) {
+            errEl.textContent = err.message;
+            errEl.hidden = false;
+          })
+          .finally(function () { subBtn.disabled = false; });
+      });
+
+      loadAccounts();
+    })();
+  </script>
+</body>
+</html>

@@ -1,6 +1,12 @@
-use axum::{Json, Router, extract::State, routing::get};
+use axum::{
+    Json, Router,
+    extract::{Request, State},
+    http::{HeaderValue, header},
+    response::{IntoResponse, Response},
+    routing::get,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::{
     PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
@@ -276,7 +282,15 @@ fn format_bytes_pretty(bytes: i64) -> String {
     }
 }
 
-async fn get_databases(State(st): State<OrbitState>) -> Json<Value> {
+pub(crate) async fn get_databases(
+    State(st): State<OrbitState>,
+    req: Request,
+) -> Result<Response, pulsar::common::ApiError> {
+    let (mut parts, _body) = req.into_parts();
+    let Some(user) = crate::auth_bridge::authenticate_request(&st, &mut parts).await else {
+        return Err(pulsar::common::ApiError::unauthorized());
+    };
+
     let names = vec![
         st.db_meta.pulsar_name.clone(),
         st.db_meta.saturn_name.clone(),
@@ -333,14 +347,23 @@ async fn get_databases(State(st): State<OrbitState>) -> Json<Value> {
         }));
     }
 
-    Json(json!({
+    let mut res = Json(json!({
         "engine": "PostgreSQL",
         "naming_standard": format!("{STANDARD_PREFIX}<app>"),
         "auto_create": st.db_meta.auto_create,
         "total_size_bytes": total_bytes,
         "total_size_pretty": format_bytes_pretty(total_bytes),
+        "user": {
+            "email": user.email,
+            "name": user.name,
+        },
         "databases": databases,
     }))
+    .into_response();
+    let hdrs = res.headers_mut();
+    hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    hdrs.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    Ok(res)
 }
 
 #[cfg(test)]
