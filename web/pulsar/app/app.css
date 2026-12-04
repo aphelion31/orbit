@@ -146,6 +146,79 @@ button {
   animation: cw-wiggle 0.35s ease-in-out;
 }
 
+@keyframes orbitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbit-loader {
+  --orbit-loader-bg: rgb(var(--background-color));
+  --orbit-loader-fg: rgb(var(--slate-11));
+  --orbit-loader-accent: rgb(var(--blue-9));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--orbit-loader-bg);
+  color: var(--orbit-loader-fg);
+  font-family: var(--font-sans);
+}
+
+.orbit-loader-sm {
+  min-height: 180px;
+  gap: 10px;
+  background: transparent;
+}
+
+.orbit-loader-badge {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+
+.orbit-loader-sm .orbit-loader-badge {
+  width: 30px;
+  height: 30px;
+}
+
+.orbit-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, var(--orbit-loader-accent) 22%, transparent);
+  border-top-color: var(--orbit-loader-accent);
+  animation: orbitSpin 0.85s cubic-bezier(0.45, 0.15, 0.55, 0.85) infinite;
+}
+
+.orbit-loader-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+}
+
+.orbit-loader-sm .orbit-loader-logo {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+}
+
+.orbit-loader-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.orbit-loader-sm .orbit-loader-label {
+  font-size: 12px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
