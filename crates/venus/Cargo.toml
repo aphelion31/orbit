@@ -1,6 +1,6 @@
 [package]
 name = "venus"
-version = "1.0.1"
+version = "1.1.0"
 edition = "2024"
 description = "Venus: lightweight Rust rewrite of Umami web & product analytics"
 license = "MIT"
@@ -23,6 +23,7 @@ maxminddb = "0.24"
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 rand = "0.8"
 regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Globe, Plus, Shield, Users } from "lucide-react";
 import { KpiCard } from "~/components/Charts";
+import { WebsiteFavicon } from "~/components/WebsiteFavicon";
 import { apiFetch } from "~/lib/api";
 import { formatDateTime } from "~/lib/format";
 
@@ -157,7 +158,8 @@ export default function AdminRoute() {
               {websites.map((w) => (
                 <tr key={w.id} className="hover:bg-[var(--bg-muted)]/40">
                   <td className="px-4 py-3 font-semibold">
-                    <Link to={`/websites/${w.id}`} className="hover:text-[var(--accent)]">
+                    <Link to={`/websites/${w.id}`} className="inline-flex items-center gap-2 hover:text-[var(--accent)]">
+                      <WebsiteFavicon websiteId={w.id} domain={w.domain} size="sm" bare />
                       {w.name}
                     </Link>
                   </td>
