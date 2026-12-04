@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { Calendar, Check, Copy, Download, Globe, Settings, Share2, X } from "lucide-react";
+import { Calendar, Check, Copy, Download, Settings, Share2, X } from "lucide-react";
+import { WebsiteFavicon } from "~/components/WebsiteFavicon";
 import { apiFetch, getToken } from "~/lib/api";
 import { DATE_PRESETS, dateRangeToParams, type DatePreset } from "~/lib/format";
 
@@ -104,7 +105,7 @@ export function WebsiteHeader({
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--accent)]">
-            <Globe className="h-5 w-5" />
+            <WebsiteFavicon websiteId={websiteId} domain={website?.domain} size="lg" />
           </div>
           <div>
             <div className="flex items-center gap-2.5">

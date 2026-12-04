@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
-import { ExternalLink, Globe, Plus, Search, Settings, Trash2, X } from "lucide-react";
+import { ExternalLink, Plus, Search, Settings, Trash2, X } from "lucide-react";
+import { WebsiteFavicon } from "~/components/WebsiteFavicon";
 import { apiFetch } from "~/lib/api";
 import { formatDateTime } from "~/lib/format";
 
@@ -125,7 +126,7 @@ export default function WebsitesRoute() {
                       to={`/websites/${w.id}`}
                       className="inline-flex items-center gap-2 hover:text-[var(--accent)]"
                     >
-                      <Globe className="h-4 w-4 text-[var(--accent)]" />
+                      <WebsiteFavicon websiteId={w.id} domain={w.domain} size="sm" bare />
                       {w.name}
                     </Link>
                   </td>
