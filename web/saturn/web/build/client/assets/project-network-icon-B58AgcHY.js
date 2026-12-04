@@ -1,0 +1,1 @@
+import{Zd as e,nf as t}from"./ui-vendor-CUU0o13e.js";import{xn as n}from"./plane-packages-LIUhj5s7.js";import{R as r}from"./react-vendor-DuvvUhzU.js";var i=r();function a(r){let{iconKey:a,className:o}=r,s=(()=>{switch(a){case`Lock`:return e;case`Globe2`:return t;default:return null}})();return s?(0,i.jsx)(s,{className:n(`h-3 w-3`,o)}):null}export{a as t};

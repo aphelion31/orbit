@@ -1,0 +1,1 @@
+var e=`/assets/gitea-logo-BAYfzmEl.svg`;export{e as t};

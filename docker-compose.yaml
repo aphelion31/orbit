@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:1.11.0
+    image: orbit-axum:1.12.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -56,6 +56,8 @@ services:
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      NUM_PROXIES: ${NUM_PROXIES:-1}
+      LIVE_SERVER_SECRET_KEY: ${LIVE_SERVER_SECRET_KEY:-}
       SATURN_JOBS: ${SATURN_JOBS:-1}
       FILE_SIZE_LIMIT: ${FILE_SIZE_LIMIT:-5242880}
       DB_POOL: ${DB_POOL:-20}
@@ -74,7 +76,7 @@ services:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:1.11.0
+    image: orbit-mercury:1.12.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -107,7 +109,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:1.11.0
+    image: orbit-nginx:1.12.0
     pull_policy: build
     restart: unless-stopped
     init: true
