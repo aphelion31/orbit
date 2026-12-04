@@ -1,0 +1,1 @@
+async function e({params:e}){let{anchor:t}=e;if(!/^[a-zA-Z0-9_-]+$/.test(t))return{metadata:null};try{let e=await fetch(`${{}.VITE_API_BASE_URL??``}/api/public/anchor/${t}/meta/`);return e.ok?{metadata:await e.json()}:{metadata:null}}catch(e){return console.error(`Error fetching issue metadata:`,e),{metadata:null}}}export{e as clientLoader};

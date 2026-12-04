@@ -1,1 +1,0 @@
-import{si as e}from"./app-core-DtIKv7_B.js";import{n as t}from"./use-project-crumb-props-B361F2rP.js";import{R as n}from"./react-vendor-DuvvUhzU.js";var r=n();function i(n){let{workspaceSlug:i,projectId:a,...o}=n,{preferences:s}=e();return s.navigationMode===`TABBED`?null:(0,r.jsx)(t,{workspaceSlug:i,projectId:a,...o})}export{i as t};

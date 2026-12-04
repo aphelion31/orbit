@@ -610,6 +610,10 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("applying chatwoot 4.20 schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0009_chatwoot_4_20_3.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("applying chatwoot 4.20.3 schema delta: {e}"))?;
     sqlx::raw_sql(include_str!("../migrations/0009_whatsapp_web_store.sql"))
         .execute(db)
         .await
