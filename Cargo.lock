@@ -2495,7 +2495,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "orbit"
-version = "1.18.0"
+version = "1.19.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -3306,7 +3306,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
 name = "saturn"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "ammonia",
  "anyhow",
@@ -4497,7 +4497,7 @@ checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "venus"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "aes 0.8.4",
  "aes-gcm",
