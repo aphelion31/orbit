@@ -1,7 +1,7 @@
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-use std::collections::HashMap;
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Debug)]
 pub struct JmapSession {
@@ -9,6 +9,7 @@ pub struct JmapSession {
     pub submission_account_id: String,
     pub api_path: String,
     pub download_path: String,
+    pub upload_path: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -16,6 +17,7 @@ pub struct MailboxItem {
     pub id: String,
     pub name: String,
     pub role: Option<String>,
+    pub parent_id: Option<String>,
     pub total_emails: u64,
     pub unread_emails: u64,
 }
@@ -38,6 +40,10 @@ pub struct MessageSummary {
     pub size: u64,
     pub unread: bool,
     pub flagged: bool,
+    pub pinned: bool,
+    pub is_draft: bool,
+    pub categories: Vec<String>,
+    pub thread_count: u64,
     pub has_attachment: bool,
     pub mailbox_ids: Vec<String>,
 }
@@ -58,15 +64,30 @@ pub struct MessageDetail {
     pub from: Vec<AddressItem>,
     pub to: Vec<AddressItem>,
     pub cc: Vec<AddressItem>,
+    pub bcc: Vec<AddressItem>,
     pub reply_to: Vec<AddressItem>,
     pub received_at: String,
     pub message_id: Vec<String>,
+    pub in_reply_to: Vec<String>,
+    pub references: Vec<String>,
     pub unread: bool,
     pub flagged: bool,
+    pub pinned: bool,
+    pub is_draft: bool,
+    pub categories: Vec<String>,
     pub mailbox_ids: Vec<String>,
     pub html_body: Option<String>,
     pub text_body: Option<String>,
     pub attachments: Vec<AttachmentItem>,
+    pub headers: Vec<(String, String)>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct UploadedBlob {
+    pub blob_id: String,
+    pub mime_type: String,
+    pub size: u64,
+    pub name: String,
 }
 
 #[derive(Debug)]
@@ -189,12 +210,19 @@ pub async fn fetch_session(
             .unwrap_or("/jmap/download/{accountId}/{blobId}/{name}?accept={type}"),
         "/jmap/download/{accountId}/{blobId}/{name}?accept={type}",
     );
+    let upload_path = extract_path(
+        val.get("uploadUrl")
+            .and_then(Value::as_str)
+            .unwrap_or("/jmap/upload/{accountId}/"),
+        "/jmap/upload/{accountId}/",
+    );
 
     Ok(JmapSession {
         mail_account_id,
         submission_account_id,
         api_path,
         download_path,
+        upload_path,
     })
 }
 
@@ -289,6 +317,50 @@ fn parse_addresses(val: Option<&Value>) -> Vec<AddressItem> {
         .unwrap_or_default()
 }
 
+struct ParsedKeywords {
+    unread: bool,
+    flagged: bool,
+    pinned: bool,
+    is_draft: bool,
+    categories: Vec<String>,
+}
+
+fn parse_keywords(val: Option<&Value>) -> ParsedKeywords {
+    let kw = val.and_then(Value::as_object);
+    let has = |name: &str| kw.and_then(|k| k.get(name)).and_then(Value::as_bool).unwrap_or(false);
+    let mut categories: Vec<String> = kw
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, v)| {
+                    (v.as_bool() == Some(true))
+                        .then(|| k.strip_prefix("$cat:").map(str::to_string))
+                        .flatten()
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    categories.sort();
+    ParsedKeywords {
+        unread: !has("$seen"),
+        flagged: has("$flagged"),
+        pinned: has("$pinned"),
+        is_draft: has("$draft"),
+        categories,
+    }
+}
+
+fn parse_string_array(val: Option<&Value>) -> Vec<String> {
+    val.and_then(Value::as_array)
+        .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default()
+}
+
+fn parse_mailbox_ids(val: Option<&Value>) -> Vec<String> {
+    val.and_then(Value::as_object)
+        .map(|m| m.keys().cloned().collect())
+        .unwrap_or_default()
+}
+
 pub async fn get_mailboxes(
     http: &reqwest::Client,
     upstream_base: &str,
@@ -306,7 +378,7 @@ pub async fn get_mailboxes(
             "Mailbox/get",
             {
                 "accountId": session.mail_account_id,
-                "properties": ["id", "name", "role", "totalEmails", "unreadEmails"]
+                "properties": ["id", "name", "role", "parentId", "totalEmails", "unreadEmails"]
             },
             "m0"
         ]]),
@@ -329,6 +401,7 @@ pub async fn get_mailboxes(
                         id: m.get("id")?.as_str()?.to_string(),
                         name: m.get("name").and_then(Value::as_str).unwrap_or("Folder").to_string(),
                         role: m.get("role").and_then(Value::as_str).map(str::to_string),
+                        parent_id: m.get("parentId").and_then(Value::as_str).map(str::to_string),
                         total_emails: m.get("totalEmails").and_then(Value::as_u64).unwrap_or(0),
                         unread_emails: m.get("unreadEmails").and_then(Value::as_u64).unwrap_or(0),
                     })
@@ -344,25 +417,225 @@ pub async fn get_mailboxes(
     Ok(items)
 }
 
-pub async fn list_messages(
+pub async fn create_mailbox(
     http: &reqwest::Client,
     upstream_base: &str,
     session: &JmapSession,
     username: &str,
     password: &str,
-    mailbox_id: Option<&str>,
-    query_text: Option<&str>,
+    name: &str,
+    parent_id: Option<&str>,
+) -> Result<MailboxItem, JmapError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return Err(JmapError::err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Nama folder harus 1–64 karakter",
+        ));
+    }
+    let mut create_obj = Map::new();
+    create_obj.insert("name".to_string(), Value::String(trimmed.to_string()));
+    if let Some(pid) = parent_id.map(str::trim).filter(|s| !s.is_empty()) {
+        create_obj.insert("parentId".to_string(), Value::String(pid.to_string()));
+    }
+    let resp = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([[
+            "Mailbox/set",
+            {
+                "accountId": session.mail_account_id,
+                "create": { "f0": Value::Object(create_obj) }
+            },
+            "m0"
+        ]]),
+    )
+    .await?;
+    let (method, body) = find_response(&resp, "m0")?;
+    if method == "error" || body.get("notCreated").and_then(|n| n.get("f0")).is_some() {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("Gagal membuat folder: {body}"),
+        ));
+    }
+    let id = body
+        .get("created")
+        .and_then(|c| c.get("f0"))
+        .and_then(|f| f.get("id"))
+        .and_then(Value::as_str)
+        .ok_or_else(|| JmapError::err(StatusCode::BAD_GATEWAY, "Mailbox/set tidak mengembalikan id"))?
+        .to_string();
+    Ok(MailboxItem {
+        id,
+        name: trimmed.to_string(),
+        role: None,
+        parent_id: parent_id.map(str::to_string),
+        total_emails: 0,
+        unread_emails: 0,
+    })
+}
+
+pub async fn rename_mailbox(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    mailbox_id: &str,
+    name: &str,
+) -> Result<(), JmapError> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() || trimmed.len() > 64 {
+        return Err(JmapError::err(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Nama folder harus 1–64 karakter",
+        ));
+    }
+    let resp = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([[
+            "Mailbox/set",
+            {
+                "accountId": session.mail_account_id,
+                "update": { (mailbox_id): { "name": trimmed } }
+            },
+            "m0"
+        ]]),
+    )
+    .await?;
+    let (method, body) = find_response(&resp, "m0")?;
+    if method == "error" || body.get("notUpdated").and_then(|n| n.get(mailbox_id)).is_some() {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("Gagal mengubah nama folder: {body}"),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn delete_mailbox(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    mailbox_id: &str,
+) -> Result<(), JmapError> {
+    let mailboxes = get_mailboxes(http, upstream_base, session, username, password).await?;
+    let target = mailboxes
+        .iter()
+        .find(|m| m.id == mailbox_id)
+        .ok_or_else(|| JmapError::err(StatusCode::NOT_FOUND, "Folder tidak ditemukan"))?;
+    if target.role.is_some() {
+        return Err(JmapError::err(
+            StatusCode::BAD_REQUEST,
+            "Folder sistem tidak dapat dihapus",
+        ));
+    }
+    let resp = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([[
+            "Mailbox/set",
+            {
+                "accountId": session.mail_account_id,
+                "destroy": [mailbox_id],
+                "onDestroyRemoveEmails": false
+            },
+            "m0"
+        ]]),
+    )
+    .await?;
+    let (method, body) = find_response(&resp, "m0")?;
+    if method == "error" || body.get("notDestroyed").and_then(|n| n.get(mailbox_id)).is_some() {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("Gagal menghapus folder: {body}"),
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ListMessagesOpts<'a> {
+    pub mailbox_id: Option<&'a str>,
+    pub query_text: Option<&'a str>,
+    pub quick_filter: Option<&'a str>,
+    pub sort: Option<&'a str>,
+    pub position: u64,
+    pub limit: u64,
+    pub collapse_threads: bool,
+}
+
+pub fn jmap_sort_clause(sort: Option<&str>) -> Value {
+    match sort.unwrap_or("received_desc") {
+        "received_asc" => json!([{ "property": "receivedAt", "isAscending": true }]),
+        "from" => {
+            json!([{ "property": "from", "isAscending": true }, { "property": "receivedAt", "isAscending": false }])
+        }
+        "subject" => {
+            json!([{ "property": "subject", "isAscending": true }, { "property": "receivedAt", "isAscending": false }])
+        }
+        "size" => {
+            json!([{ "property": "size", "isAscending": false }, { "property": "receivedAt", "isAscending": false }])
+        }
+        _ => json!([{ "property": "receivedAt", "isAscending": false }]),
+    }
+}
+
+fn parse_message_summary(item: &Value, thread_counts: &HashMap<String, u64>) -> Option<MessageSummary> {
+    let id = item.get("id")?.as_str()?.to_string();
+    let thread_id = item.get("threadId").and_then(Value::as_str).unwrap_or("").to_string();
+    let kw = parse_keywords(item.get("keywords"));
+    let raw_preview = item.get("preview").and_then(Value::as_str).unwrap_or("");
+    let thread_count = thread_counts.get(&thread_id).copied().unwrap_or(1).max(1);
+    Some(MessageSummary {
+        id,
+        thread_id,
+        subject: item
+            .get("subject")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("(Tanpa subjek)")
+            .to_string(),
+        from: parse_addresses(item.get("from")),
+        to: parse_addresses(item.get("to")),
+        received_at: item.get("receivedAt").and_then(Value::as_str).unwrap_or("").to_string(),
+        preview: clean_preview(raw_preview),
+        size: item.get("size").and_then(Value::as_u64).unwrap_or(0),
+        unread: kw.unread,
+        flagged: kw.flagged,
+        pinned: kw.pinned,
+        is_draft: kw.is_draft,
+        categories: kw.categories,
+        thread_count,
+        has_attachment: item.get("hasAttachment").and_then(Value::as_bool).unwrap_or(false),
+        mailbox_ids: parse_mailbox_ids(item.get("mailboxIds")),
+    })
+}
+
+async fn run_email_query_batch(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    filter: Value,
+    sort_clause: Value,
     position: u64,
     limit: u64,
-) -> Result<(u64, u64, Vec<MessageSummary>), JmapError> {
-    let mut filter = serde_json::Map::new();
-    if let Some(mb) = mailbox_id.filter(|s| !s.trim().is_empty()) {
-        filter.insert("inMailbox".to_string(), Value::String(mb.to_string()));
-    }
-    if let Some(q) = query_text.map(str::trim).filter(|s| !s.is_empty()) {
-        filter.insert("text".to_string(), Value::String(q.to_string()));
-    }
-    let capped_limit = limit.clamp(1, 100);
+    collapse_threads: bool,
+) -> Result<(u64, Vec<MessageSummary>), JmapError> {
     let resp = call_jmap(
         http,
         upstream_base,
@@ -374,10 +647,11 @@ pub async fn list_messages(
                 "Email/query",
                 {
                     "accountId": session.mail_account_id,
-                    "filter": Value::Object(filter),
-                    "sort": [{ "property": "receivedAt", "isAscending": false }],
+                    "filter": filter,
+                    "sort": sort_clause,
                     "position": position,
-                    "limit": capped_limit,
+                    "limit": limit,
+                    "collapseThreads": collapse_threads,
                     "calculateTotal": true
                 },
                 "q0"
@@ -393,6 +667,14 @@ pub async fn list_messages(
                     ]
                 },
                 "g0"
+            ],
+            [
+                "Thread/get",
+                {
+                    "accountId": session.mail_account_id,
+                    "#ids": { "resultOf": "g0", "name": "Email/get", "path": "/list/*/threadId" }
+                },
+                "t0"
             ]
         ]),
     )
@@ -406,11 +688,7 @@ pub async fn list_messages(
         ));
     }
     let total = q_body.get("total").and_then(Value::as_u64).unwrap_or(0);
-    let ids: Vec<String> = q_body
-        .get("ids")
-        .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
-        .unwrap_or_default();
+    let ids = parse_string_array(q_body.get("ids"));
 
     let (g_method, g_body) = find_response(&resp, "g0")?;
     if g_method == "error" {
@@ -420,101 +698,142 @@ pub async fn list_messages(
         ));
     }
 
-    let mut by_id: HashMap<String, MessageSummary> = HashMap::new();
-    if let Some(list) = g_body.get("list").and_then(Value::as_array) {
-        for item in list {
-            let Some(id) = item.get("id").and_then(Value::as_str) else {
-                continue;
-            };
-            let keywords = item.get("keywords").and_then(Value::as_object);
-            let seen = keywords
-                .and_then(|k| k.get("$seen"))
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let flagged = keywords
-                .and_then(|k| k.get("$flagged"))
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let mailbox_ids = item
-                .get("mailboxIds")
-                .and_then(Value::as_object)
-                .map(|m| m.keys().cloned().collect())
-                .unwrap_or_default();
-            let raw_preview = item.get("preview").and_then(Value::as_str).unwrap_or("");
-            by_id.insert(
-                id.to_string(),
-                MessageSummary {
-                    id: id.to_string(),
-                    thread_id: item.get("threadId").and_then(Value::as_str).unwrap_or("").to_string(),
-                    subject: item
-                        .get("subject")
-                        .and_then(Value::as_str)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or("(Tanpa subjek)")
-                        .to_string(),
-                    from: parse_addresses(item.get("from")),
-                    to: parse_addresses(item.get("to")),
-                    received_at: item.get("receivedAt").and_then(Value::as_str).unwrap_or("").to_string(),
-                    preview: clean_preview(raw_preview),
-                    size: item.get("size").and_then(Value::as_u64).unwrap_or(0),
-                    unread: !seen,
-                    flagged,
-                    has_attachment: item.get("hasAttachment").and_then(Value::as_bool).unwrap_or(false),
-                    mailbox_ids,
-                },
-            );
+    let mut thread_counts: HashMap<String, u64> = HashMap::new();
+    if let Ok((t_method, t_body)) = find_response(&resp, "t0")
+        && t_method != "error"
+        && let Some(tlist) = t_body.get("list").and_then(Value::as_array)
+    {
+        for t in tlist {
+            if let Some(tid) = t.get("id").and_then(Value::as_str)
+                && let Some(eids) = t.get("emailIds").and_then(Value::as_array)
+            {
+                thread_counts.insert(tid.to_string(), eids.len() as u64);
+            }
         }
     }
 
-    let ordered = ids.into_iter().filter_map(|id| by_id.remove(&id)).collect();
-    Ok((total, position, ordered))
+    let mut by_id: HashMap<String, MessageSummary> = HashMap::new();
+    if let Some(list) = g_body.get("list").and_then(Value::as_array) {
+        for item in list {
+            if let Some(summary) = parse_message_summary(item, &thread_counts) {
+                by_id.insert(summary.id.clone(), summary);
+            }
+        }
+    }
+
+    let ordered: Vec<MessageSummary> = ids.into_iter().filter_map(|id| by_id.remove(&id)).collect();
+    Ok((total, ordered))
 }
 
-pub async fn get_message_detail(
+pub async fn list_messages(
     http: &reqwest::Client,
     upstream_base: &str,
     session: &JmapSession,
     username: &str,
     password: &str,
-    email_id: &str,
-) -> Result<MessageDetail, JmapError> {
-    let resp = call_jmap(
+    opts: ListMessagesOpts<'_>,
+) -> Result<(u64, u64, Vec<MessageSummary>), JmapError> {
+    let parsed = crate::search::parse_query(opts.query_text.unwrap_or(""), opts.quick_filter);
+    let capped_limit = opts.limit.clamp(1, 100);
+    let sort_clause = jmap_sort_clause(opts.sort);
+    let filter = crate::search::to_jmap_filter(&parsed, opts.mailbox_id, true);
+
+    let (total, ordered) = run_email_query_batch(
         http,
         upstream_base,
-        &session.api_path,
+        session,
         username,
         password,
-        json!([[
-            "Email/get",
-            {
-                "accountId": session.mail_account_id,
-                "ids": [email_id],
-                "properties": [
-                    "id", "threadId", "mailboxIds", "keywords",
-                    "subject", "from", "to", "cc", "replyTo",
-                    "receivedAt", "messageId", "textBody", "htmlBody", "bodyValues", "attachments"
-                ],
-                "fetchTextBodyValues": true,
-                "fetchHTMLBodyValues": true,
-                "maxBodyValueBytes": 524288
-            },
-            "e0"
-        ]]),
+        filter,
+        sort_clause.clone(),
+        opts.position,
+        capped_limit,
+        opts.collapse_threads,
     )
     .await?;
-    let (method, body) = find_response(&resp, "e0")?;
-    if method == "error" {
-        return Err(JmapError::err(
-            StatusCode::BAD_GATEWAY,
-            format!("JMAP Email/get error: {body}"),
-        ));
-    }
-    let item = body
-        .get("list")
-        .and_then(Value::as_array)
-        .and_then(|arr| arr.first())
-        .ok_or_else(|| JmapError::err(StatusCode::NOT_FOUND, "Email not found"))?;
 
+    // ponytail: Stalwart full-text `s_email` table can have 0 indexed rows; scan up to 200 recent matching headers/previews as fallback on page 0.
+    if ordered.is_empty()
+        && opts.position == 0
+        && let Some(needle) = parsed.text.as_deref()
+    {
+        let fallback_filter = crate::search::to_jmap_filter(&parsed, opts.mailbox_id, false);
+        let (_, candidates) = run_email_query_batch(
+            http,
+            upstream_base,
+            session,
+            username,
+            password,
+            fallback_filter,
+            sort_clause,
+            0,
+            200,
+            opts.collapse_threads,
+        )
+        .await?;
+        let filtered: Vec<MessageSummary> = candidates
+            .into_iter()
+            .filter(|m| crate::search::matches_text_fallback(m, needle))
+            .collect();
+        let fb_total = filtered.len() as u64;
+        let page: Vec<MessageSummary> = filtered.into_iter().take(capped_limit as usize).collect();
+        return Ok((fb_total, 0, page));
+    }
+
+    Ok((total, opts.position, ordered))
+}
+
+const DETAIL_PROPERTIES: [&str; 19] = [
+    "id",
+    "threadId",
+    "mailboxIds",
+    "keywords",
+    "subject",
+    "from",
+    "to",
+    "cc",
+    "bcc",
+    "replyTo",
+    "receivedAt",
+    "messageId",
+    "inReplyTo",
+    "references",
+    "textBody",
+    "htmlBody",
+    "bodyValues",
+    "attachments",
+    "headers",
+];
+
+fn extract_raw_headers(item: &Value) -> Vec<(String, String)> {
+    const KEEP: [&str; 11] = [
+        "from",
+        "to",
+        "cc",
+        "date",
+        "subject",
+        "message-id",
+        "in-reply-to",
+        "return-path",
+        "authentication-results",
+        "dkim-signature",
+        "received",
+    ];
+    let Some(arr) = item.get("headers").and_then(Value::as_array) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|h| {
+            let name = h.get("name").and_then(Value::as_str)?;
+            let val = h.get("value").and_then(Value::as_str)?;
+            let lower = name.to_ascii_lowercase();
+            KEEP.contains(&lower.as_str())
+                .then(|| (name.to_string(), val.trim().to_string()))
+        })
+        .collect()
+}
+
+fn parse_message_detail(item: &Value) -> MessageDetail {
     let body_values = item.get("bodyValues").and_then(Value::as_object);
     let extract_parts = |key: &str| -> Option<String> {
         let parts = item.get(key)?.as_array()?;
@@ -537,16 +856,7 @@ pub async fn get_message_detail(
         (!combined.is_empty()).then_some(combined)
     };
 
-    let keywords = item.get("keywords").and_then(Value::as_object);
-    let seen = keywords
-        .and_then(|k| k.get("$seen"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-    let flagged = keywords
-        .and_then(|k| k.get("$flagged"))
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
-
+    let kw = parse_keywords(item.get("keywords"));
     let attachments = item
         .get("attachments")
         .and_then(Value::as_array)
@@ -578,20 +888,8 @@ pub async fn get_message_detail(
         })
         .unwrap_or_default();
 
-    let message_id = item
-        .get("messageId")
-        .and_then(Value::as_array)
-        .map(|arr| arr.iter().filter_map(Value::as_str).map(str::to_string).collect())
-        .unwrap_or_default();
-
-    let mailbox_ids = item
-        .get("mailboxIds")
-        .and_then(Value::as_object)
-        .map(|m| m.keys().cloned().collect())
-        .unwrap_or_default();
-
-    Ok(MessageDetail {
-        id: item.get("id").and_then(Value::as_str).unwrap_or(email_id).to_string(),
+    MessageDetail {
+        id: item.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
         thread_id: item.get("threadId").and_then(Value::as_str).unwrap_or("").to_string(),
         subject: item
             .get("subject")
@@ -602,15 +900,409 @@ pub async fn get_message_detail(
         from: parse_addresses(item.get("from")),
         to: parse_addresses(item.get("to")),
         cc: parse_addresses(item.get("cc")),
+        bcc: parse_addresses(item.get("bcc")),
         reply_to: parse_addresses(item.get("replyTo")),
         received_at: item.get("receivedAt").and_then(Value::as_str).unwrap_or("").to_string(),
-        message_id,
-        unread: !seen,
-        flagged,
-        mailbox_ids,
+        message_id: parse_string_array(item.get("messageId")),
+        in_reply_to: parse_string_array(item.get("inReplyTo")),
+        references: parse_string_array(item.get("references")),
+        unread: kw.unread,
+        flagged: kw.flagged,
+        pinned: kw.pinned,
+        is_draft: kw.is_draft,
+        categories: kw.categories,
+        mailbox_ids: parse_mailbox_ids(item.get("mailboxIds")),
         html_body: extract_parts("htmlBody"),
         text_body: extract_parts("textBody"),
         attachments,
+        headers: extract_raw_headers(item),
+    }
+}
+
+pub async fn get_message_detail(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    email_id: &str,
+) -> Result<MessageDetail, JmapError> {
+    let resp = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([[
+            "Email/get",
+            {
+                "accountId": session.mail_account_id,
+                "ids": [email_id],
+                "properties": DETAIL_PROPERTIES,
+                "fetchTextBodyValues": true,
+                "fetchHTMLBodyValues": true,
+                "maxBodyValueBytes": 524288
+            },
+            "e0"
+        ]]),
+    )
+    .await?;
+    let (method, body) = find_response(&resp, "e0")?;
+    if method == "error" {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("JMAP Email/get error: {body}"),
+        ));
+    }
+    let item = body
+        .get("list")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .ok_or_else(|| JmapError::err(StatusCode::NOT_FOUND, "Email not found"))?;
+    Ok(parse_message_detail(item))
+}
+
+pub async fn get_thread(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    thread_id: &str,
+) -> Result<Vec<MessageDetail>, JmapError> {
+    let resp = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([
+            [
+                "Thread/get",
+                {
+                    "accountId": session.mail_account_id,
+                    "ids": [thread_id]
+                },
+                "t0"
+            ],
+            [
+                "Email/get",
+                {
+                    "accountId": session.mail_account_id,
+                    "#ids": { "resultOf": "t0", "name": "Thread/get", "path": "/list/*/emailIds" },
+                    "properties": DETAIL_PROPERTIES,
+                    "fetchTextBodyValues": true,
+                    "fetchHTMLBodyValues": true,
+                    "maxBodyValueBytes": 524288
+                },
+                "e0"
+            ]
+        ]),
+    )
+    .await?;
+
+    let (t_method, t_body) = find_response(&resp, "t0")?;
+    if t_method == "error" {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("JMAP Thread/get error: {t_body}"),
+        ));
+    }
+    let found = t_body
+        .get("list")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    if !found {
+        return Err(JmapError::err(StatusCode::NOT_FOUND, "Thread not found"));
+    }
+
+    let (e_method, e_body) = find_response(&resp, "e0")?;
+    if e_method == "error" {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("JMAP Email/get error: {e_body}"),
+        ));
+    }
+
+    let mut messages: Vec<MessageDetail> = e_body
+        .get("list")
+        .and_then(Value::as_array)
+        .map(|arr| arr.iter().map(parse_message_detail).collect())
+        .unwrap_or_default();
+    messages.sort_by(|a, b| a.received_at.cmp(&b.received_at));
+    Ok(messages)
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct BulkActionRequest {
+    pub ids: Vec<String>,
+    pub action: String,
+    #[serde(default)]
+    pub mailbox_id: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub restore_map: Option<HashMap<String, Vec<String>>>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct BulkActionResult {
+    pub affected: usize,
+    pub previous_mailboxes: HashMap<String, Vec<String>>,
+}
+
+fn dedup_clean_ids(ids: &[String], max_count: usize) -> Result<Vec<String>, JmapError> {
+    let mut seen = HashSet::new();
+    let mut out = Vec::new();
+    for raw in ids {
+        let trimmed = raw.trim();
+        if !trimmed.is_empty() && seen.insert(trimmed.to_string()) {
+            out.push(trimmed.to_string());
+        }
+    }
+    if out.is_empty() {
+        return Err(JmapError::err(StatusCode::BAD_REQUEST, "Minimal 1 email id diperlukan"));
+    }
+    if out.len() > max_count {
+        return Err(JmapError::err(
+            StatusCode::BAD_REQUEST,
+            format!("Maksimal {max_count} email per aksi massal"),
+        ));
+    }
+    Ok(out)
+}
+
+async fn resolve_target_mailbox_for_action(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    action: &str,
+    explicit_mailbox_id: Option<&str>,
+) -> Result<String, JmapError> {
+    if action == "move" {
+        return explicit_mailbox_id
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "mailbox_id wajib untuk aksi pindah"));
+    }
+    let mailboxes = get_mailboxes(http, upstream_base, session, username, password).await?;
+    let role = match action {
+        "archive" => "archive",
+        "junk" => "junk",
+        "trash" => "trash",
+        _ => return Err(JmapError::err(StatusCode::BAD_REQUEST, "Aksi folder tidak dikenal")),
+    };
+    let found = mailboxes
+        .iter()
+        .find(|m| m.role.as_deref() == Some(role))
+        .or_else(|| {
+            if role == "junk" {
+                mailboxes.iter().find(|m| {
+                    let n = m.name.to_ascii_lowercase();
+                    n == "junk" || n == "spam"
+                })
+            } else {
+                None
+            }
+        })
+        .ok_or_else(|| {
+            JmapError::err(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("Folder '{role}' tidak tersedia di server mail"),
+            )
+        })?;
+    Ok(found.id.clone())
+}
+
+pub fn build_static_keyword_patch(action: &str, category: Option<&str>) -> Result<Value, JmapError> {
+    match action {
+        "read" => Ok(json!({ "keywords/$seen": true })),
+        "unread" => Ok(json!({ "keywords/$seen": null })),
+        "star" => Ok(json!({ "keywords/$flagged": true })),
+        "unstar" => Ok(json!({ "keywords/$flagged": null })),
+        "pin" => Ok(json!({ "keywords/$pinned": true })),
+        "unpin" => Ok(json!({ "keywords/$pinned": null })),
+        "categorize" | "uncategorize" => {
+            let raw_cat = category.ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "category wajib diisi"))?;
+            let slug = crate::search::sanitize_category_slug(raw_cat)
+                .ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "Format kategori tidak valid"))?;
+            let val = if action == "categorize" {
+                Value::Bool(true)
+            } else {
+                Value::Null
+            };
+            let mut m = Map::new();
+            m.insert(format!("keywords/$cat:{slug}"), val);
+            Ok(Value::Object(m))
+        }
+        _ => Err(JmapError::err(StatusCode::BAD_REQUEST, "Unsupported message action")),
+    }
+}
+
+pub async fn bulk_message_action(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    req: BulkActionRequest,
+) -> Result<BulkActionResult, JmapError> {
+    let ids = dedup_clean_ids(&req.ids, 250)?;
+    let action = req.action.trim();
+    let mut previous_mailboxes: HashMap<String, Vec<String>> = HashMap::new();
+
+    if action == "delete" {
+        let mut destroyed = 0usize;
+        for chunk in ids.chunks(100) {
+            let resp = call_jmap(
+                http,
+                upstream_base,
+                &session.api_path,
+                username,
+                password,
+                json!([[
+                    "Email/set",
+                    {
+                        "accountId": session.mail_account_id,
+                        "destroy": chunk
+                    },
+                    "a0"
+                ]]),
+            )
+            .await?;
+            let (method, body) = find_response(&resp, "a0")?;
+            if method == "error" {
+                return Err(JmapError::err(
+                    StatusCode::BAD_GATEWAY,
+                    format!("Gagal menghapus email: {body}"),
+                ));
+            }
+            destroyed += body
+                .get("destroyed")
+                .and_then(Value::as_array)
+                .map_or(chunk.len(), Vec::len);
+        }
+        return Ok(BulkActionResult {
+            affected: destroyed,
+            previous_mailboxes,
+        });
+    }
+
+    let is_folder_move = matches!(action, "archive" | "junk" | "trash" | "move");
+    if is_folder_move {
+        for chunk in ids.chunks(100) {
+            let snap = call_jmap(
+                http,
+                upstream_base,
+                &session.api_path,
+                username,
+                password,
+                json!([[
+                    "Email/get",
+                    {
+                        "accountId": session.mail_account_id,
+                        "ids": chunk,
+                        "properties": ["id", "mailboxIds"]
+                    },
+                    "s0"
+                ]]),
+            )
+            .await?;
+            if let Ok(("Email/get", s_body)) = find_response(&snap, "s0")
+                && let Some(list) = s_body.get("list").and_then(Value::as_array)
+            {
+                for item in list {
+                    if let Some(eid) = item.get("id").and_then(Value::as_str) {
+                        previous_mailboxes.insert(eid.to_string(), parse_mailbox_ids(item.get("mailboxIds")));
+                    }
+                }
+            }
+        }
+    }
+
+    let uniform_patch = if action == "restore_mailboxes" {
+        None
+    } else if is_folder_move {
+        let target_id = resolve_target_mailbox_for_action(
+            http,
+            upstream_base,
+            session,
+            username,
+            password,
+            action,
+            req.mailbox_id.as_deref(),
+        )
+        .await?;
+        Some(json!({ "mailboxIds": { target_id: true } }))
+    } else {
+        Some(build_static_keyword_patch(action, req.category.as_deref())?)
+    };
+
+    let mut updated = 0usize;
+    for chunk in ids.chunks(100) {
+        let mut update_map = Map::new();
+        for eid in chunk {
+            let patch = if let Some(p) = &uniform_patch {
+                p.clone()
+            } else {
+                let mbs = req
+                    .restore_map
+                    .as_ref()
+                    .and_then(|m| m.get(eid))
+                    .filter(|v| !v.is_empty())
+                    .ok_or_else(|| {
+                        JmapError::err(
+                            StatusCode::BAD_REQUEST,
+                            "restore_map missing original mailboxIds for undo",
+                        )
+                    })?;
+                let mut mb_obj = Map::new();
+                for mb in mbs {
+                    mb_obj.insert(mb.clone(), Value::Bool(true));
+                }
+                json!({ "mailboxIds": Value::Object(mb_obj) })
+            };
+            update_map.insert(eid.clone(), patch);
+        }
+        let resp = call_jmap(
+            http,
+            upstream_base,
+            &session.api_path,
+            username,
+            password,
+            json!([[
+                "Email/set",
+                {
+                    "accountId": session.mail_account_id,
+                    "update": Value::Object(update_map)
+                },
+                "a0"
+            ]]),
+        )
+        .await?;
+        let (method, body) = find_response(&resp, "a0")?;
+        if method == "error" {
+            return Err(JmapError::err(
+                StatusCode::BAD_GATEWAY,
+                format!("JMAP Email/set action failed: {body}"),
+            ));
+        }
+        let not_updated = body.get("notUpdated").and_then(Value::as_object).map_or(0, Map::len);
+        if not_updated == chunk.len() {
+            return Err(JmapError::err(
+                StatusCode::BAD_GATEWAY,
+                format!("JMAP Email/set rejected updates: {body}"),
+            ));
+        }
+        updated += chunk.len().saturating_sub(not_updated);
+    }
+
+    Ok(BulkActionResult {
+        affected: updated,
+        previous_mailboxes,
     })
 }
 
@@ -624,58 +1316,397 @@ pub async fn apply_message_action(
     action: &str,
     target_mailbox_id: Option<&str>,
 ) -> Result<(), JmapError> {
-    if action == "delete" {
-        let resp = call_jmap(
+    bulk_message_action(
+        http,
+        upstream_base,
+        session,
+        username,
+        password,
+        BulkActionRequest {
+            ids: vec![email_id.to_string()],
+            action: action.to_string(),
+            mailbox_id: target_mailbox_id.map(str::to_string),
+            category: None,
+            restore_map: None,
+        },
+    )
+    .await
+    .map(|_| ())
+}
+
+pub async fn mark_mailbox_read(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    mailbox_id: &str,
+) -> Result<usize, JmapError> {
+    let mut total_marked = 0usize;
+    for _ in 0..5 {
+        let q_resp = call_jmap(
             http,
             upstream_base,
             &session.api_path,
             username,
             password,
             json!([[
-                "Email/set",
+                "Email/query",
                 {
                     "accountId": session.mail_account_id,
-                    "destroy": [email_id]
+                    "filter": { "inMailbox": mailbox_id, "notKeyword": "$seen" },
+                    "limit": 200
                 },
-                "a0"
+                "q0"
             ]]),
         )
         .await?;
-        let (method, body) = find_response(&resp, "a0")?;
-        if method == "error" || body.get("notDestroyed").and_then(|n| n.get(email_id)).is_some() {
-            return Err(JmapError::err(StatusCode::BAD_GATEWAY, "Failed to delete email"));
+        let (method, body) = find_response(&q_resp, "q0")?;
+        if method == "error" {
+            return Err(JmapError::err(
+                StatusCode::BAD_GATEWAY,
+                format!("JMAP Email/query failed: {body}"),
+            ));
         }
-        return Ok(());
+        let ids = parse_string_array(body.get("ids"));
+        if ids.is_empty() {
+            break;
+        }
+        let res = bulk_message_action(
+            http,
+            upstream_base,
+            session,
+            username,
+            password,
+            BulkActionRequest {
+                ids,
+                action: "read".to_string(),
+                mailbox_id: None,
+                category: None,
+                restore_map: None,
+            },
+        )
+        .await?;
+        total_marked += res.affected;
+        if res.affected < 200 {
+            break;
+        }
+    }
+    Ok(total_marked)
+}
+
+pub async fn empty_mailbox(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    mailbox_id: &str,
+) -> Result<usize, JmapError> {
+    let mailboxes = get_mailboxes(http, upstream_base, session, username, password).await?;
+    let target = mailboxes
+        .iter()
+        .find(|m| m.id == mailbox_id)
+        .ok_or_else(|| JmapError::err(StatusCode::NOT_FOUND, "Folder tidak ditemukan"))?;
+    if !matches!(target.role.as_deref(), Some("trash" | "junk")) {
+        return Err(JmapError::err(
+            StatusCode::BAD_REQUEST,
+            "Hanya folder Sampah atau Spam yang dapat dikosongkan sekaligus",
+        ));
     }
 
-    let patch = match action {
-        "read" => json!({ "keywords/$seen": true }),
-        "unread" => json!({ "keywords/$seen": null }),
-        "star" => json!({ "keywords/$flagged": true }),
-        "unstar" => json!({ "keywords/$flagged": null }),
-        "archive" | "trash" => {
-            let mailboxes = get_mailboxes(http, upstream_base, session, username, password).await?;
-            let role = if action == "archive" { "archive" } else { "trash" };
-            let target = mailboxes
-                .iter()
-                .find(|m| m.role.as_deref() == Some(role))
-                .ok_or_else(|| {
-                    JmapError::err(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        format!("No '{role}' mailbox on server"),
-                    )
-                })?;
-            json!({ "mailboxIds": { target.id.clone(): true } })
+    let mut total_deleted = 0usize;
+    for _ in 0..10 {
+        let q_resp = call_jmap(
+            http,
+            upstream_base,
+            &session.api_path,
+            username,
+            password,
+            json!([[
+                "Email/query",
+                {
+                    "accountId": session.mail_account_id,
+                    "filter": { "inMailbox": mailbox_id },
+                    "limit": 100
+                },
+                "q0"
+            ]]),
+        )
+        .await?;
+        let (_, q_body) = find_response(&q_resp, "q0")?;
+        let ids = parse_string_array(q_body.get("ids"));
+        if ids.is_empty() {
+            break;
         }
-        "move" => {
-            let mb = target_mailbox_id
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "mailbox_id is required for move"))?;
-            json!({ "mailboxIds": { mb: true } })
+        let res = bulk_message_action(
+            http,
+            upstream_base,
+            session,
+            username,
+            password,
+            BulkActionRequest {
+                ids: ids.clone(),
+                action: "delete".to_string(),
+                mailbox_id: None,
+                category: None,
+                restore_map: None,
+            },
+        )
+        .await?;
+        total_deleted += res.affected;
+        if ids.len() < 100 {
+            break;
         }
-        _ => return Err(JmapError::err(StatusCode::BAD_REQUEST, "Unsupported message action")),
+    }
+    Ok(total_deleted)
+}
+
+pub async fn upload_blob(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+    name: &str,
+    mime_type: &str,
+    bytes: Vec<u8>,
+) -> Result<UploadedBlob, JmapError> {
+    if bytes.is_empty() {
+        return Err(JmapError::err(StatusCode::BAD_REQUEST, "Lampiran kosong"));
+    }
+    let upload_path = session
+        .upload_path
+        .replace("{accountId}", &percent_encode(&session.mail_account_id));
+    let url = format!("{upstream_base}{upload_path}");
+    let res = http
+        .post(&url)
+        .basic_auth(username, Some(password))
+        .header("content-type", mime_type)
+        .body(bytes)
+        .send()
+        .await
+        .map_err(|e| JmapError::err(StatusCode::BAD_GATEWAY, format!("Upload lampiran gagal: {e}")))?;
+
+    if !res.status().is_success() {
+        return Err(JmapError::err(
+            StatusCode::BAD_GATEWAY,
+            format!("Upload lampiran ditolak ({})", res.status()),
+        ));
+    }
+    let raw = res
+        .bytes()
+        .await
+        .map_err(|e| JmapError::err(StatusCode::BAD_GATEWAY, format!("Respons upload tidak valid: {e}")))?;
+    let val: Value = serde_json::from_slice(&raw)
+        .map_err(|e| JmapError::err(StatusCode::BAD_GATEWAY, format!("Respons upload tidak valid: {e}")))?;
+    let blob_id = val
+        .get("blobId")
+        .and_then(Value::as_str)
+        .ok_or_else(|| JmapError::err(StatusCode::BAD_GATEWAY, "JMAP upload tidak mengembalikan blobId"))?
+        .to_string();
+    let size = val.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let actual_type = val.get("type").and_then(Value::as_str).unwrap_or(mime_type).to_string();
+    Ok(UploadedBlob {
+        blob_id,
+        mime_type: actual_type,
+        size,
+        name: name.to_string(),
+    })
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct AttachmentUploadRef {
+    pub blob_id: String,
+    pub name: String,
+    #[serde(default = "default_octet_mime")]
+    pub mime_type: String,
+}
+
+fn default_octet_mime() -> String {
+    "application/octet-stream".to_string()
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SendRequest {
+    #[serde(default)]
+    pub to: Vec<String>,
+    #[serde(default)]
+    pub cc: Vec<String>,
+    #[serde(default)]
+    pub bcc: Vec<String>,
+    #[serde(default)]
+    pub subject: String,
+    #[serde(default)]
+    pub text_body: String,
+    #[serde(default)]
+    pub html_body: Option<String>,
+    #[serde(default)]
+    pub in_reply_to: Option<Vec<String>>,
+    #[serde(default)]
+    pub references: Option<Vec<String>>,
+    #[serde(default)]
+    pub attachments: Vec<AttachmentUploadRef>,
+    #[serde(default)]
+    pub draft_id: Option<String>,
+}
+
+fn clean_address_values(list: &[String]) -> Vec<Value> {
+    list.iter()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && s.contains('@'))
+        .map(|email| json!({ "email": email }))
+        .collect()
+}
+
+pub fn build_jmap_email_object(mailbox_id: &str, from_email: &str, from_name: &str, req: &SendRequest) -> Value {
+    let mut email_obj = Map::new();
+    let mut initial_mbs = Map::new();
+    initial_mbs.insert(mailbox_id.to_string(), Value::Bool(true));
+    email_obj.insert("mailboxIds".to_string(), Value::Object(initial_mbs));
+    email_obj.insert("keywords".to_string(), json!({ "$seen": true, "$draft": true }));
+
+    let sender_name = (!from_name.trim().is_empty()).then_some(from_name.trim());
+    email_obj.insert(
+        "from".to_string(),
+        json!([{ "name": sender_name, "email": from_email }]),
+    );
+
+    let to_addrs = clean_address_values(&req.to);
+    if !to_addrs.is_empty() {
+        email_obj.insert("to".to_string(), Value::Array(to_addrs));
+    }
+    let cc_addrs = clean_address_values(&req.cc);
+    if !cc_addrs.is_empty() {
+        email_obj.insert("cc".to_string(), Value::Array(cc_addrs));
+    }
+    let bcc_addrs = clean_address_values(&req.bcc);
+    if !bcc_addrs.is_empty() {
+        email_obj.insert("bcc".to_string(), Value::Array(bcc_addrs));
+    }
+
+    email_obj.insert("subject".to_string(), Value::String(req.subject.clone()));
+    if let Some(reply_ids) = req.in_reply_to.as_ref().filter(|v| !v.is_empty()) {
+        email_obj.insert("inReplyTo".to_string(), json!(reply_ids));
+    }
+    if let Some(ref_ids) = req.references.as_ref().filter(|v| !v.is_empty()) {
+        email_obj.insert("references".to_string(), json!(ref_ids));
+    }
+
+    let mut body_values = Map::new();
+    body_values.insert(
+        "text".to_string(),
+        json!({ "value": req.text_body, "charset": "utf-8" }),
+    );
+    email_obj.insert(
+        "textBody".to_string(),
+        json!([{ "partId": "text", "type": "text/plain" }]),
+    );
+
+    if let Some(html) = req.html_body.as_ref().filter(|h| !h.trim().is_empty()) {
+        body_values.insert("html".to_string(), json!({ "value": html, "charset": "utf-8" }));
+        email_obj.insert(
+            "htmlBody".to_string(),
+            json!([{ "partId": "html", "type": "text/html" }]),
+        );
+    }
+    email_obj.insert("bodyValues".to_string(), Value::Object(body_values));
+
+    if !req.attachments.is_empty() {
+        let atts: Vec<Value> = req
+            .attachments
+            .iter()
+            .filter(|a| !a.blob_id.trim().is_empty())
+            .map(|a| {
+                json!({
+                    "blobId": a.blob_id,
+                    "type": if a.mime_type.trim().is_empty() { "application/octet-stream" } else { a.mime_type.as_str() },
+                    "name": if a.name.trim().is_empty() { "attachment" } else { a.name.as_str() },
+                    "disposition": "attachment"
+                })
+            })
+            .collect();
+        if !atts.is_empty() {
+            email_obj.insert("attachments".to_string(), Value::Array(atts));
+        }
+    }
+
+    Value::Object(email_obj)
+}
+
+async fn resolve_draft_and_sent_mailboxes(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    username: &str,
+    password: &str,
+) -> Result<(String, Option<String>, Option<String>), JmapError> {
+    let meta = call_jmap(
+        http,
+        upstream_base,
+        &session.api_path,
+        username,
+        password,
+        json!([
+            [
+                "Mailbox/get",
+                { "accountId": session.mail_account_id, "properties": ["id", "role"] },
+                "mb0"
+            ],
+            [
+                "Identity/get",
+                { "accountId": session.submission_account_id },
+                "id0"
+            ]
+        ]),
+    )
+    .await?;
+
+    let (_, mb_body) = find_response(&meta, "mb0")?;
+    let mailboxes = mb_body.get("list").and_then(Value::as_array);
+    let find_mb = |role: &str| -> Option<String> {
+        mailboxes?.iter().find_map(|m| {
+            (m.get("role").and_then(Value::as_str) == Some(role))
+                .then(|| m.get("id").and_then(Value::as_str).map(str::to_string))
+                .flatten()
+        })
     };
+    let drafts_id = find_mb("drafts")
+        .or_else(|| find_mb("sent"))
+        .or_else(|| find_mb("inbox"))
+        .ok_or_else(|| JmapError::err(StatusCode::BAD_GATEWAY, "No writable mailbox found"))?;
+    let sent_id = find_mb("sent");
+    let (_, id_body) = find_response(&meta, "id0")?;
+    let identity_id = id_body
+        .get("list")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(|i| i.get("id").and_then(Value::as_str))
+        .map(str::to_string);
+
+    Ok((drafts_id, sent_id, identity_id))
+}
+
+pub async fn save_draft(
+    http: &reqwest::Client,
+    upstream_base: &str,
+    session: &JmapSession,
+    from_email: &str,
+    from_name: &str,
+    username: &str,
+    password: &str,
+    req: SendRequest,
+) -> Result<String, JmapError> {
+    let (drafts_id, _, _) = resolve_draft_and_sent_mailboxes(http, upstream_base, session, username, password).await?;
+    let email_obj = build_jmap_email_object(&drafts_id, from_email, from_name, &req);
+
+    let mut set_args = json!({
+        "accountId": session.mail_account_id,
+        "create": { "draft1": email_obj }
+    });
+    if let Some(old_id) = req.draft_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        set_args["destroy"] = json!([old_id]);
+    }
 
     let resp = call_jmap(
         http,
@@ -683,35 +1714,23 @@ pub async fn apply_message_action(
         &session.api_path,
         username,
         password,
-        json!([[
-            "Email/set",
-            {
-                "accountId": session.mail_account_id,
-                "update": { (email_id): patch }
-            },
-            "a0"
-        ]]),
+        json!([["Email/set", set_args, "c0"]]),
     )
     .await?;
-    let (method, body) = find_response(&resp, "a0")?;
-    if method == "error" || body.get("notUpdated").and_then(|n| n.get(email_id)).is_some() {
+    let (c_method, c_body) = find_response(&resp, "c0")?;
+    if c_method == "error" || c_body.get("notCreated").and_then(|n| n.get("draft1")).is_some() {
         return Err(JmapError::err(
             StatusCode::BAD_GATEWAY,
-            format!("JMAP Email/set action failed: {body}"),
+            format!("Gagal menyimpan draf: {c_body}"),
         ));
     }
-    Ok(())
-}
-
-#[derive(Deserialize)]
-pub struct SendRequest {
-    pub to: Vec<String>,
-    #[serde(default)]
-    pub cc: Vec<String>,
-    pub subject: String,
-    pub text_body: String,
-    #[serde(default)]
-    pub in_reply_to: Option<Vec<String>>,
+    Ok(c_body
+        .get("created")
+        .and_then(|c| c.get("draft1"))
+        .and_then(|d| d.get("id"))
+        .and_then(Value::as_str)
+        .unwrap_or("draft")
+        .to_string())
 }
 
 pub async fn send_email(
@@ -724,21 +1743,15 @@ pub async fn send_email(
     password: &str,
     req: SendRequest,
 ) -> Result<String, JmapError> {
-    let clean_addrs = |list: Vec<String>| -> Vec<Value> {
-        list.into_iter()
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty() && s.contains('@'))
-            .map(|email| json!({ "email": email }))
-            .collect()
-    };
-    let to_addrs = clean_addrs(req.to);
-    if to_addrs.is_empty() {
+    if clean_address_values(&req.to).is_empty()
+        && clean_address_values(&req.cc).is_empty()
+        && clean_address_values(&req.bcc).is_empty()
+    {
         return Err(JmapError::err(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "At least one valid recipient email in 'to' is required",
+            "Minimal satu alamat penerima yang valid wajib diisi",
         ));
     }
-    let cc_addrs = clean_addrs(req.cc);
 
     let meta = call_jmap(
         http,
@@ -792,40 +1805,23 @@ pub async fn send_email(
         .ok_or_else(|| JmapError::err(StatusCode::UNPROCESSABLE_ENTITY, "No sending JMAP identity available"))?
         .to_string();
 
-    let mut email_obj = serde_json::Map::new();
-    let mut initial_mbs = serde_json::Map::new();
-    initial_mbs.insert(drafts_id.clone(), Value::Bool(true));
-    email_obj.insert("mailboxIds".to_string(), Value::Object(initial_mbs));
-    email_obj.insert("keywords".to_string(), json!({ "$seen": true, "$draft": true }));
-    let sender_name = (!from_name.trim().is_empty()).then_some(from_name.trim());
-    email_obj.insert(
-        "from".to_string(),
-        json!([{ "name": sender_name, "email": from_email }]),
-    );
-    email_obj.insert("to".to_string(), Value::Array(to_addrs));
-    if !cc_addrs.is_empty() {
-        email_obj.insert("cc".to_string(), Value::Array(cc_addrs));
-    }
-    email_obj.insert("subject".to_string(), Value::String(req.subject));
-    if let Some(reply_ids) = req.in_reply_to.filter(|v| !v.is_empty()) {
-        email_obj.insert("inReplyTo".to_string(), json!(reply_ids));
-    }
-    email_obj.insert(
-        "bodyValues".to_string(),
-        json!({ "body": { "value": req.text_body, "charset": "utf-8" } }),
-    );
-    email_obj.insert(
-        "textBody".to_string(),
-        json!([{ "partId": "body", "type": "text/plain" }]),
-    );
+    let email_obj = build_jmap_email_object(&drafts_id, from_email, from_name, &req);
 
-    let mut on_success_patch = serde_json::Map::new();
+    let mut on_success_patch = Map::new();
     on_success_patch.insert("keywords/$draft".to_string(), Value::Null);
     if let Some(sid) = sent_id
         && sid != drafts_id
     {
         on_success_patch.insert(format!("mailboxIds/{drafts_id}"), Value::Null);
         on_success_patch.insert(format!("mailboxIds/{sid}"), Value::Bool(true));
+    }
+
+    let mut email_set = json!({
+        "accountId": session.mail_account_id,
+        "create": { "draft1": email_obj }
+    });
+    if let Some(old_draft) = req.draft_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        email_set["destroy"] = json!([old_draft]);
     }
 
     let send_resp = call_jmap(
@@ -835,14 +1831,7 @@ pub async fn send_email(
         username,
         password,
         json!([
-            [
-                "Email/set",
-                {
-                    "accountId": session.mail_account_id,
-                    "create": { "draft1": Value::Object(email_obj) }
-                },
-                "c0"
-            ],
+            ["Email/set", email_set, "c0"],
             [
                 "EmailSubmission/set",
                 {
@@ -878,14 +1867,13 @@ pub async fn send_email(
         ));
     }
 
-    let created_id = c_body
+    Ok(c_body
         .get("created")
         .and_then(|c| c.get("draft1"))
         .and_then(|d| d.get("id"))
         .and_then(Value::as_str)
         .unwrap_or("sent")
-        .to_string();
-    Ok(created_id)
+        .to_string())
 }
 
 pub async fn download_blob(
@@ -944,5 +1932,38 @@ mod tests {
         assert_eq!(percent_encode("report 2026+final.pdf"), "report%202026%2Bfinal.pdf");
         assert!(mailbox_sort_rank(Some("inbox")) < mailbox_sort_rank(Some("sent")));
         assert!(mailbox_sort_rank(Some("trash")) < mailbox_sort_rank(None));
+    }
+
+    #[test]
+    fn builds_rich_email_object_and_validates_bulk_ids() {
+        let req = SendRequest {
+            to: vec!["alice@circleit.dev".into()],
+            cc: vec![],
+            bcc: vec!["audit@circleit.dev".into()],
+            subject: "Invoice".into(),
+            text_body: "Plain body".into(),
+            html_body: Some("<p>Rich body</p>".into()),
+            in_reply_to: Some(vec!["<id1@circleit.dev>".into()]),
+            references: None,
+            attachments: vec![AttachmentUploadRef {
+                blob_id: "b1".into(),
+                name: "inv.pdf".into(),
+                mime_type: "application/pdf".into(),
+            }],
+            draft_id: None,
+        };
+        let built = build_jmap_email_object("drafts", "billing@circleit.dev", "Billing", &req);
+        assert_eq!(built["bcc"][0]["email"], "audit@circleit.dev");
+        assert_eq!(built["htmlBody"][0]["partId"], "html");
+        assert_eq!(built["attachments"][0]["blobId"], "b1");
+
+        let deduped = dedup_clean_ids(&["a".into(), "a".into(), " b ".into()], 250).unwrap();
+        assert_eq!(deduped, vec!["a", "b"]);
+        assert!(dedup_clean_ids(&[], 250).is_err());
+
+        let pin_patch = build_static_keyword_patch("pin", None).unwrap();
+        assert_eq!(pin_patch["keywords/$pinned"], true);
+        let cat_patch = build_static_keyword_patch("categorize", Some("Keuangan")).unwrap();
+        assert_eq!(cat_patch["keywords/$cat:keuangan"], true);
     }
 }
