@@ -44,6 +44,7 @@ services:
       PULSAR_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_pulsar
       SATURN_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_saturn
       MERCURY_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_mercury
+      VENUS_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_venus
       ORBIT_AUTO_CREATE_DB: ${ORBIT_AUTO_CREATE_DB:-1}
       BIND: 0.0.0.0:3000
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
@@ -52,6 +53,8 @@ services:
       SECRET_KEY_BASE: ${SECRET_KEY:?SECRET_KEY must be set}
       PULSAR_WEB_DIR: /srv/orbit/web/pulsar/build/client
       SATURN_WEB_DIR: /srv/orbit/web/saturn
+      VENUS_WEB_DIR: /srv/orbit/web/venus/build/client
+      VENUS_COLLECT_API_ENDPOINT: /venus/api/send
       MERCURY_JMAP_URL: http://mercury:8080
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn

@@ -23,12 +23,14 @@ pub const STANDARD_PREFIX: &str = "db_orbit_";
 pub const DEFAULT_PULSAR_DB: &str = "db_orbit_pulsar";
 pub const DEFAULT_SATURN_DB: &str = "db_orbit_saturn";
 pub const DEFAULT_MERCURY_DB: &str = "db_orbit_mercury";
+pub const DEFAULT_VENUS_DB: &str = "db_orbit_venus";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DbMeta {
     pub pulsar_name: String,
     pub saturn_name: String,
     pub mercury_name: String,
+    pub venus_name: String,
     pub auto_create: bool,
 }
 
@@ -38,6 +40,7 @@ impl Default for DbMeta {
             pulsar_name: DEFAULT_PULSAR_DB.to_string(),
             saturn_name: DEFAULT_SATURN_DB.to_string(),
             mercury_name: DEFAULT_MERCURY_DB.to_string(),
+            venus_name: DEFAULT_VENUS_DB.to_string(),
             auto_create: true,
         }
     }
@@ -48,6 +51,7 @@ pub struct DbTargets {
     pub pulsar_url: String,
     pub saturn_url: String,
     pub mercury_url: String,
+    pub venus_url: String,
     pub auto_create: bool,
     pub meta: DbMeta,
 }
@@ -75,6 +79,11 @@ impl DbTargets {
                 .map(|b| replace_url_database(b, DEFAULT_MERCURY_DB))
                 .unwrap_or_else(|| derive_mercury_url(&pulsar_url))
         });
+        let venus_url = non_empty("VENUS_DATABASE_URL").unwrap_or_else(|| {
+            base.as_deref()
+                .map(|b| replace_url_database(b, DEFAULT_VENUS_DB))
+                .unwrap_or_else(|| replace_url_database(&pulsar_url, DEFAULT_VENUS_DB))
+        });
         let auto_create = non_empty("ORBIT_AUTO_CREATE_DB")
             .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
             .unwrap_or(true);
@@ -83,6 +92,7 @@ impl DbTargets {
             pulsar_name: extract_db_name(&pulsar_url).unwrap_or_else(|| DEFAULT_PULSAR_DB.to_string()),
             saturn_name: extract_db_name(&saturn_url).unwrap_or_else(|| DEFAULT_SATURN_DB.to_string()),
             mercury_name: extract_db_name(&mercury_url).unwrap_or_else(|| DEFAULT_MERCURY_DB.to_string()),
+            venus_name: extract_db_name(&venus_url).unwrap_or_else(|| DEFAULT_VENUS_DB.to_string()),
             auto_create,
         };
 
@@ -90,6 +100,7 @@ impl DbTargets {
             pulsar_url,
             saturn_url,
             mercury_url,
+            venus_url,
             auto_create,
             meta,
         }
@@ -208,12 +219,13 @@ async fn ensure_one_database(url: &str, require_pgvector: bool) -> anyhow::Resul
     Ok(())
 }
 
-/// Ensures `db_orbit_pulsar` (+ pgvector), `db_orbit_saturn`, and empty `db_orbit_mercury` exist.
+/// Ensures `db_orbit_pulsar` (+ pgvector), `db_orbit_saturn`, empty `db_orbit_mercury`, and `db_orbit_venus` exist.
 pub async fn ensure_databases(targets: &DbTargets) -> anyhow::Result<()> {
     ensure_one_database(&targets.pulsar_url, true).await?;
     ensure_one_database(&targets.saturn_url, false).await?;
     // Leave Mercury DB completely empty (no tables/migrations) so Stalwart owns schema bootstrap/import.
     ensure_one_database(&targets.mercury_url, false).await?;
+    ensure_one_database(&targets.venus_url, false).await?;
     Ok(())
 }
 
@@ -295,6 +307,7 @@ pub(crate) async fn get_databases(
         st.db_meta.pulsar_name.clone(),
         st.db_meta.saturn_name.clone(),
         st.db_meta.mercury_name.clone(),
+        st.db_meta.venus_name.clone(),
     ];
 
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
@@ -311,16 +324,18 @@ pub(crate) async fn get_databases(
 
     let size_map: HashMap<String, (i64, String)> = rows.into_iter().map(|(n, b, p)| (n, (b, p))).collect();
 
-    let (p_probe, s_probe, m_probe) = tokio::join!(
+    let (p_probe, s_probe, m_probe, v_probe) = tokio::join!(
         probe_pool(Some(&st.pulsar.db), size_map.contains_key(&st.db_meta.pulsar_name)),
         probe_pool(Some(&st.saturn.db), size_map.contains_key(&st.db_meta.saturn_name)),
         probe_pool(st.mercury.db.as_ref(), size_map.contains_key(&st.db_meta.mercury_name)),
+        probe_pool(Some(&st.venus.db), size_map.contains_key(&st.db_meta.venus_name)),
     );
 
     let entries = [
         ("pulsar", "Pulsar · CS Desk", &st.db_meta.pulsar_name, p_probe),
         ("saturn", "Saturn · Backlog", &st.db_meta.saturn_name, s_probe),
         ("mercury", "Mercury · Mail", &st.db_meta.mercury_name, m_probe),
+        ("venus", "Venus · Analytics", &st.db_meta.venus_name, v_probe),
     ];
 
     let mut total_bytes: i64 = 0;
@@ -411,6 +426,7 @@ mod tests {
         assert_eq!(t.meta.pulsar_name, "db_orbit_pulsar");
         assert_eq!(t.meta.saturn_name, "db_orbit_saturn");
         assert_eq!(t.meta.mercury_name, "db_orbit_mercury");
+        assert_eq!(t.meta.venus_name, "db_orbit_venus");
         assert!(t.auto_create);
 
         let from_base = DbTargets::from_lookup(|k| match k {
@@ -429,6 +445,10 @@ mod tests {
         assert_eq!(
             from_base.mercury_url,
             "postgres://orbit:pw@db.internal:5432/db_orbit_mercury"
+        );
+        assert_eq!(
+            from_base.venus_url,
+            "postgres://orbit:pw@db.internal:5432/db_orbit_venus"
         );
         assert!(!from_base.auto_create);
     }

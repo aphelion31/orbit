@@ -1,0 +1,181 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Copperplate Antique Gold Theme (ADR-007) */
+:root {
+  --bg-canvas: #faf7f1;
+  --bg-card: #ffffff;
+  --bg-muted: #f5efe4;
+  --bg-hover: #efe7d8;
+  --border-subtle: #e7dfce;
+  --ink-primary: #14120f;
+  --ink-secondary: #5c5447;
+  --ink-muted: #847a6a;
+  --accent: #c89228;
+  --accent-hover: #b37e1e;
+  --accent-active: #966615;
+  --accent-light: #dfab3f;
+  --accent-soft: rgba(200, 146, 40, 0.14);
+  --chart-primary: #c89228;
+  --chart-secondary: #e3b963;
+  --chart-tertiary: #8f6518;
+  --positive: #15803d;
+  --positive-soft: rgba(21, 128, 61, 0.12);
+  --negative: #b91c1c;
+  --negative-soft: rgba(185, 28, 28, 0.12);
+}
+
+.dark {
+  --bg-canvas: #0d0c0a;
+  --bg-card: #151310;
+  --bg-muted: #1e1b16;
+  --bg-hover: #26221c;
+  --border-subtle: #2c2720;
+  --ink-primary: #f5efe4;
+  --ink-secondary: #b8ae9c;
+  --ink-muted: #8c8272;
+  --accent: #c89228;
+  --accent-hover: #dfab3f;
+  --accent-active: #e8bc5e;
+  --accent-light: #e3b963;
+  --accent-soft: rgba(200, 146, 40, 0.18);
+  --chart-primary: #c89228;
+  --chart-secondary: #e3b963;
+  --chart-tertiary: #7a5615;
+  --positive: #4ade80;
+  --positive-soft: rgba(74, 222, 128, 0.14);
+  --negative: #f87171;
+  --negative-soft: rgba(248, 113, 113, 0.14);
+}
+
+* {
+  border-color: var(--border-subtle);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.venus-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+}
+
+.venus-btn-primary {
+  background-color: var(--accent);
+  color: #14120f;
+  font-weight: 600;
+  transition: background-color 0.15s ease;
+}
+
+.venus-btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.venus-btn-primary:active {
+  background-color: var(--accent-active);
+}
+
+.venus-input {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+  border-radius: 8px;
+}
+
+.venus-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+@keyframes orbitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbit-loader {
+  --orbit-loader-bg: var(--bg-canvas);
+  --orbit-loader-fg: var(--ink-secondary);
+  --orbit-loader-accent: #2e9b78;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-height: 100dvh;
+  width: 100%;
+  background: var(--orbit-loader-bg);
+  color: var(--orbit-loader-fg);
+}
+
+.orbit-loader-badge {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+
+.orbit-loader-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 2px solid color-mix(in srgb, var(--orbit-loader-accent) 22%, transparent);
+  border-top-color: var(--orbit-loader-accent);
+  animation: orbitSpin 0.85s cubic-bezier(0.45, 0.15, 0.55, 0.85) infinite;
+}
+
+.orbit-loader-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+}
+
+.orbit-loader-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.orbit-floating-hub {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  z-index: 40;
+  width: 38px;
+  height: 38px;
+  border-radius: 9999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: 0 8px 22px rgba(46, 155, 120, 0.32);
+  backdrop-filter: blur(8px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  transition: transform 140ms ease;
+}
+
+.orbit-floating-hub:hover {
+  transform: translateY(-1px) scale(1.05);
+}
+
+.orbit-floating-hub img {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: block;
+}

@@ -8,9 +8,11 @@ PORT="${PORT:-38421}"
 BASE="http://127.0.0.1:${PORT}"
 P_DB="${P_DB:-orbit_pulsar_smoke_$$}"
 S_DB="${S_DB:-orbit_saturn_smoke_$$}"
+V_DB="${V_DB:-orbit_venus_smoke_$$}"
 PG_BASE="${PG_BASE:-postgres://localhost}"
 P_URL="${PG_BASE}/${P_DB}"
 S_URL="${PG_BASE}/${S_DB}"
+V_URL="${PG_BASE}/${V_DB}"
 EMAIL="admin@orbit.local"
 PASS="OrbitPass123!"
 ORG="OrbitCo"
@@ -30,6 +32,7 @@ cleanup() {
   rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$V_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -40,12 +43,14 @@ fail() {
   exit 1
 }
 
-echo "==> Creating temporary databases $P_DB & $S_DB"
+echo "==> Creating temporary databases $P_DB, $S_DB & $V_DB"
 createdb "$P_DB"
 createdb "$S_DB"
+createdb "$V_DB"
 
 export PULSAR_DATABASE_URL="$P_URL"
 export SATURN_DATABASE_URL="$S_URL"
+export VENUS_DATABASE_URL="$V_URL"
 export FRONTEND_URL="$BASE"
 export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
@@ -53,6 +58,8 @@ export SECRET_KEY="orbit-smoke-secret-key"
 export SECRET_KEY_BASE="orbit-smoke-secret-key-base"
 export PULSAR_WEB_DIR="$ROOT/web/pulsar/build/client"
 export SATURN_WEB_DIR="$ROOT/web/saturn"
+export VENUS_WEB_DIR="$ROOT/web/venus/build/client"
+export VENUS_COLLECT_API_ENDPOINT="/venus/api/send"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_smoke"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_smoke"
 export WA_WEB_DISABLE_CONNECT=1
@@ -89,14 +96,17 @@ python3 - <<'PY' "$HEALTH"
 import sys, json
 h = json.loads(sys.argv[1])
 assert h.get("status") == "OK", h
-assert h.get("pulsar") == "ok" and h.get("saturn") == "ok", h
+assert h.get("pulsar") == "ok" and h.get("saturn") == "ok" and h.get("venus") == "ok", h
 print("✔ /health OK:", h)
 PY
 
 curl -sf "$BASE/pulsar/" | grep -qi "<!doctype html" || fail "GET /pulsar/ missing HTML"
+VENUS_SCRIPT=$(curl -sf "$BASE/venus/script.js") || fail "GET /venus/script.js failed"
+[[ "$VENUS_SCRIPT" == *"/venus/api/send"* ]] || fail "GET /venus/script.js missing /venus/api/send"
+[[ "$VENUS_SCRIPT" != *"__COLLECT_API_"* ]] || fail "GET /venus/script.js still contains placeholder"
 ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
 [[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/master/|/master/)$ ]] || fail "Expected 30x -> /master/ on GET /, got: $ROOT_LOC"
-for p_enc in "master/:%2Fmaster%2F" "mercury/:%2Fmercury%2F" "saturn/:%2Fsaturn%2F"; do
+for p_enc in "master/:%2Fmaster%2F" "mercury/:%2Fmercury%2F" "saturn/:%2Fsaturn%2F" "venus/:%2Fvenus%2F"; do
   p="${p_enc%%:*}"
   enc="${p_enc#*:}"
   ANON_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/$p")
@@ -140,10 +150,14 @@ MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
 [[ "$MASTER_HTML" == *"/pulsar/"* ]] || fail "Authenticated GET /master/ missing /pulsar/ link"
 [[ "$MASTER_HTML" == *"/saturn/"* ]] || fail "Authenticated GET /master/ missing /saturn/ link"
 [[ "$MASTER_HTML" == *"/mercury/"* ]] || fail "Authenticated GET /master/ missing /mercury/ link"
+[[ "$MASTER_HTML" == *"/venus/"* ]] || fail "Authenticated GET /master/ missing /venus/ link"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/databases" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
-assert len(d["databases"]) == 3 and d.get("user", {}).get("email"), d'
+assert len(d["databases"]) == 4 and d.get("user", {}).get("email"), d'
+VENUS_SSO=$(curl -sf -b "$JAR" -X POST "$BASE/api/v1/orbit/auth/exchange_venus") || fail "POST /api/v1/orbit/auth/exchange_venus failed"
+VENUS_TOKEN=$(python3 -c 'import sys,json;print(json.loads(sys.argv[1])["token"])' "$VENUS_SSO")
+curl -sf -X POST -H "Authorization: Bearer $VENUS_TOKEN" "$BASE/venus/api/auth/verify" | grep -q '"username"' || fail "POST /venus/api/auth/verify with Orbit SSO token failed"
 curl -sf "${AUTH[@]}" "$BASE/api/v1/orbit/databases" >/dev/null || fail "Token-authed GET /api/v1/orbit/databases failed"
 SATURN_HTML=$(curl -sf -b "$JAR" "$BASE/saturn/") || fail "Authenticated GET /saturn/ failed"
 [[ "$SATURN_HTML" == *"Saturn"* ]] || fail "Authenticated GET /saturn/ missing Saturn HTML"

@@ -7,6 +7,13 @@ RUN bun install --frozen-lockfile
 COPY web/pulsar .
 RUN bun run typecheck && bun run build
 
+FROM oven/bun:1.4.4-slim AS venus-web-builder
+WORKDIR /app/web/venus
+COPY web/venus/package.json web/venus/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/venus .
+RUN bun run typecheck && bun run build
+
 FROM rust:1-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake make g++ pkg-config \
@@ -34,6 +41,7 @@ RUN apt-get update \
 WORKDIR /srv/orbit
 COPY --from=builder /usr/local/bin/orbit-built /usr/local/bin/orbit
 COPY --from=web-builder /app/web/pulsar/build/client /srv/orbit/web/pulsar/build/client
+COPY --from=venus-web-builder /app/web/venus/build/client /srv/orbit/web/venus/build/client
 COPY web/saturn /srv/orbit/web/saturn
 RUN install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn \
     && chown -R circleit:circleit /srv/orbit
@@ -43,6 +51,7 @@ ENV HOME=/home/circleit \
     BIND=0.0.0.0:3000 \
     PULSAR_WEB_DIR=/srv/orbit/web/pulsar/build/client \
     SATURN_WEB_DIR=/srv/orbit/web/saturn \
+    VENUS_WEB_DIR=/srv/orbit/web/venus/build/client \
     PULSAR_STORAGE_DIR=/data/storage/pulsar \
     SATURN_STORAGE_DIR=/data/storage/saturn \
     RUST_LOG=info,tower_http=warn

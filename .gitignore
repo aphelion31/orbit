@@ -8,4 +8,8 @@ web/pulsar/build/
 web/pulsar/.react-router/
 web/pulsar/.turbo/
 web/pulsar/dist/
+web/venus/node_modules/
+web/venus/build/
+web/venus/.react-router/
+web/venus/dist/
 web/mercury/
