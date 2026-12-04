@@ -253,8 +253,14 @@ pub fn build_config_from_env(
         trusted_proxy_presets: env_csv("TRUSTED_PROXY_PRESETS"),
         num_proxies: env_first(&["NUM_PROXIES"]).and_then(|v| v.parse::<usize>().ok()),
         trusted_proxies: env_csv("TRUSTED_PROXIES"),
-        geolite_db_path: env_first(&["GEOLITE_DB_PATH", "MAXMIND_DATABASE", "MAXMIND_CITY_DB"]),
-        geolite_asn_db_path: env_first(&["GEOLITE_ASN_DB_PATH", "MAXMIND_ASN_DATABASE", "MAXMIND_ASN_DB"]),
+        veyra_base_url: env_first(&[
+            "VENUS_VEYRA_BASE_URL",
+            "VEYRA_BASE_URL",
+            "IPLOCATE_BASE_URL",
+            "GEOIP_URL",
+        ])
+        .map(|v| v.trim_end_matches('/').to_string()),
+        veyra_api_key: env_first(&["VENUS_VEYRA_API_KEY", "VEYRA_API_KEY", "IPLOCATE_API_KEY"]),
         salt_rotation: env_first(&["SALT_ROTATION"]).unwrap_or_else(|| "month".to_string()),
         tracker_script_names: env_csv("TRACKER_SCRIPT_NAME"),
         collect_api_endpoint: Some(
@@ -295,8 +301,8 @@ mod tests {
             trusted_proxy_presets: vec![],
             num_proxies: Some(1),
             trusted_proxies: vec![],
-            geolite_db_path: None,
-            geolite_asn_db_path: None,
+            veyra_base_url: None,
+            veyra_api_key: None,
             salt_rotation: "month".into(),
             tracker_script_names: vec![],
             collect_api_endpoint: Some("/venus/api/send".into()),

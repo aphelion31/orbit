@@ -22,7 +22,7 @@ pub struct ClientInfo {
     pub city: Option<String>,
 }
 
-/// Geographic location resolved from CDN headers or MaxMind City DB.
+/// Geographic location resolved from CDN headers or Veyra GeoIP service.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GeoLocation {
     pub country: Option<String>,
@@ -287,20 +287,23 @@ pub fn has_blocked_ip(ip: &str, ignore_ips: &[String]) -> bool {
 }
 
 /// Return true if IP's ASN matches `IGNORE_ASN`.
-pub fn is_ignored_asn(ip: &str, geoip: &GeoIpState, ignore_asns: &[String]) -> bool {
+pub async fn is_ignored_asn(ip: &str, geoip: &GeoIpState, ignore_asns: &[String]) -> bool {
     if ignore_asns.is_empty() {
         return false;
     }
-    let Some(reader) = geoip.asn.as_ref() else {
+    let Some(veyra) = geoip.veyra.as_ref() else {
         return false;
     };
     let Ok(parsed) = ip.parse::<IpAddr>() else {
         return false;
     };
-    let Ok(asn) = reader.lookup::<maxminddb::geoip2::Asn<'_>>(parsed) else {
+    if is_local_ip(parsed) {
+        return false;
+    }
+    let Some(record) = veyra.lookup(parsed).await else {
         return false;
     };
-    let Some(num) = asn.autonomous_system_number else {
+    let Some(num) = record.asn else {
         return false;
     };
     ignore_asns.iter().any(|entry| {
@@ -345,8 +348,8 @@ fn decode_city_value(raw: &str) -> String {
     }
 }
 
-/// Resolve country/region/city from CDN headers or loaded MaxMind City DB.
-pub fn get_location(ip: &str, headers: &HeaderMap, config: &Config, geoip: &GeoIpState) -> Option<GeoLocation> {
+/// Resolve country/region/city from CDN headers or Veyra GeoIP service.
+pub async fn get_location(ip: &str, headers: &HeaderMap, config: &Config, geoip: &GeoIpState) -> Option<GeoLocation> {
     let clean_ip = strip_port(ip);
     let parsed = clean_ip.parse::<IpAddr>().ok()?;
     if is_local_ip(parsed) {
@@ -367,27 +370,18 @@ pub fn get_location(ip: &str, headers: &HeaderMap, config: &Config, geoip: &GeoI
         }
     }
 
-    let reader = geoip.city.as_ref()?;
-    let result = reader.lookup::<maxminddb::geoip2::City<'_>>(parsed).ok()?;
-    let country = result
-        .country
-        .as_ref()
-        .and_then(|c| c.iso_code)
-        .and_then(|c| clean_opt_str(Some(&c.to_uppercase()), 2));
-    let sub_iso = result
-        .subdivisions
-        .as_ref()
-        .and_then(|subs| subs.first())
-        .and_then(|s| s.iso_code);
-    let region = format_region_code(country.as_deref(), sub_iso);
-    let city = result
-        .city
-        .as_ref()
-        .and_then(|c| c.names.as_ref())
-        .and_then(|names| names.get("en").copied())
-        .and_then(|c| clean_opt_str(Some(c), 50));
-
-    Some(GeoLocation { country, region, city })
+    let veyra = geoip.veyra.as_ref()?;
+    let record = veyra.lookup(parsed).await?;
+    let country = record.country;
+    let region = match (country.as_deref(), record.region) {
+        (Some(cc), Some(r)) if !r.contains('-') && r.len() <= 3 => format_region_code(Some(cc), Some(&r)),
+        (_, r) => r,
+    };
+    Some(GeoLocation {
+        country,
+        region,
+        city: record.city,
+    })
 }
 
 /// Return true if User-Agent matches common automated crawlers, headless browsers, or HTTP clients.
@@ -531,7 +525,7 @@ pub fn get_device(ua: &str, screen: Option<&str>) -> Option<String> {
 }
 
 /// Resolve complete client info from headers, IP, screen resolution, and GeoIP state.
-pub fn get_client_info(
+pub async fn get_client_info(
     headers: &HeaderMap,
     ip: &str,
     screen: Option<&str>,
@@ -539,7 +533,7 @@ pub fn get_client_info(
     geoip: &GeoIpState,
 ) -> ClientInfo {
     let user_agent = header_str(headers, "user-agent").unwrap_or_default();
-    let location = get_location(ip, headers, config, geoip);
+    let location = get_location(ip, headers, config, geoip).await;
     ClientInfo {
         browser: detect_browser(&user_agent),
         os: detect_os(&user_agent),
@@ -575,8 +569,8 @@ mod tests {
             trusted_proxy_presets: vec!["nginx".to_string()],
             num_proxies: None,
             trusted_proxies: Vec::new(),
-            geolite_db_path: None,
-            geolite_asn_db_path: None,
+            veyra_base_url: None,
+            veyra_api_key: None,
             salt_rotation: "month".to_string(),
             tracker_script_names: Vec::new(),
             collect_api_endpoint: None,
@@ -593,8 +587,8 @@ mod tests {
         assert_eq!(get_ip_address(&headers, None, &cfg), "203.0.113.5");
     }
 
-    #[test]
-    fn resolves_provider_headers_and_skips_local_ips() {
+    #[tokio::test]
+    async fn resolves_provider_headers_and_skips_local_ips() {
         let mut headers = HeaderMap::new();
         headers.insert("cf-ipcountry", "id".parse().unwrap());
         headers.insert("cf-region-code", "JK".parse().unwrap());
@@ -602,11 +596,93 @@ mod tests {
         let cfg = test_config();
         let geo = GeoIpState::default();
 
-        assert!(get_location("127.0.0.1", &headers, &cfg, &geo).is_none());
-        let loc = get_location("203.0.113.5", &headers, &cfg, &geo).expect("location");
+        assert!(get_location("127.0.0.1", &headers, &cfg, &geo).await.is_none());
+        let loc = get_location("203.0.113.5", &headers, &cfg, &geo)
+            .await
+            .expect("location");
         assert_eq!(loc.country.as_deref(), Some("ID"));
         assert_eq!(loc.region.as_deref(), Some("ID-JK"));
         assert_eq!(loc.city.as_deref(), Some("Jakarta"));
+    }
+
+    #[test]
+    fn parses_veyra_lookup_and_cit_payloads() {
+        let lookup_json = serde_json::json!({
+            "country_code": "ID",
+            "subdivision": "East Java",
+            "city": "Surabaya",
+            "asn": { "asn": "AS7713", "name": "PT Telekomunikasi Indonesia" }
+        });
+        let r1 = crate::common::parse_veyra_response(&lookup_json).expect("lookup record");
+        assert_eq!(r1.country.as_deref(), Some("ID"));
+        assert_eq!(r1.region.as_deref(), Some("East Java"));
+        assert_eq!(r1.city.as_deref(), Some("Surabaya"));
+        assert_eq!(r1.asn, Some(7713));
+
+        let cit_json = serde_json::json!({
+            "country": "us",
+            "stateprov": "CA",
+            "city": "Mountain View",
+            "asn": 15169
+        });
+        let r2 = crate::common::parse_veyra_response(&cit_json).expect("cit record");
+        assert_eq!(r2.country.as_deref(), Some("US"));
+        assert_eq!(r2.region.as_deref(), Some("US-CA"));
+        assert_eq!(r2.city.as_deref(), Some("Mountain View"));
+        assert_eq!(r2.asn, Some(15169));
+    }
+
+    #[tokio::test]
+    async fn veyra_http_lookup_populates_location_and_caches_requests() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let hits = Arc::new(AtomicUsize::new(0));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let hits_srv = hits.clone();
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let n = hits_srv.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    let _ = stream.read(&mut buf).await;
+                    n.fetch_add(1, Ordering::SeqCst);
+                    let body =
+                        r#"{"country_code":"ID","subdivision":"East Java","city":"Surabaya","asn":{"asn":"AS7713"}}"#;
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+
+        let mut cfg = test_config();
+        cfg.veyra_base_url = Some(format!("http://{addr}"));
+        cfg.veyra_api_key = Some("test-key".to_string());
+        let geo = GeoIpState::from_config(&cfg);
+        let headers = HeaderMap::new();
+
+        let loc1 = get_location("36.68.10.20", &headers, &cfg, &geo)
+            .await
+            .expect("first lookup");
+        assert_eq!(loc1.country.as_deref(), Some("ID"));
+        assert_eq!(loc1.region.as_deref(), Some("East Java"));
+        assert_eq!(loc1.city.as_deref(), Some("Surabaya"));
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+        let loc2 = get_location("36.68.10.20", &headers, &cfg, &geo)
+            .await
+            .expect("cached lookup");
+        assert_eq!(loc2, loc1);
+        assert!(is_ignored_asn("36.68.10.20", &geo, &["AS7713".to_string()]).await);
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
     }
 
     #[test]
