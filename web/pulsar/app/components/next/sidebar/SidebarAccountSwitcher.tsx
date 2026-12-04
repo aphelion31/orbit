@@ -13,8 +13,8 @@ export type SidebarAccountSwitcherProps = {
 export function Logo({ className = "size-4" }: { className?: string }) {
   return (
     <img
-      src="/pulsar/brand-assets/logo_thumbnail.svg"
-      alt="Orbit"
+      src="/pulsar/brand-assets/pulsar-mark.svg"
+      alt="Pulsar"
       className={className}
     />
   );

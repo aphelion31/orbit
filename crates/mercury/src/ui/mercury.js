@@ -1,8 +1,25 @@
 (function () {
   "use strict";
 
-  var THEME_KEY = "orbit.theme.v1";
-  var LEGACY_THEME_KEY = "orbit_theme_v1";
+  var THEME_KEY = "orbit.theme.v2.mercury";
+  var THEME_API = "/api/v1/orbit/theme?app=mercury";
+  var DEFAULT_THEME = {
+    preset: "mercury-teal",
+    mode: "auto",
+    primary: "#17859C",
+    surface: "",
+    radius: "md"
+  };
+  var THEME_PRESETS = [
+    { id: "mercury-teal", name: "Mercury Teal (Default)", primary: "#17859C" },
+    { id: "orbit-jade", name: "Orbit Jade", primary: "#2E9B78" },
+    { id: "pulsar-cobalt", name: "Pulsar Cobalt", primary: "#3B7AF5" },
+    { id: "saturn-terracotta", name: "Saturn Terracotta", primary: "#C96E32" },
+    { id: "venus-gold", name: "Venus Gold", primary: "#C89228" },
+    { id: "cosmic-violet", name: "Cosmic Violet", primary: "#7C3AED" },
+    { id: "crimson-rose", name: "Crimson Rose", primary: "#E11D48" },
+    { id: "graphite", name: "Graphite", primary: "#334155" }
+  ];
   var SVG_NS = "http://www.w3.org/2000/svg";
   var SUN_PATHS = [
     "M12 3v2", "M12 19v2", "M4.93 4.93l1.41 1.41", "M17.66 17.66l1.41 1.41",
@@ -57,19 +74,124 @@
     document.getElementById("rib-move-menu").hidden = true;
     document.getElementById("rib-cat-menu").hidden = true;
     document.getElementById("search-hints").hidden = true;
+    var tp = document.getElementById("mercury-theme-popover");
+    if (tp) tp.hidden = true;
+    var tb = document.getElementById("mercury-theme-btn");
+    if (tb) tb.setAttribute("aria-expanded", "false");
   }
 
-  // Theme sync with Orbit
+  // Per-app Mercury Theme Engine
+  function normalizeThemeHex(raw) {
+    if (typeof raw !== "string") return null;
+    var s = raw.trim().replace(/^#/, "");
+    if (/^[0-9a-fA-F]{3}$/.test(s)) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    return /^[0-9a-fA-F]{6}$/.test(s) ? "#" + s.toUpperCase() : null;
+  }
+
+  function hexRgb(hex) {
+    var h = normalizeThemeHex(hex) || DEFAULT_THEME.primary;
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  }
+
+  function rgbToHex(rgb) {
+    return "#" + rgb.map(function (c) {
+      var v = Math.max(0, Math.min(255, Math.round(c)));
+      return (v < 16 ? "0" : "") + v.toString(16);
+    }).join("");
+  }
+
+  function mixRgb(a, b, t) {
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  }
+
+  function relLum(rgb) {
+    var lin = rgb.map(function (v) {
+      var s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+  }
+
+  function normalizeThemeCfg(raw) {
+    var o = raw && typeof raw === "object" ? raw : {};
+    var primary = normalizeThemeHex(o.primary) || DEFAULT_THEME.primary;
+    var surface = o.surface ? (normalizeThemeHex(o.surface) || "") : "";
+    var tMode = (o.mode === "light" || o.mode === "dark" || o.mode === "auto") ? o.mode : "auto";
+    var radius = (o.radius === "sm" || o.radius === "lg" || o.radius === "md") ? o.radius : "md";
+    var preset = typeof o.preset === "string" && o.preset.trim()
+      ? o.preset.trim().slice(0, 32)
+      : (primary === DEFAULT_THEME.primary ? DEFAULT_THEME.preset : "custom");
+    return { preset: preset, mode: tMode, primary: primary, surface: surface, radius: radius };
+  }
+
   function resolveMode(m) {
     if (m === "light" || m === "dark") return m;
     return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light";
   }
 
   function applyTheme(cfg) {
-    var modeName = resolveMode((cfg && cfg.mode) || "auto");
-    document.documentElement.setAttribute("data-theme", modeName);
+    var norm = normalizeThemeCfg(cfg);
+    var modeName = resolveMode(norm.mode);
+    var root = document.documentElement;
+    root.setAttribute("data-theme", modeName);
+    root.style.setProperty("--orbit-loader-accent", norm.primary);
+    root.style.setProperty("--accent-solid", norm.primary);
+
+    var rgb = hexRgb(norm.primary);
+    var accentText = norm.primary;
+    if (modeName === "dark") {
+      accentText = norm.primary === "#17859C" ? "#38B6CE" : rgbToHex(mixRgb(rgb, [255, 255, 255], 0.34));
+    }
+    root.style.setProperty("--accent", accentText);
+    root.style.setProperty("--accent-ink", relLum(rgb) > 0.42 ? "#1F1B16" : "#FFFFFF");
+
+    if (norm.surface) {
+      var sr = hexRgb(norm.surface);
+      if (modeName === "dark") {
+        root.style.setProperty("--bg", rgbToHex(mixRgb([20, 19, 17], sr, 0.10)));
+        root.style.setProperty("--surface", rgbToHex(mixRgb([27, 25, 23], sr, 0.08)));
+        root.style.setProperty("--raised", rgbToHex(mixRgb([36, 33, 30], sr, 0.12)));
+      } else {
+        root.style.setProperty("--bg", rgbToHex(mixRgb([247, 244, 238], sr, 0.10)));
+        root.style.setProperty("--surface", rgbToHex(mixRgb([253, 251, 247], sr, 0.06)));
+        root.style.setProperty("--raised", rgbToHex(mixRgb([239, 233, 223], sr, 0.12)));
+      }
+    } else {
+      root.style.removeProperty("--bg");
+      root.style.removeProperty("--surface");
+      root.style.removeProperty("--raised");
+    }
+
+    if (norm.radius === "sm" || norm.radius === "lg") root.setAttribute("data-orbit-radius", norm.radius);
+    else root.removeAttribute("data-orbit-radius");
+
+    var dot = document.getElementById("mercury-theme-dot");
+    if (dot) dot.style.backgroundColor = norm.primary;
+    var hub = document.getElementById("orbit-master-link");
+    if (hub) hub.style.boxShadow = "0 8px 22px rgba(" + rgb.join(",") + ",0.32)";
+
+    var pop = document.getElementById("mercury-theme-popover");
+    if (pop) {
+      pop.querySelectorAll("[data-mercury-mode]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-mercury-mode") === norm.mode);
+      });
+      pop.querySelectorAll("[data-mercury-radius]").forEach(function (b) {
+        b.classList.toggle("active", b.getAttribute("data-mercury-radius") === norm.radius);
+      });
+      pop.querySelectorAll("[data-mercury-preset]").forEach(function (b) {
+        var match = b.getAttribute("data-mercury-preset") === norm.preset && b.getAttribute("data-mercury-hex") === norm.primary;
+        b.classList.toggle("active", match);
+      });
+      var cIn = document.getElementById("mercury-theme-color");
+      var hIn = document.getElementById("mercury-theme-hex");
+      var sIn = document.getElementById("mercury-theme-surface");
+      if (cIn && document.activeElement !== cIn) cIn.value = norm.primary;
+      if (hIn && document.activeElement !== hIn) hIn.value = norm.primary;
+      if (sIn && document.activeElement !== sIn) sIn.value = norm.surface || "#FFFFFF";
+    }
+
     var icon = document.getElementById("theme-icon");
-    if (!icon) return;
+    if (!icon) return norm;
     icon.replaceChildren();
     if (modeName === "dark") {
       var c = document.createElementNS(SVG_NS, "circle");
@@ -85,36 +207,159 @@
       p.setAttribute("d", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z");
       icon.appendChild(p);
     }
+    return norm;
   }
 
   function readTheme() {
     try {
-      var raw = localStorage.getItem(THEME_KEY) || localStorage.getItem(LEGACY_THEME_KEY);
-      return raw ? JSON.parse(raw) : { mode: "auto" };
+      var raw = localStorage.getItem(THEME_KEY);
+      return raw ? normalizeThemeCfg(JSON.parse(raw)) : normalizeThemeCfg(DEFAULT_THEME);
     } catch (e) {
-      return { mode: "auto" };
+      return normalizeThemeCfg(DEFAULT_THEME);
     }
   }
 
+  function writeTheme(cfg) {
+    var norm = normalizeThemeCfg(cfg);
+    try { localStorage.setItem(THEME_KEY, JSON.stringify(norm)); } catch (e) {}
+    return norm;
+  }
+
+  function setThemeStatus(text) {
+    var elStatus = document.getElementById("mercury-theme-status");
+    if (elStatus) elStatus.textContent = text;
+  }
+
+  function saveThemeToServer(cfg) {
+    var norm = writeTheme(cfg);
+    setThemeStatus("Menyimpan…");
+    return fetch(THEME_API, {
+      method: "PUT",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(norm)
+    })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .then(function (saved) {
+        var finalCfg = writeTheme(saved);
+        applyTheme(finalCfg);
+        setThemeStatus("Tersimpan");
+        return finalCfg;
+      })
+      .catch(function () {
+        setThemeStatus("Disimpan lokal");
+        return norm;
+      });
+  }
+
+  var swatchBox = document.getElementById("mercury-theme-swatches");
+  if (swatchBox) {
+    THEME_PRESETS.forEach(function (pr) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "theme-swatch";
+      b.title = pr.name;
+      b.setAttribute("aria-label", pr.name);
+      b.setAttribute("data-mercury-preset", pr.id);
+      b.setAttribute("data-mercury-hex", pr.primary);
+      b.style.backgroundColor = pr.primary;
+      swatchBox.appendChild(b);
+    });
+  }
+
   applyTheme(readTheme());
-  fetch("/api/v1/orbit/theme", { cache: "no-store" })
+  fetch(THEME_API, { cache: "no-store" })
     .then(function (r) { return r.ok ? r.json() : null; })
     .then(function (srv) {
       if (!srv) return;
-      try { localStorage.setItem(THEME_KEY, JSON.stringify(srv)); } catch (e) {}
-      if (srv.primary && /^#[0-9a-fA-F]{6}$/.test(srv.primary)) {
-        document.documentElement.style.setProperty("--orbit-loader-accent", srv.primary);
-      }
-      applyTheme(srv);
+      applyTheme(writeTheme(srv));
     })
     .catch(function () {});
 
   document.getElementById("theme-toggle").addEventListener("click", function () {
     var cur = readTheme();
     cur.mode = resolveMode(cur.mode || "auto") === "dark" ? "light" : "dark";
-    try { localStorage.setItem(THEME_KEY, JSON.stringify(cur)); } catch (e) {}
-    applyTheme(cur);
+    applyTheme(writeTheme(cur));
+    void saveThemeToServer(cur);
   });
+
+  var mercuryThemeBtn = document.getElementById("mercury-theme-btn");
+  var mercuryThemePop = document.getElementById("mercury-theme-popover");
+  if (mercuryThemeBtn && mercuryThemePop) {
+    mercuryThemeBtn.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var wasHidden = mercuryThemePop.hidden;
+      clearPopoverMenus();
+      mercuryThemePop.hidden = !wasHidden;
+      mercuryThemeBtn.setAttribute("aria-expanded", String(wasHidden));
+      if (wasHidden) applyTheme(readTheme());
+    });
+    mercuryThemePop.addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var t = ev.target;
+      if (!(t instanceof HTMLElement)) return;
+      var btnTarget = t.closest("[data-mercury-preset], [data-mercury-mode], [data-mercury-radius]");
+      if (!btnTarget) return;
+      var cur = readTheme();
+      var preset = btnTarget.getAttribute("data-mercury-preset");
+      var hex = btnTarget.getAttribute("data-mercury-hex");
+      if (preset && hex) {
+        cur.preset = preset;
+        cur.primary = hex;
+        applyTheme(writeTheme(cur));
+        setThemeStatus("Preview — klik Simpan");
+        return;
+      }
+      var mAttr = btnTarget.getAttribute("data-mercury-mode");
+      if (mAttr) {
+        cur.mode = mAttr;
+        applyTheme(writeTheme(cur));
+        return;
+      }
+      var rAttr = btnTarget.getAttribute("data-mercury-radius");
+      if (rAttr) {
+        cur.radius = rAttr;
+        applyTheme(writeTheme(cur));
+      }
+    });
+    document.getElementById("mercury-theme-color").addEventListener("input", function (ev) {
+      var cur = readTheme();
+      cur.preset = "custom";
+      cur.primary = ev.target.value;
+      applyTheme(writeTheme(cur));
+      setThemeStatus("Preview — klik Simpan");
+    });
+    document.getElementById("mercury-theme-hex").addEventListener("input", function (ev) {
+      var nh = normalizeThemeHex(ev.target.value);
+      if (!nh) return;
+      var cur = readTheme();
+      cur.preset = "custom";
+      cur.primary = nh;
+      applyTheme(writeTheme(cur));
+      setThemeStatus("Preview — klik Simpan");
+    });
+    document.getElementById("mercury-theme-surface").addEventListener("input", function (ev) {
+      var cur = readTheme();
+      cur.surface = ev.target.value;
+      applyTheme(writeTheme(cur));
+    });
+    document.getElementById("mercury-theme-surface-clear").addEventListener("click", function () {
+      var cur = readTheme();
+      cur.surface = "";
+      applyTheme(writeTheme(cur));
+    });
+    document.getElementById("mercury-theme-reset").addEventListener("click", function () {
+      var next = writeTheme(DEFAULT_THEME);
+      applyTheme(next);
+      void saveThemeToServer(next);
+    });
+    document.getElementById("mercury-theme-save").addEventListener("click", function () {
+      void saveThemeToServer(readTheme());
+    });
+  }
 
   document.getElementById("mercury-signout").addEventListener("click", function () {
     var reqs = [fetch("/api/v1/orbit/auth/sign_out", { method: "POST", credentials: "include" }).catch(function () {})];
@@ -171,8 +416,8 @@
     var badge = el("div", "orbit-loader-badge");
     badge.appendChild(el("div", "orbit-loader-ring"));
     var img = document.createElement("img");
-    img.src = "/pulsar/brand-assets/logo_thumbnail.svg";
-    img.alt = "Orbit";
+    img.src = "/pulsar/brand-assets/mercury-mark.svg";
+    img.alt = "Mercury";
     img.width = 16;
     img.height = 16;
     img.className = "orbit-loader-logo";

@@ -68,12 +68,12 @@ body {
 .venus-card {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
-  border-radius: 10px;
+  border-radius: var(--venus-card-radius, 10px);
 }
 
 .venus-btn-primary {
   background-color: var(--accent);
-  color: #14120f;
+  color: var(--accent-ink, #14120f);
   font-weight: 600;
   transition: background-color 0.15s ease;
 }
@@ -90,7 +90,17 @@ body {
   background-color: var(--bg-card);
   border: 1px solid var(--border-subtle);
   color: var(--ink-primary);
-  border-radius: 8px;
+  border-radius: var(--venus-input-radius, 8px);
+}
+
+html[data-orbit-radius="sm"] {
+  --venus-card-radius: 6px;
+  --venus-input-radius: 4px;
+}
+
+html[data-orbit-radius="lg"] {
+  --venus-card-radius: 16px;
+  --venus-input-radius: 12px;
 }
 
 .venus-input:focus {
@@ -108,7 +118,7 @@ body {
 .orbit-loader {
   --orbit-loader-bg: var(--bg-canvas);
   --orbit-loader-fg: var(--ink-secondary);
-  --orbit-loader-accent: #2e9b78;
+  --orbit-loader-accent: #c89228;
   display: flex;
   flex-direction: column;
   align-items: center;
