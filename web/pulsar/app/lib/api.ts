@@ -172,11 +172,13 @@ export async function authResponse(res: Response) {
   return data.data as Profile;
 }
 
-export async function syncSaturnSession() {
+export async function syncSaturnSession(): Promise<boolean> {
   try {
     await api("/api/v1/orbit/auth/sync_saturn", { method: "POST", credentials: "include" });
+    return true;
   } catch {
     // non-fatal if Saturn user is disabled or unavailable
+    return false;
   }
 }
 

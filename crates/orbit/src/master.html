@@ -65,6 +65,8 @@
       box-sizing: border-box;
     }
 
+    [hidden] { display: none !important; }
+
     body {
       margin: 0;
       min-height: 100dvh;
@@ -165,6 +167,16 @@
       font-size: 12px;
       font-variant-numeric: tabular-nums;
       color: var(--secondary);
+    }
+
+    .user-ident {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--muted);
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .status-dot {
@@ -763,6 +775,9 @@
     }
 
     @media (max-width: 900px) {
+      .user-ident {
+        display: none;
+      }
       .apps-plate {
         grid-template-columns: 1fr;
       }
@@ -828,11 +843,20 @@
           <span class="status-dot" id="orbit-live-dot"></span>
           <span id="orbit-live-text">Memeriksa database</span>
         </span>
+        <span class="user-ident" id="orbit-user-email" hidden></span>
         <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Ganti tema tampilan">
           <svg id="theme-icon" class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
           </svg>
           <span id="theme-label">Dark mode</span>
+        </button>
+        <button id="orbit-signout" class="ctrl-btn" type="button" aria-label="Keluar dari sesi Orbit">
+          <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" x2="9" y1="12" y2="12" />
+          </svg>
+          <span>Keluar</span>
         </button>
       </div>
     </div>
@@ -957,7 +981,7 @@
               </svg>
             </div>
             <p class="app-desc">
-              Webmail local-first berbasis Rust/WASM dengan koneksi JMAP langsung ke mail server. Nama pembawa pesan tercepat dekat Matahari.
+              Webmail pure Rust (Axum + Tokio) multi-akun terenkripsi AES-256-GCM dengan koneksi JMAP langsung ke mail server. Nama pembawa pesan tercepat dekat Matahari.
             </p>
           </div>
           <div class="app-foot">
@@ -1230,6 +1254,8 @@
       var dbRefreshBtn = document.getElementById("db-refresh");
       var liveDot = document.getElementById("orbit-live-dot");
       var liveText = document.getElementById("orbit-live-text");
+      var userEmailEl = document.getElementById("orbit-user-email");
+      var signOutBtn = document.getElementById("orbit-signout");
 
       function el(tag, cls, text) {
         var node = document.createElement(tag);
@@ -1240,6 +1266,10 @@
 
       function renderDatabases(data) {
         if (!dbGrid || !data || !Array.isArray(data.databases)) return;
+        if (userEmailEl && data.user && data.user.email) {
+          userEmailEl.textContent = data.user.email;
+          userEmailEl.hidden = false;
+        }
         if (dbTotalPill) {
           dbTotalPill.textContent = data.total_size_pretty || "--";
         }
@@ -1313,8 +1343,14 @@
 
       function loadDatabases() {
         if (dbRefreshBtn) dbRefreshBtn.disabled = true;
-        fetch("/api/v1/orbit/databases", { cache: "no-store" })
-          .then(function (r) { return r.ok ? r.json() : null; })
+        fetch("/api/v1/orbit/databases", { cache: "no-store", credentials: "include" })
+          .then(function (r) {
+            if (r.status === 401) {
+              window.location.assign("/pulsar/login?next=%2Fmaster%2F");
+              return null;
+            }
+            return r.ok ? r.json() : null;
+          })
           .then(function (data) {
             if (data) renderDatabases(data);
           })
@@ -1325,6 +1361,37 @@
           .finally(function () {
             if (dbRefreshBtn) dbRefreshBtn.disabled = false;
           });
+      }
+
+      if (signOutBtn) {
+        signOutBtn.addEventListener("click", function () {
+          signOutBtn.disabled = true;
+          var reqs = [
+            fetch("/api/v1/orbit/auth/sign_out", { method: "POST", credentials: "include" }).catch(function () {})
+          ];
+          try {
+            var rawSess = localStorage.getItem("pulsar.session");
+            if (rawSess) {
+              var s = JSON.parse(rawSess);
+              if (s && s["access-token"] && s.client && s.uid) {
+                reqs.push(
+                  fetch("/auth/sign_out", {
+                    method: "DELETE",
+                    headers: {
+                      "access-token": s["access-token"],
+                      client: s.client,
+                      uid: s.uid
+                    }
+                  }).catch(function () {})
+                );
+              }
+            }
+            localStorage.removeItem("pulsar.session");
+          } catch (e) {}
+          Promise.all(reqs).finally(function () {
+            window.location.assign("/pulsar/login");
+          });
+        });
       }
 
       loadDatabases();

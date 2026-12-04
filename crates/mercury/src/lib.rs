@@ -1,26 +1,32 @@
+pub mod jmap;
+pub mod vault;
+
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
-    extract::{Request, State},
+    extract::{Path, Query, Request, State},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware,
-    response::{IntoResponse, Redirect, Response},
-    routing::{any, get},
+    response::{Html, IntoResponse, Redirect, Response},
+    routing::{any, delete, get, post},
 };
-use serde_json::json;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use tower_http::services::{ServeDir, ServeFile};
 
 const MAX_JMAP_BODY_BYTES: usize = 32 * 1024 * 1024;
+const MERCURY_HTML: &str = include_str!("mercury.html");
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Option<PgPool>,
     pub db_name: String,
+    pub vault_db: Option<PgPool>,
+    pub vault_key: String,
     pub web_dir: PathBuf,
     pub jmap_upstream: Option<String>,
     pub http: reqwest::Client,
@@ -39,11 +45,108 @@ impl AppState {
         Self {
             db,
             db_name,
+            vault_db: None,
+            vault_key: String::new(),
             web_dir,
             jmap_upstream,
             http,
         }
     }
+
+    pub fn with_vault(mut self, vault_db: PgPool, vault_key: impl Into<String>) -> Self {
+        self.vault_db = Some(vault_db);
+        self.vault_key = vault_key.into();
+        self
+    }
+
+    fn jmap_upstream_or_503(&self) -> Result<&str, (StatusCode, String)> {
+        self.jmap_upstream.as_deref().ok_or_else(|| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Mercury JMAP upstream is not configured".to_string(),
+            )
+        })
+    }
+
+    fn vault_or_503(&self) -> Result<&PgPool, (StatusCode, String)> {
+        self.vault_db.as_ref().ok_or_else(|| {
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Mercury credential vault unavailable".to_string(),
+            )
+        })
+    }
+
+    async fn account_session(
+        &self,
+        account_id: i64,
+    ) -> Result<(vault::StoredAccount, String, jmap::JmapSession), (StatusCode, String)> {
+        let pool = self.vault_or_503()?;
+        let upstream = self.jmap_upstream_or_503()?;
+        let acct = vault::get_account(pool, account_id)
+            .await
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
+            .ok_or_else(|| (StatusCode::NOT_FOUND, "Email account not found".to_string()))?;
+        let password = vault::decrypt_secret(&self.vault_key, &acct.encrypted_password)
+            .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        let session = jmap::fetch_session(&self.http, upstream, &acct.jmap_username, &password)
+            .await
+            .map_err(|e| (e.status, e.message))?;
+        Ok((acct, password, session))
+    }
+
+    /// Verifies credentials live against Stalwart JMAP, encrypts with AES-256-GCM, and saves to the vault.
+    pub async fn upsert_account_verified(
+        &self,
+        email: &str,
+        password: &str,
+        display_name: Option<&str>,
+        username: Option<&str>,
+        is_default: bool,
+    ) -> Result<vault::AccountRow, (StatusCode, String)> {
+        let email = email.trim().to_lowercase();
+        if !email.contains('@') || email.len() > 254 {
+            return Err((
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Valid email address required".to_string(),
+            ));
+        }
+        if password.is_empty() {
+            return Err((StatusCode::UNPROCESSABLE_ENTITY, "Password is required".to_string()));
+        }
+        let jmap_username = username
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&email)
+            .to_string();
+        let display = display_name
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| email.split('@').next().unwrap_or(&email))
+            .to_string();
+
+        let upstream = self.jmap_upstream_or_503()?;
+        let pool = self.vault_or_503()?;
+        jmap::fetch_session(&self.http, upstream, &jmap_username, password)
+            .await
+            .map_err(|e| (e.status, e.message))?;
+
+        vault::upsert_account(
+            pool,
+            &self.vault_key,
+            &email,
+            &display,
+            &jmap_username,
+            password,
+            is_default,
+        )
+        .await
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
+    }
+}
+
+pub async fn ensure_vault_schema(pool: &PgPool) -> anyhow::Result<()> {
+    vault::ensure_schema(pool).await
 }
 
 pub async fn probe_db(db: Option<&PgPool>) -> bool {
@@ -97,6 +200,10 @@ pub fn spawn_background(state: AppState) {
     });
 }
 
+fn err_resp((status, msg): (StatusCode, String)) -> Response {
+    (status, Json(json!({ "error": msg }))).into_response()
+}
+
 async fn coop_same_origin(req: Request, next: middleware::Next) -> Response {
     let mut res = next.run(req).await;
     res.headers_mut()
@@ -112,7 +219,15 @@ fn has_traversal_segment(path: &str) -> bool {
     })
 }
 
-async fn status_handler(State(st): State<AppState>) -> Json<serde_json::Value> {
+async fn mercury_ui() -> Response {
+    let mut res = Html(MERCURY_HTML).into_response();
+    let h = res.headers_mut();
+    h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    h.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    res
+}
+
+async fn status_handler(State(st): State<AppState>) -> Json<Value> {
     let (db_status, tables, latency_ms) = match &st.db {
         Some(pool) => {
             let started = Instant::now();
@@ -140,6 +255,14 @@ async fn status_handler(State(st): State<AppState>) -> Json<serde_json::Value> {
         "unavailable"
     };
 
+    let connected_accounts = match &st.vault_db {
+        Some(pool) => sqlx::query_scalar::<_, i64>("SELECT count(*)::bigint FROM orbit_mercury_accounts")
+            .fetch_one(pool)
+            .await
+            .unwrap_or(0),
+        None => 0,
+    };
+
     Json(json!({
         "service": "mercury",
         "engine": "axum+tokio",
@@ -150,7 +273,329 @@ async fn status_handler(State(st): State<AppState>) -> Json<serde_json::Value> {
         "jmap_status": jmap_status,
         "tables": tables,
         "latency_ms": latency_ms,
+        "connected_accounts": connected_accounts,
     }))
+}
+
+#[derive(Serialize)]
+struct AccountSummary {
+    id: i64,
+    email: String,
+    display_name: String,
+    jmap_username: String,
+    is_default: bool,
+    status: &'static str,
+    inbox_unread: u64,
+    inbox_total: u64,
+    total_emails: u64,
+}
+
+async fn summarize_account(st: AppState, acct: vault::StoredAccount) -> (usize, AccountSummary) {
+    let mut status = "ok";
+    let mut inbox_unread = 0u64;
+    let mut inbox_total = 0u64;
+    let mut total_emails = 0u64;
+
+    if let Some(upstream) = st.jmap_upstream.as_deref() {
+        match vault::decrypt_secret(&st.vault_key, &acct.encrypted_password) {
+            Ok(pw) => match jmap::fetch_session(&st.http, upstream, &acct.jmap_username, &pw).await {
+                Ok(sess) => match jmap::get_mailboxes(&st.http, upstream, &sess, &acct.jmap_username, &pw).await {
+                    Ok(mbs) => {
+                        for mb in &mbs {
+                            total_emails = total_emails.saturating_add(mb.total_emails);
+                            if mb.role.as_deref() == Some("inbox") {
+                                inbox_unread = mb.unread_emails;
+                                inbox_total = mb.total_emails;
+                            }
+                        }
+                    }
+                    Err(_) => status = "unavailable",
+                },
+                Err(e) if e.status == StatusCode::UNAUTHORIZED => status = "auth_error",
+                Err(_) => status = "unavailable",
+            },
+            Err(_) => status = "decrypt_error",
+        }
+    } else {
+        status = "unconfigured";
+    }
+
+    (
+        acct.id as usize,
+        AccountSummary {
+            id: acct.id,
+            email: acct.email,
+            display_name: acct.display_name,
+            jmap_username: acct.jmap_username,
+            is_default: acct.is_default,
+            status,
+            inbox_unread,
+            inbox_total,
+            total_emails,
+        },
+    )
+}
+
+async fn list_accounts_handler(State(st): State<AppState>) -> Response {
+    let Some(pool) = st.vault_db.as_ref() else {
+        return Json(json!({
+            "jmap_configured": st.jmap_upstream.is_some(),
+            "accounts": [],
+        }))
+        .into_response();
+    };
+    let rows = match vault::list_accounts(pool).await {
+        Ok(r) => r,
+        Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    };
+
+    let order: Vec<i64> = rows.iter().map(|r| r.id).collect();
+    let mut set = tokio::task::JoinSet::new();
+    for acct in rows {
+        let st_clone = st.clone();
+        set.spawn(async move { summarize_account(st_clone, acct).await });
+    }
+    let mut map = std::collections::HashMap::new();
+    while let Some(res) = set.join_next().await {
+        if let Ok((_, summary)) = res {
+            map.insert(summary.id, summary);
+        }
+    }
+    let ordered: Vec<AccountSummary> = order.into_iter().filter_map(|id| map.remove(&id)).collect();
+
+    Json(json!({
+        "jmap_configured": st.jmap_upstream.is_some(),
+        "accounts": ordered,
+    }))
+    .into_response()
+}
+
+#[derive(Deserialize)]
+struct CreateAccountBody {
+    email: String,
+    password: String,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    username: Option<String>,
+    #[serde(default)]
+    is_default: bool,
+}
+
+async fn upsert_account_handler(State(st): State<AppState>, Json(body): Json<CreateAccountBody>) -> Response {
+    match st
+        .upsert_account_verified(
+            &body.email,
+            &body.password,
+            body.display_name.as_deref(),
+            body.username.as_deref(),
+            body.is_default,
+        )
+        .await
+    {
+        Ok(acct) => (StatusCode::CREATED, Json(json!({ "account": acct }))).into_response(),
+        Err(e) => err_resp(e),
+    }
+}
+
+async fn delete_account_handler(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+    let pool = match st.vault_or_503() {
+        Ok(p) => p,
+        Err(e) => return err_resp(e),
+    };
+    match vault::delete_account(pool, id).await {
+        Ok(true) => Json(json!({ "deleted": true })).into_response(),
+        Ok(false) => err_resp((StatusCode::NOT_FOUND, "Email account not found".to_string())),
+        Err(e) => err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    }
+}
+
+async fn mailboxes_handler(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::get_mailboxes(&st.http, upstream, &session, &acct.jmap_username, &password).await {
+        Ok(mailboxes) => Json(json!({ "account_id": acct.id, "mailboxes": mailboxes })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+#[derive(Deserialize)]
+struct MessagesQuery {
+    #[serde(default)]
+    mailbox_id: Option<String>,
+    #[serde(default)]
+    q: Option<String>,
+    #[serde(default)]
+    position: Option<u64>,
+    #[serde(default)]
+    limit: Option<u64>,
+}
+
+async fn messages_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(query): Query<MessagesQuery>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::list_messages(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        query.mailbox_id.as_deref(),
+        query.q.as_deref(),
+        query.position.unwrap_or(0),
+        query.limit.unwrap_or(50),
+    )
+    .await
+    {
+        Ok((total, position, messages)) => Json(json!({
+            "account_id": acct.id,
+            "total": total,
+            "position": position,
+            "messages": messages,
+        }))
+        .into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id)): Path<(i64, String)>) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::get_message_detail(&st.http, upstream, &session, &acct.jmap_username, &password, &email_id).await {
+        Ok(detail) => Json(json!({ "account_id": acct.id, "message": detail })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+#[derive(Deserialize)]
+struct ActionBody {
+    action: String,
+    #[serde(default)]
+    mailbox_id: Option<String>,
+}
+
+async fn message_action_handler(
+    State(st): State<AppState>,
+    Path((id, email_id)): Path<(i64, String)>,
+    Json(body): Json<ActionBody>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::apply_message_action(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &email_id,
+        body.action.trim(),
+        body.mailbox_id.as_deref(),
+    )
+    .await
+    {
+        Ok(()) => Json(json!({ "ok": true })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn send_email_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<jmap::SendRequest>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::send_email(
+        &st.http,
+        upstream,
+        &session,
+        &acct.email,
+        &acct.display_name,
+        &acct.jmap_username,
+        &password,
+        body,
+    )
+    .await
+    {
+        Ok(created_id) => (StatusCode::CREATED, Json(json!({ "sent": true, "id": created_id }))).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+#[derive(Deserialize)]
+struct BlobQuery {
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    r#type: Option<String>,
+}
+
+async fn blob_download_handler(
+    State(st): State<AppState>,
+    Path((id, blob_id)): Path<(i64, String)>,
+    Query(q): Query<BlobQuery>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    let raw_name = q.name.as_deref().unwrap_or("attachment");
+    let safe_name: String = raw_name
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\r' | '\n' | '/' | '\\'))
+        .collect();
+    let filename = if safe_name.is_empty() {
+        "attachment".to_string()
+    } else {
+        safe_name
+    };
+    let mime = q.r#type.as_deref().unwrap_or("application/octet-stream");
+    match jmap::download_blob(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &blob_id,
+        &filename,
+        mime,
+    )
+    .await
+    {
+        Ok((bytes, content_type)) => {
+            let mut res = (StatusCode::OK, Body::from(bytes)).into_response();
+            let h = res.headers_mut();
+            if let Ok(v) = HeaderValue::from_str(&content_type) {
+                h.insert(header::CONTENT_TYPE, v);
+            }
+            if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
+                h.insert(header::CONTENT_DISPOSITION, v);
+            }
+            h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+            res
+        }
+        Err(e) => err_resp((e.status, e.message)),
+    }
 }
 
 async fn jmap_proxy(State(st): State<AppState>, req: Request) -> Response {
@@ -245,18 +690,40 @@ async fn jmap_proxy(State(st): State<AppState>, req: Request) -> Response {
 }
 
 pub fn router(state: AppState) -> Router {
-    let mercury_spa = ServeDir::new(&state.web_dir).fallback(ServeFile::new(state.web_dir.join("index.html")));
-    let spa_router = Router::new()
-        .nest_service("/mercury/", mercury_spa)
+    let ui_router = Router::new()
+        .route("/mercury", get(|| async { Redirect::to("/mercury/") }))
+        .route("/mercury/", get(mercury_ui))
         .layer(middleware::from_fn(coop_same_origin));
 
-    Router::new()
-        .route("/mercury", get(|| async { Redirect::to("/mercury/") }))
+    let api_router = Router::new()
         .route("/api/v1/mercury/status", get(status_handler))
+        .route(
+            "/api/v1/mercury/accounts",
+            get(list_accounts_handler).post(upsert_account_handler),
+        )
+        .route("/api/v1/mercury/accounts/{id}", delete(delete_account_handler))
+        .route("/api/v1/mercury/accounts/{id}/mailboxes", get(mailboxes_handler))
+        .route("/api/v1/mercury/accounts/{id}/messages", get(messages_handler))
+        .route(
+            "/api/v1/mercury/accounts/{id}/messages/{email_id}",
+            get(message_detail_handler),
+        )
+        .route(
+            "/api/v1/mercury/accounts/{id}/messages/{email_id}/action",
+            post(message_action_handler),
+        )
+        .route("/api/v1/mercury/accounts/{id}/send", post(send_email_handler))
+        .route(
+            "/api/v1/mercury/accounts/{id}/blobs/{blob_id}",
+            get(blob_download_handler),
+        )
         .route("/.well-known/jmap", any(jmap_proxy))
+        .route("/jmap", any(jmap_proxy))
+        .route("/jmap/", any(jmap_proxy))
         .route("/jmap/{*rest}", any(jmap_proxy))
-        .with_state(state)
-        .merge(spa_router)
+        .with_state(state);
+
+    api_router.merge(ui_router)
 }
 
 #[cfg(test)]
@@ -270,7 +737,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn status_reports_unconfigured_when_offline() {
+    async fn status_and_ui_routes_respond_cleanly_when_offline() {
         let state = AppState::new(
             None,
             "db_orbit_mercury".to_string(),
@@ -294,13 +761,32 @@ mod tests {
             .await
             .expect("GET status");
         assert_eq!(res.status(), 200);
-        let body: serde_json::Value = res.json().await.expect("json status");
+        let body: Value = res.json().await.expect("json status");
         assert_eq!(body["service"], "mercury");
         assert_eq!(body["engine"], "axum+tokio");
         assert_eq!(body["mail_server"], "mercury");
         assert_eq!(body["db_status"], "unavailable");
         assert_eq!(body["jmap_upstream_configured"], false);
         assert_eq!(body["jmap_status"], "unconfigured");
+
+        let accts = client
+            .get(format!("http://{addr}/api/v1/mercury/accounts"))
+            .send()
+            .await
+            .expect("GET accounts");
+        assert_eq!(accts.status(), 200);
+        let accts_body: Value = accts.json().await.expect("accounts json");
+        assert_eq!(accts_body["accounts"], json!([]));
+
+        let ui = client
+            .get(format!("http://{addr}/mercury/"))
+            .send()
+            .await
+            .expect("GET /mercury/");
+        assert_eq!(ui.status(), 200);
+        let ui_html = ui.text().await.expect("ui html");
+        assert!(ui_html.contains("mercury-app"));
+        assert!(ui_html.contains("orbit-master-link"));
 
         let jmap_res = client
             .get(format!("http://{addr}/.well-known/jmap"))
