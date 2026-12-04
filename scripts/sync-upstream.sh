@@ -139,18 +139,46 @@ def reapply_saturn_web_patches() -> None:
                 Path(p).write_text(txt.rstrip() + loader_js)
                 print(f"✔ re-applied Orbit Pulsar CS Desk + Theme bridge in {Path(p).relative_to(ROOT)}")
 
+    orbit_loader_css = (
+        '<style id="orbit-loader-css">'
+        ':root{--orbit-loader-bg:#F7F4EE;--orbit-loader-fg:#5E554A;--orbit-loader-accent:var(--brand-default,#2E9B78);}'
+        "html.dark,html[data-theme*='dark']{--orbit-loader-bg:#141311;--orbit-loader-fg:#9E968A;}"
+        '@keyframes orbitSpin{to{transform:rotate(360deg);}}'
+        '.orbit-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100dvh;width:100%;background:var(--orbit-loader-bg,#F7F4EE);color:var(--orbit-loader-fg,#5E554A);font-family:"InterVariable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}'
+        '.orbit-loader-badge{position:relative;width:48px;height:48px;display:grid;place-items:center;}'
+        '.orbit-loader-ring{position:absolute;inset:0;border-radius:9999px;border:2px solid color-mix(in srgb,var(--orbit-loader-accent,#2E9B78) 22%,transparent);border-top-color:var(--orbit-loader-accent,#2E9B78);animation:orbitSpin .85s cubic-bezier(.45,.15,.55,.85) infinite;}'
+        '.orbit-loader-logo{width:24px;height:24px;border-radius:6px;display:block;}'
+        '.orbit-loader-label{font-size:12.5px;font-weight:500;letter-spacing:-.01em;}'
+        '</style>'
+        '<script id="orbit-loader-init">(function(){try{var raw=localStorage.getItem("orbit.theme.v1");var c=raw?JSON.parse(raw):null;if(c&&/^#[0-9a-fA-F]{6}$/.test(c.primary||"")){document.documentElement.style.setProperty("--orbit-loader-accent",c.primary);}}catch(e){}})();</script>'
+    )
+    orbit_loader_html = (
+        '<div class="orbit-loader" role="status" aria-label="Loading Orbit Saturn">'
+        '<div class="orbit-loader-badge"><div class="orbit-loader-ring"></div>'
+        '<img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" width="24" height="24" class="orbit-loader-logo"/>'
+        '</div><span class="orbit-loader-label">Orbit \u00b7 Saturn</span></div>'
+    )
+
     hydrate_re = re.compile(
-        r"([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(function\(\)\{let\{resolvedTheme:[^}]+\}=[^;]+;"
+        r"([A-Za-z0-9_$]+)=([A-Za-z0-9_$]+)\(function\(\)\{(?:let\{resolvedTheme:[^}]+\}=[^;]+;"
         r"return typeof window>`u`\|\|[^?]+\?\(0,([A-Za-z0-9_$]+)\.jsx\)\(`div`,\{\}\):"
         r"\(0,\3\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
-        r"children:\(0,\3\.jsx\)\([^,]+,\{\}\)\}\)\}\)"
+        r"children:\(0,\3\.jsx\)\([^,]+,\{\}\)\}\)|return\(0,([A-Za-z0-9_$]+)\.jsx\)\(`div`,\{\}\))\}\)"
     )
     for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html"))):
         txt = Path(p).read_text()
         new_txt = txt.replace('"basename":"/"', '"basename":"/saturn"')
+        if 'id="orbit-loader-css"' not in new_txt and "</head>" in new_txt:
+            new_txt = new_txt.replace("</head>", orbit_loader_css + "</head>", 1)
+        if 'class="orbit-loader"' not in new_txt:
+            new_txt = new_txt.replace(
+                "<div></div><script>window.__reactRouterContext",
+                orbit_loader_html + "<script>window.__reactRouterContext",
+                1,
+            )
         if new_txt != txt:
             Path(p).write_text(new_txt)
-            print(f"✔ re-applied Saturn basename=/saturn in {Path(p).relative_to(ROOT)}")
+            print(f"✔ re-applied Saturn basename=/saturn + Orbit loader in {Path(p).relative_to(ROOT)}")
 
     patched_401 = 0
     old_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
@@ -164,25 +192,35 @@ def reapply_saturn_web_patches() -> None:
     if patched_401 == 0 and not any(new_401 in Path(p).read_text() for p in glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
         raise SystemExit("✖ Orbit safety guard failed: Saturn 401 redirect target pattern not found in web/saturn/web/build/client/assets/*.js")
 
+    def _hydrate_repl(m: re.Match) -> str:
+        var_name, wrap_fn = m.group(1), m.group(2)
+        jsx = m.group(3) or m.group(4)
+        return (
+            f"{var_name}={wrap_fn}(function(){{return(0,{jsx}.jsxs)(`div`,{{className:`orbit-loader`,role:`status`,\"aria-label\":`Loading Orbit Saturn`,"
+            f"children:[(0,{jsx}.jsxs)(`div`,{{className:`orbit-loader-badge`,children:[(0,{jsx}.jsx)(`div`,{{className:`orbit-loader-ring`}}),"
+            f"(0,{jsx}.jsx)(`img`,{{src:`/pulsar/brand-assets/logo_thumbnail.svg`,alt:`Orbit`,width:24,height:24,className:`orbit-loader-logo`}})]}}),"
+            f"(0,{jsx}.jsx)(`span`,{{className:`orbit-loader-label`,children:`Orbit \\u00b7 Saturn`}})]}})}})"
+        )
+
     hydrate_patched = 0
     hydrate_candidates = sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js")))
     for p in hydrate_candidates:
         txt = Path(p).read_text()
-        new_txt, count = hydrate_re.subn(r"\1=\2(function(){return(0,\3.jsx)(`div`,{})})", txt)
+        new_txt, count = hydrate_re.subn(_hydrate_repl, txt)
         if count > 0:
             Path(p).write_text(new_txt)
             hydrate_patched += count
-            print(f"✔ re-applied HydrateFallback fix in {Path(p).relative_to(ROOT)}")
-    if hydrate_patched == 0:
+            print(f"✔ re-applied HydrateFallback Orbit loader in {Path(p).relative_to(ROOT)}")
+    if hydrate_patched == 0 and not any("orbit-loader" in Path(p).read_text() for p in hydrate_candidates):
         for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
             if p in hydrate_candidates:
                 continue
             txt = Path(p).read_text()
-            new_txt, count = hydrate_re.subn(r"\1=\2(function(){return(0,\3.jsx)(`div`,{})})", txt)
+            new_txt, count = hydrate_re.subn(_hydrate_repl, txt)
             if count > 0:
                 Path(p).write_text(new_txt)
                 hydrate_patched += count
-                print(f"✔ re-applied HydrateFallback fix in {Path(p).relative_to(ROOT)}")
+                print(f"✔ re-applied HydrateFallback Orbit loader in {Path(p).relative_to(ROOT)}")
 
 def verify_orbit_guards() -> None:
     guards = [

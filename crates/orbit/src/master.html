@@ -322,6 +322,21 @@
       fill: var(--muted);
     }
 
+    @keyframes ephPulse {
+      0% { transform: scale(1); opacity: 0.48; }
+      100% { transform: scale(1.8); opacity: 0; }
+    }
+
+    .eph-pulse {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: ephPulse 4.2s ease-out infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .eph-pulse { animation: none; opacity: 0; }
+    }
+
     /* Section Header */
     .sec {
       margin-top: 20px;
@@ -872,7 +887,7 @@
         </p>
       </div>
       <div class="ephemeris" aria-hidden="true">
-        <svg viewBox="0 0 380 128" xmlns="http://www.w3.org/2000/svg">
+        <svg id="orbit-ephemeris-svg" viewBox="0 0 380 128" xmlns="http://www.w3.org/2000/svg">
           <!-- Reference axes -->
           <line class="eph-guide" x1="12" y1="64" x2="224" y2="64" />
           <line class="eph-guide" x1="118" y1="12" x2="118" y2="116" />
@@ -883,27 +898,44 @@
           <ellipse class="eph-orbit" cx="118" cy="64" rx="100" ry="44" />
 
           <!-- Center Orbit hub node -->
+          <circle class="eph-pulse" cx="118" cy="64" r="9" fill="none" stroke="var(--accent)" stroke-width="1" />
           <circle cx="118" cy="64" r="9" fill="none" stroke="var(--accent)" stroke-width="1" />
           <circle cx="118" cy="64" r="4" fill="var(--accent)" />
           <text class="eph-path" x="14" y="20">Orbit · pusat gravitasi</text>
 
-          <!-- Mercury inner station -->
+          <!-- Leader lines with precision station markers -->
           <polyline class="eph-guide" fill="none" points="148,54 196,26 244,26" />
-          <circle cx="148" cy="54" r="4" fill="var(--mercury)" />
+          <circle cx="148" cy="54" r="2" fill="var(--bg)" stroke="var(--mercury)" stroke-width="1.2" />
           <text class="eph-label" x="252" y="24">Mercury</text>
           <text class="eph-path" x="252" y="36">/mercury/</text>
 
-          <!-- Pulsar middle station -->
           <polyline class="eph-guide" fill="none" points="182,73 212,64 244,64" />
-          <circle cx="182" cy="73" r="4" fill="var(--pulsar)" />
+          <circle cx="182" cy="73" r="2" fill="var(--bg)" stroke="var(--pulsar)" stroke-width="1.2" />
           <text class="eph-label" x="252" y="62">Pulsar</text>
           <text class="eph-path" x="252" y="74">/pulsar/</text>
 
-          <!-- Saturn outer station -->
           <polyline class="eph-guide" fill="none" points="164,103 206,103 244,103" />
-          <circle cx="164" cy="103" r="4" fill="var(--saturn)" />
+          <circle cx="164" cy="103" r="2" fill="var(--bg)" stroke="var(--saturn)" stroke-width="1.2" />
           <text class="eph-label" x="252" y="100">Saturn</text>
           <text class="eph-path" x="252" y="112">/saturn/</text>
+
+          <!-- Orbiting planet nodes -->
+          <g>
+            <circle cx="0" cy="0" r="7" fill="var(--mercury)" opacity="0.20" />
+            <circle cx="0" cy="0" r="3.8" fill="var(--mercury)" />
+            <animateMotion dur="12s" begin="-10.6s" repeatCount="indefinite" path="M 156 64 A 38 16 0 1 1 80 64 A 38 16 0 1 1 156 64 Z" />
+          </g>
+          <g>
+            <circle cx="0" cy="0" r="7.5" fill="var(--pulsar)" opacity="0.20" />
+            <circle cx="0" cy="0" r="4" fill="var(--pulsar)" />
+            <animateMotion dur="20s" begin="-1.1s" repeatCount="indefinite" path="M 186 64 A 68 28 0 1 1 50 64 A 68 28 0 1 1 186 64 Z" />
+          </g>
+          <g>
+            <circle cx="0" cy="0" r="7.5" fill="var(--saturn)" opacity="0.16" />
+            <ellipse cx="0" cy="0" rx="7.5" ry="2.5" transform="rotate(-18)" fill="none" stroke="var(--saturn)" stroke-width="1" opacity="0.65" />
+            <circle cx="0" cy="0" r="4" fill="var(--saturn)" />
+            <animateMotion dur="32s" begin="-5.8s" repeatCount="indefinite" path="M 218 64 A 100 44 0 1 1 18 64 A 100 44 0 1 1 218 64 Z" />
+          </g>
         </svg>
       </div>
     </section>
@@ -1397,6 +1429,11 @@
       loadDatabases();
       if (dbRefreshBtn) {
         dbRefreshBtn.addEventListener("click", loadDatabases);
+      }
+
+      var ephSvg = document.getElementById("orbit-ephemeris-svg");
+      if (ephSvg && typeof ephSvg.pauseAnimations === "function" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        ephSvg.pauseAnimations();
       }
     })();
   </script>

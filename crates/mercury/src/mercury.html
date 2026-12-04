@@ -5,6 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mercury · Orbit Mail</title>
   <link rel="icon" href="/favicon.ico" />
+  <script>
+    (function () {
+      try {
+        var raw = localStorage.getItem("orbit.theme.v1") || localStorage.getItem("orbit_theme_v1");
+        var cfg = raw ? JSON.parse(raw) : {};
+        var mode = cfg && (cfg.mode === "light" || cfg.mode === "dark")
+          ? cfg.mode
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        document.documentElement.setAttribute("data-theme", mode);
+        if (cfg && /^#[0-9a-fA-F]{6}$/.test(cfg.primary || "")) {
+          document.documentElement.style.setProperty("--orbit-loader-accent", cfg.primary);
+        }
+      } catch (e) {}
+    })();
+  </script>
   <style>
     @font-face {
       font-family: "InterVariable";
@@ -128,40 +143,114 @@
       font-size: 12.5px;
     }
 
-    .nav-pills {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-left: 8px;
-    }
-
-    .nav-link {
-      height: 30px;
-      padding: 0 10px;
-      border-radius: 7px;
-      border: 1px solid var(--border);
-      background-color: var(--surface);
-      text-decoration: none;
-      font-size: 12px;
-      font-weight: 500;
-      color: var(--secondary);
+    .orbit-floating-hub {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      z-index: 40;
+      width: 38px;
+      height: 38px;
+      border-radius: 9999px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 22px rgba(46, 155, 120, 0.32);
+      backdrop-filter: blur(8px);
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      transition: background-color 140ms var(--ease), border-color 140ms var(--ease), color 140ms var(--ease);
+      justify-content: center;
+      text-decoration: none;
+      transition: transform 140ms var(--ease), box-shadow 140ms var(--ease);
     }
 
-    .nav-link:hover {
-      background-color: var(--raised);
-      border-color: var(--border-strong);
-      color: var(--text);
+    .orbit-floating-hub:hover {
+      transform: translateY(-1px) scale(1.05);
     }
 
-    .nav-link img {
+    .orbit-floating-hub img {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: block;
+    }
+
+    @keyframes orbitSpin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .orbit-loader {
+      --orbit-loader-bg: var(--bg);
+      --orbit-loader-fg: var(--secondary);
+      --orbit-loader-accent: #2E9B78;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      min-height: 100dvh;
+      width: 100%;
+      background: var(--orbit-loader-bg);
+      color: var(--orbit-loader-fg);
+      font-family: var(--font-sans);
+    }
+
+    .orbit-loader-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      transition: opacity 150ms var(--ease);
+    }
+
+    .orbit-loader-sm {
+      min-height: 180px;
+      gap: 10px;
+      background: transparent;
+    }
+
+    .orbit-loader-badge {
+      position: relative;
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+    }
+
+    .orbit-loader-sm .orbit-loader-badge {
+      width: 30px;
+      height: 30px;
+    }
+
+    .orbit-loader-ring {
+      position: absolute;
+      inset: 0;
+      border-radius: 9999px;
+      border: 2px solid color-mix(in srgb, var(--orbit-loader-accent) 22%, transparent);
+      border-top-color: var(--orbit-loader-accent);
+      animation: orbitSpin 0.85s cubic-bezier(0.45, 0.15, 0.55, 0.85) infinite;
+    }
+
+    .orbit-loader-logo {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: block;
+    }
+
+    .orbit-loader-sm .orbit-loader-logo {
       width: 16px;
       height: 16px;
       border-radius: 4px;
-      display: block;
+    }
+
+    .orbit-loader-label {
+      font-size: 12.5px;
+      font-weight: 500;
+      letter-spacing: -0.01em;
+    }
+
+    .orbit-loader-sm .orbit-loader-label {
+      font-size: 12px;
     }
 
     .search-wrap {
@@ -738,7 +827,6 @@
 
     @media (max-width: 980px) {
       .workspace { grid-template-columns: 210px 300px minmax(0, 1fr); }
-      .nav-pills { display: none; }
     }
 
     @media (max-width: 768px) {
@@ -750,6 +838,13 @@
   </style>
 </head>
 <body>
+  <div id="orbit-boot-loader" class="orbit-loader orbit-loader-overlay" role="status" aria-label="Loading Orbit Mercury">
+    <div class="orbit-loader-badge">
+      <div class="orbit-loader-ring"></div>
+      <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" width="24" height="24" class="orbit-loader-logo" />
+    </div>
+    <span class="orbit-loader-label">Orbit · Mercury</span>
+  </div>
   <div id="mercury-app">
     <header class="topbar">
       <div class="topbar-left">
@@ -760,14 +855,6 @@
             <span class="brand-sub">· JMAP Mail</span>
           </div>
         </div>
-        <nav class="nav-pills" aria-label="Pindah aplikasi">
-          <a id="orbit-master-link" class="nav-link" href="/master/" title="Kembali ke Orbit Hub">
-            <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit Hub" />
-            <span>Hub</span>
-          </a>
-          <a class="nav-link" href="/pulsar/">Pulsar</a>
-          <a class="nav-link" href="/saturn/">Saturn</a>
-        </nav>
       </div>
 
       <form id="search-form" class="search-wrap" role="search">
@@ -852,6 +939,10 @@
     </div>
   </div>
 
+  <a id="orbit-master-link" class="orbit-floating-hub" href="/master/" title="Orbit Hub" aria-label="Orbit Hub">
+    <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit Hub" width="24" height="24" />
+  </a>
+
   <!-- Add Account Modal -->
   <div id="account-modal" class="modal-backdrop" hidden>
     <form id="account-form" class="modal">
@@ -924,7 +1015,8 @@
 
   <script>
     (function () {
-      var THEME_KEY = "orbit_theme_v1";
+      var THEME_KEY = "orbit.theme.v1";
+      var LEGACY_THEME_KEY = "orbit_theme_v1";
       var accounts = [];
       var mailboxes = [];
       var messages = [];
@@ -969,7 +1061,7 @@
 
       function readTheme() {
         try {
-          var raw = localStorage.getItem(THEME_KEY);
+          var raw = localStorage.getItem(THEME_KEY) || localStorage.getItem(LEGACY_THEME_KEY);
           return raw ? JSON.parse(raw) : { mode: "auto" };
         } catch (e) {
           return { mode: "auto" };
@@ -982,6 +1074,9 @@
         .then(function (srv) {
           if (!srv) return;
           try { localStorage.setItem(THEME_KEY, JSON.stringify(srv)); } catch (e) {}
+          if (srv.primary && /^#[0-9a-fA-F]{6}$/.test(srv.primary)) {
+            document.documentElement.style.setProperty("--orbit-loader-accent", srv.primary);
+          }
           applyTheme(srv);
         })
         .catch(function () {});
@@ -1063,6 +1158,35 @@
           box.appendChild(b);
         }
         container.appendChild(box);
+      }
+
+      function renderLoading(container, label) {
+        container.replaceChildren();
+        var box = el("div", "orbit-loader orbit-loader-sm");
+        box.setAttribute("role", "status");
+        box.setAttribute("aria-label", label || "Memuat");
+        var badge = el("div", "orbit-loader-badge");
+        badge.appendChild(el("div", "orbit-loader-ring"));
+        var img = document.createElement("img");
+        img.src = "/pulsar/brand-assets/logo_thumbnail.svg";
+        img.alt = "Orbit";
+        img.width = 16;
+        img.height = 16;
+        img.className = "orbit-loader-logo";
+        badge.appendChild(img);
+        box.appendChild(badge);
+        box.appendChild(el("span", "orbit-loader-label", label || "Memuat…"));
+        container.appendChild(box);
+      }
+
+      function hideBootLoader() {
+        var elLoader = document.getElementById("orbit-boot-loader");
+        if (!elLoader) return;
+        elLoader.style.opacity = "0";
+        elLoader.style.pointerEvents = "none";
+        setTimeout(function () {
+          if (elLoader.parentNode) elLoader.parentNode.removeChild(elLoader);
+        }, 160);
       }
 
       function renderAccounts() {
@@ -1233,13 +1357,15 @@
             if (err.message !== "unauthorized") {
               renderEmpty(document.getElementById("messages-list"), "Gagal memuat akun", err.message);
             }
-          });
+          })
+          .finally(hideBootLoader);
       }
 
       function selectAccount(id) {
         activeAccountId = id;
         activeMailboxId = null;
         renderAccounts();
+        renderLoading(document.getElementById("messages-list"), "Memuat folder & pesan…");
         renderReader(null);
         return apiFetch("/api/v1/mercury/accounts/" + id + "/mailboxes")
           .then(function (data) {
@@ -1253,6 +1379,7 @@
 
       function loadMessages() {
         if (!activeAccountId) return Promise.resolve();
+        renderLoading(document.getElementById("messages-list"), "Memuat email…");
         var qs = [];
         if (activeMailboxId && !searchQuery) qs.push("mailbox_id=" + encodeURIComponent(activeMailboxId));
         if (searchQuery) qs.push("q=" + encodeURIComponent(searchQuery));
@@ -1265,6 +1392,7 @@
       }
 
       function openMessage(emailId) {
+        renderLoading(document.getElementById("reader-content"), "Membuka email…");
         apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/messages/" + encodeURIComponent(emailId))
           .then(function (data) {
             renderReader(data.message);
