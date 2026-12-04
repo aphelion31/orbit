@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "1.14.0"
+version = "1.15.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
@@ -8,6 +8,7 @@ description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and 
 pulsar = { path = "../pulsar" }
 saturn = { path = "../saturn" }
 mercury = { path = "../mercury" }
+venus = { path = "../venus" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws", "macros"] }

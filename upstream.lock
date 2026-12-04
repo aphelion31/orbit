@@ -10,5 +10,11 @@
     "branch": "develop",
     "sha": "64dab8dc2eb9c13d76133342dc8510b8f29ca2c0",
     "tag": "v1.2.0"
+  },
+  "venus": {
+    "repo": "https://github.com/aphelion31/venus.git",
+    "branch": "develop",
+    "sha": "19a7e7c3c1cfe6aa0d2502a1e5f74a49592fc6a085c0f69947672697cae52975",
+    "tag": "v1.0.0"
   }
 }
