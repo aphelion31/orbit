@@ -502,9 +502,26 @@
 
     .ephemeris svg {
       width: 100%;
-      max-width: 380px;
+      max-width: 420px;
       height: auto;
       display: block;
+    }
+
+    .eph-medallion {
+      filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.14));
+    }
+
+    .eph-link {
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .eph-link:hover .eph-label {
+      text-decoration: underline;
+    }
+
+    .eph-link:hover .eph-legend-ring {
+      stroke-width: 1.8;
     }
 
     .eph-orbit {
@@ -1149,61 +1166,98 @@
           Orbit menyatukan Pulsar, Saturn, Mercury, dan Venus dalam satu biner Rust dengan sesi login tunggal serta empat database PostgreSQL terisolasi.
         </p>
       </div>
-      <div class="ephemeris" aria-hidden="true">
-        <svg id="orbit-ephemeris-svg" viewBox="0 0 380 128" xmlns="http://www.w3.org/2000/svg">
-          <line class="eph-guide" x1="12" y1="64" x2="224" y2="64" />
-          <line class="eph-guide" x1="118" y1="10" x2="118" y2="118" />
+      <div class="ephemeris" role="region" aria-label="Diagram orbit aplikasi Orbit">
+        <svg id="orbit-ephemeris-svg" viewBox="0 0 420 156" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="eph-clip-orbit"><circle cx="132" cy="78" r="11.5" /></clipPath>
+            <clipPath id="eph-clip-planet"><circle cx="0" cy="0" r="8" /></clipPath>
+            <clipPath id="eph-clip-legend"><circle cx="0" cy="0" r="7" /></clipPath>
+          </defs>
 
-          <ellipse class="eph-orbit" cx="118" cy="64" rx="30" ry="12" />
-          <ellipse class="eph-orbit" cx="118" cy="64" rx="52" ry="21" />
-          <ellipse class="eph-orbit" cx="118" cy="64" rx="76" ry="31" />
-          <ellipse class="eph-orbit" cx="118" cy="64" rx="102" ry="43" />
+          <line class="eph-guide" x1="10" y1="78" x2="256" y2="78" />
+          <line class="eph-guide" x1="132" y1="14" x2="132" y2="142" />
 
-          <circle class="eph-pulse" cx="118" cy="64" r="9" fill="none" stroke="var(--accent)" stroke-width="1" />
-          <circle cx="118" cy="64" r="9" fill="none" stroke="var(--accent)" stroke-width="1" />
-          <circle cx="118" cy="64" r="4" fill="var(--accent)" />
-          <text class="eph-path" x="14" y="18">Orbit · pusat gravitasi</text>
+          <ellipse class="eph-orbit" cx="132" cy="78" rx="38" ry="16" />
+          <ellipse class="eph-orbit" cx="132" cy="78" rx="64" ry="27" />
+          <ellipse class="eph-orbit" cx="132" cy="78" rx="92" ry="39" />
+          <ellipse class="eph-orbit" cx="132" cy="78" rx="120" ry="52" />
 
-          <polyline class="eph-guide" fill="none" points="141,56 196,18 244,18" />
-          <circle cx="141" cy="56" r="2" fill="var(--bg)" stroke="var(--mercury)" stroke-width="1.2" />
-          <text class="eph-label" x="252" y="16">Mercury</text>
-          <text class="eph-path" x="252" y="27">/mercury/</text>
+          <!-- Orbit center logo medallion -->
+          <circle class="eph-pulse" cx="132" cy="78" r="14" fill="none" stroke="var(--accent)" stroke-width="1" />
+          <circle cx="132" cy="78" r="14" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.4" />
+          <image href="/pulsar/brand-assets/logo_thumbnail.svg" x="120.5" y="66.5" width="23" height="23" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-orbit)" />
+          <text class="eph-path" x="10" y="14">Orbit · pusat gravitasi</text>
 
-          <polyline class="eph-guide" fill="none" points="164,53 206,46 244,46" />
-          <circle cx="164" cy="53" r="2" fill="var(--bg)" stroke="var(--venus)" stroke-width="1.2" />
-          <text class="eph-label" x="252" y="44">Venus</text>
-          <text class="eph-path" x="252" y="55">/venus/</text>
+          <!-- Clickable right-side callout legends with brand marks -->
+          <polyline class="eph-guide" fill="none" points="158,66 214,24 274,24" />
+          <circle cx="158" cy="66" r="2.2" fill="var(--bg)" stroke="var(--mercury)" stroke-width="1.3" />
+          <a class="eph-link" href="/mercury/" aria-label="Buka Mercury">
+            <g transform="translate(290, 24)">
+              <circle class="eph-legend-ring" cx="0" cy="0" r="8.5" fill="var(--surface)" stroke="var(--mercury)" stroke-width="1.2" />
+              <image href="/pulsar/brand-assets/mercury-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-legend)" />
+            </g>
+            <text class="eph-label" x="306" y="22">Mercury</text>
+            <text class="eph-path" x="306" y="33">/mercury/</text>
+          </a>
 
-          <polyline class="eph-guide" fill="none" points="189,74 218,76 244,76" />
-          <circle cx="189" cy="74" r="2" fill="var(--bg)" stroke="var(--pulsar)" stroke-width="1.2" />
-          <text class="eph-label" x="252" y="74">Pulsar</text>
-          <text class="eph-path" x="252" y="85">/pulsar/</text>
+          <polyline class="eph-guide" fill="none" points="186,62 224,60 274,60" />
+          <circle cx="186" cy="62" r="2.2" fill="var(--bg)" stroke="var(--venus)" stroke-width="1.3" />
+          <a class="eph-link" href="/venus/" aria-label="Buka Venus">
+            <g transform="translate(290, 60)">
+              <circle class="eph-legend-ring" cx="0" cy="0" r="8.5" fill="var(--surface)" stroke="var(--venus)" stroke-width="1.2" />
+              <image href="/pulsar/brand-assets/venus-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-legend)" />
+            </g>
+            <text class="eph-label" x="306" y="58">Venus</text>
+            <text class="eph-path" x="306" y="69">/venus/</text>
+          </a>
 
-          <polyline class="eph-guide" fill="none" points="169,101 210,106 244,106" />
-          <circle cx="169" cy="101" r="2" fill="var(--bg)" stroke="var(--saturn)" stroke-width="1.2" />
-          <text class="eph-label" x="252" y="104">Saturn</text>
-          <text class="eph-path" x="252" y="115">/saturn/</text>
+          <polyline class="eph-guide" fill="none" points="214,94 240,96 274,96" />
+          <circle cx="214" cy="94" r="2.2" fill="var(--bg)" stroke="var(--pulsar)" stroke-width="1.3" />
+          <a class="eph-link" href="/pulsar/" aria-label="Buka Pulsar">
+            <g transform="translate(290, 96)">
+              <circle class="eph-legend-ring" cx="0" cy="0" r="8.5" fill="var(--surface)" stroke="var(--pulsar)" stroke-width="1.2" />
+              <image href="/pulsar/brand-assets/pulsar-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-legend)" />
+            </g>
+            <text class="eph-label" x="306" y="94">Pulsar</text>
+            <text class="eph-path" x="306" y="105">/pulsar/</text>
+          </a>
 
-          <g>
-            <circle cx="0" cy="0" r="6.5" fill="var(--mercury)" opacity="0.20" />
-            <circle cx="0" cy="0" r="3.4" fill="var(--mercury)" />
-            <animateMotion dur="11s" begin="-9.6s" repeatCount="indefinite" path="M 148 64 A 30 12 0 1 1 88 64 A 30 12 0 1 1 148 64 Z" />
+          <polyline class="eph-guide" fill="none" points="198,121 234,132 274,132" />
+          <circle cx="198" cy="121" r="2.2" fill="var(--bg)" stroke="var(--saturn)" stroke-width="1.3" />
+          <a class="eph-link" href="/saturn/" aria-label="Buka Saturn">
+            <g transform="translate(290, 132)">
+              <circle class="eph-legend-ring" cx="0" cy="0" r="8.5" fill="var(--surface)" stroke="var(--saturn)" stroke-width="1.2" />
+              <image href="/pulsar/brand-assets/saturn-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-legend)" />
+            </g>
+            <text class="eph-label" x="306" y="130">Saturn</text>
+            <text class="eph-path" x="306" y="141">/saturn/</text>
+          </a>
+
+          <!-- 4 orbiting app brand-logo medallions -->
+          <g class="eph-medallion">
+            <circle cx="0" cy="0" r="11.5" fill="var(--mercury)" opacity="0.18" />
+            <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--mercury)" stroke-width="1.2" />
+            <image href="/pulsar/brand-assets/mercury-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
+            <animateMotion dur="12s" begin="-10.2s" repeatCount="indefinite" path="M 170 78 A 38 16 0 1 1 94 78 A 38 16 0 1 1 170 78 Z" />
           </g>
-          <g>
-            <circle cx="0" cy="0" r="7" fill="var(--venus)" opacity="0.20" />
-            <circle cx="0" cy="0" r="3.6" fill="var(--venus)" />
-            <animateMotion dur="16s" begin="-14s" repeatCount="indefinite" path="M 170 64 A 52 21 0 1 1 66 64 A 52 21 0 1 1 170 64 Z" />
+          <g class="eph-medallion">
+            <circle cx="0" cy="0" r="11.5" fill="var(--venus)" opacity="0.18" />
+            <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--venus)" stroke-width="1.2" />
+            <image href="/pulsar/brand-assets/venus-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
+            <animateMotion dur="18s" begin="-15.5s" repeatCount="indefinite" path="M 196 78 A 64 27 0 1 1 68 78 A 64 27 0 1 1 196 78 Z" />
           </g>
-          <g>
-            <circle cx="0" cy="0" r="7.5" fill="var(--pulsar)" opacity="0.20" />
-            <circle cx="0" cy="0" r="3.8" fill="var(--pulsar)" />
-            <animateMotion dur="22s" begin="-1.3s" repeatCount="indefinite" path="M 194 64 A 76 31 0 1 1 42 64 A 76 31 0 1 1 194 64 Z" />
+          <g class="eph-medallion">
+            <circle cx="0" cy="0" r="11.5" fill="var(--pulsar)" opacity="0.18" />
+            <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--pulsar)" stroke-width="1.2" />
+            <image href="/pulsar/brand-assets/pulsar-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
+            <animateMotion dur="25s" begin="-2.2s" repeatCount="indefinite" path="M 224 78 A 92 39 0 1 1 40 78 A 92 39 0 1 1 224 78 Z" />
           </g>
-          <g>
-            <circle cx="0" cy="0" r="7.5" fill="var(--saturn)" opacity="0.16" />
-            <ellipse cx="0" cy="0" rx="7.5" ry="2.5" transform="rotate(-18)" fill="none" stroke="var(--saturn)" stroke-width="1" opacity="0.65" />
-            <circle cx="0" cy="0" r="4" fill="var(--saturn)" />
-            <animateMotion dur="32s" begin="-5.8s" repeatCount="indefinite" path="M 220 64 A 102 43 0 1 1 16 64 A 102 43 0 1 1 220 64 Z" />
+          <g class="eph-medallion">
+            <circle cx="0" cy="0" r="11.5" fill="var(--saturn)" opacity="0.16" />
+            <ellipse cx="0" cy="0" rx="15" ry="4.5" transform="rotate(-18)" fill="none" stroke="var(--saturn)" stroke-width="1.15" opacity="0.68" />
+            <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--saturn)" stroke-width="1.2" />
+            <image href="/pulsar/brand-assets/saturn-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
+            <animateMotion dur="34s" begin="-6.8s" repeatCount="indefinite" path="M 252 78 A 120 52 0 1 1 12 78 A 120 52 0 1 1 252 78 Z" />
           </g>
         </svg>
       </div>
