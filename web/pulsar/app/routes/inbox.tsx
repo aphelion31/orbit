@@ -275,6 +275,23 @@ export default function InboxRoute() {
         )}
 
         <ul className="m-0 min-h-0 flex-1 list-none overflow-y-auto">
+          {loading && list.length === 0 && (
+            <li className="flex h-full min-h-[220px] items-center justify-center p-6">
+              <div className="orbit-loader orbit-loader-sm" role="status" aria-label="Memuat percakapan">
+                <div className="orbit-loader-badge">
+                  <div className="orbit-loader-ring" />
+                  <img
+                    src="/pulsar/brand-assets/logo_thumbnail.svg"
+                    alt="Orbit"
+                    width={16}
+                    height={16}
+                    className="orbit-loader-logo"
+                  />
+                </div>
+                <span className="orbit-loader-label">Memuat percakapan…</span>
+              </div>
+            </li>
+          )}
           {!loading && list.length === 0 && (
             <li className="p-8 text-center text-xs text-n-slate-10">
               No {status} conversations here
@@ -557,7 +574,25 @@ export function Thread({
   }
 
   if (error) return <Empty title="Could not load this conversation">{error}</Empty>;
-  if (!conv) return <div className="p-6 text-sm text-n-slate-10">Loading...</div>;
+  if (!conv) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center bg-n-background">
+        <div className="orbit-loader orbit-loader-sm" role="status" aria-label="Memuat percakapan">
+          <div className="orbit-loader-badge">
+            <div className="orbit-loader-ring" />
+            <img
+              src="/pulsar/brand-assets/logo_thumbnail.svg"
+              alt="Orbit"
+              width={16}
+              height={16}
+              className="orbit-loader-logo"
+            />
+          </div>
+          <span className="orbit-loader-label">Memuat percakapan…</span>
+        </div>
+      </div>
+    );
+  }
 
   const inbox = inboxes[conv.inbox_id];
   const msgMap = Object.fromEntries(messages.map((m) => [m.id, m]));

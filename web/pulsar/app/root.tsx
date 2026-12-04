@@ -48,8 +48,18 @@ export default function App() {
 
 export function HydrateFallback() {
   return (
-    <div className="grid h-dvh place-items-center bg-n-background text-sm text-n-slate-11">
-      Loading
+    <div className="orbit-loader" role="status" aria-label="Loading Orbit Pulsar">
+      <div className="orbit-loader-badge">
+        <div className="orbit-loader-ring" />
+        <img
+          src="/pulsar/brand-assets/logo_thumbnail.svg"
+          alt="Orbit"
+          width={24}
+          height={24}
+          className="orbit-loader-logo"
+        />
+      </div>
+      <span className="orbit-loader-label">Orbit · Pulsar</span>
     </div>
   );
 }

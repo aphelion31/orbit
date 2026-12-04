@@ -787,6 +787,9 @@ mod tests {
         let ui_html = ui.text().await.expect("ui html");
         assert!(ui_html.contains("mercury-app"));
         assert!(ui_html.contains("orbit-master-link"));
+        assert!(ui_html.contains("orbit-floating-hub"));
+        assert!(ui_html.contains("orbit-boot-loader"));
+        assert!(!ui_html.contains("nav-pills"));
 
         let jmap_res = client
             .get(format!("http://{addr}/.well-known/jmap"))
