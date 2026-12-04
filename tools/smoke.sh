@@ -145,7 +145,8 @@ d = json.load(sys.stdin)
 assert len(d["databases"]) == 3 and d.get("user", {}).get("email"), d'
 curl -sf "${AUTH[@]}" "$BASE/api/v1/orbit/databases" >/dev/null || fail "Token-authed GET /api/v1/orbit/databases failed"
 curl -sf -b "$JAR" "$BASE/saturn/" | grep -qi "Saturn" || fail "Authenticated GET /saturn/ missing Saturn HTML"
-curl -sf -b "$JAR" "$BASE/mercury/" | grep -q "mercury-app" || fail "Authenticated GET /mercury/ missing #mercury-app"
+MERCURY_HTML=$(curl -sf -b "$JAR" "$BASE/mercury/") || fail "Authenticated GET /mercury/ failed"
+[[ "$MERCURY_HTML" == *"mercury-app"* ]] || fail "Authenticated GET /mercury/ missing #mercury-app"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/accounts" | grep -q '"accounts"' || fail "Authenticated GET /api/v1/mercury/accounts failed"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/status" | grep -q '"engine":"axum+tokio"' || fail "Authenticated GET /api/v1/mercury/status failed"
 echo "✔ Signed into Pulsar & Saturn and verified authenticated /master/, /saturn/, /mercury/ + APIs"
