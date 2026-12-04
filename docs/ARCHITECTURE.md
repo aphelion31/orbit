@@ -23,21 +23,24 @@ Git & PR process docs live in [`github/`](github/):
 - **Workspace/project isolation in Saturn:** every route enforces `require_workspace` / `require_project` and `deleted_at IS NULL`.
 - **Bound SQL parameters everywhere:** always `.bind(...)`, never format request input into SQL.
 - **Argon2id with seamless migration:** hash new credentials with Argon2id (`m=19456,t=2,p=1`); verify legacy `bcrypt` / Django `pbkdf2_sha256` and upgrade on login.
-- **Preserve Pulsar + Saturn identity:** keep original CS Desk (`/app/`) and Backlog (`/`) identities visible inside Orbit.
+- **Preserve app brand identities:** keep Pulsar (`#3B7AF5`), Saturn (`#C96E32`), Mercury (`#17859C`), Venus (`#C89228`), and Orbit Hub (`#2E9B78`) visual identities and schemas cleanly isolated inside Orbit.
 
 ## Request flow
 
 ```mermaid
 flowchart LR
-    B[Browser :3000] -->|"/app/* , /api/v1/* , /cable , /sdk.js"| P["Pulsar Engine (CS Desk)"]
-    B -->|"/* , /god-mode/* , /spaces/* , /api/workspaces/*"| S["Saturn Engine (Backlog)"]
-    B -->|"/mercury/*"| M["Mercury Webmail (MailCraft WASM) -> Stalwart JMAP"]
+    B[Browser :3000] -->|"/pulsar/* , /api/v1/* , /cable , /sdk.js"| P["Pulsar Engine (CS Desk)"]
+    B -->|"/saturn/* , /god-mode/* , /spaces/* , /api/workspaces/*"| S["Saturn Engine (Backlog)"]
+    B -->|"/mercury/* , /api/v1/mercury/*"| M["Mercury Webmail (Pure-Rust Fluent-2 + Stalwart JMAP)"]
+    B -->|"/venus/* , /venus/api/* , /venus/script.js"| V["Venus Analytics (Umami Rust Engine)"]
     B -->|"/api/v1/orbit/* (1x SSO + CS->Backlog + DBs)"| O["Orbit In-Process Bridge"]
     O -->|"InternalEvent bus (state change -> private note)"| P
     P -->|sqlx| PDB[(db_orbit_pulsar + pgvector)]
     S -->|sqlx| SDB[(db_orbit_saturn)]
-    M -->|"PostgreSql store"| MDB[(db_orbit_mercury)]
+    M -->|"PostgreSQL + AES-256-GCM vault"| MDB[(db_orbit_mercury)]
+    V -->|sqlx| VDB[(db_orbit_venus + pgcrypto)]
     O -->|pools| PDB
     O -->|pools| SDB
     O -->|stats pool| MDB
+    O -->|pools + SSO| VDB
 ```

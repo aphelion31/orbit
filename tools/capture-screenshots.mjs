@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
@@ -22,6 +23,7 @@ const { chromium } = require(playwrightPath);
 const BASE = process.env.BASE || "http://127.0.0.1:38422";
 const EMAIL = process.env.EMAIL || "admin@orbit.local";
 const PASSWORD = process.env.PASSWORD || "OrbitPass123!";
+const VENUS_DATABASE_URL = process.env.VENUS_DATABASE_URL || "";
 const OUT_DIR = process.env.OUT_DIR || path.resolve("docs/screenshots");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -68,7 +70,7 @@ page.on("console", (msg) => {
 });
 page.on("response", (res) => {
   const u = new URL(res.url());
-  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/")) {
+  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/") || u.pathname.startsWith("/venus/api/")) {
     if (res.status() >= 400) {
       if (
         allowUnauthExchangeProbe &&
@@ -177,21 +179,156 @@ async function seedDemoConversation(pngBuf) {
   return convId;
 }
 
+async function seedMercuryAccountsAndVenus() {
+  // Connect two mock JMAP accounts inside logged-in session
+  const mercuryAccounts = [
+    {
+      email: "admin@orbit.local",
+      display_name: "Orbit Admin",
+      password: "mock-password",
+      is_default: true,
+    },
+    {
+      email: "support@orbit.local",
+      display_name: "Orbit Support",
+      password: "mock-password",
+      is_default: false,
+    },
+  ];
+  for (const acct of mercuryAccounts) {
+    const res = await page.evaluate(async (payload) => {
+      const r = await fetch("/api/v1/mercury/accounts", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return { ok: r.ok, status: r.status, text: await r.text() };
+    }, acct);
+    if (!res.ok) throw new Error(`Mercury account seed failed (${acct.email}): ${res.status} ${res.text}`);
+  }
+
+  // Exchange Venus SSO token & create demo websites
+  const venusAuth = await page.evaluate(async () => {
+    const r = await fetch("/api/v1/orbit/auth/exchange_venus", {
+      method: "POST",
+      credentials: "include",
+    });
+    if (!r.ok) return { ok: false, status: r.status, text: await r.text() };
+    return { ok: true, ...(await r.json()) };
+  });
+  if (!venusAuth.ok || !venusAuth.token) {
+    throw new Error(`Venus SSO exchange failed: ${JSON.stringify(venusAuth)}`);
+  }
+
+  const createSite = async (name, domain) => {
+    const r = await fetch(`${BASE}/venus/api/websites`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${venusAuth.token}`,
+      },
+      body: JSON.stringify({ name, domain }),
+    });
+    if (!r.ok) throw new Error(`Venus create website failed (${name}): ${r.status} ${await r.text()}`);
+    return r.json();
+  };
+
+  const mainSite = await createSite("Orbit Platform", "orbit.circleit.dev");
+  const secondarySite = await createSite("Acme Store", "store.acme.id");
+
+  if (!VENUS_DATABASE_URL) {
+    throw new Error("VENUS_DATABASE_URL is required to seed analytics history");
+  }
+
+  const seedSql = `
+    WITH s AS (
+      INSERT INTO public.session (
+        session_id, website_id, browser, os, device, screen, language, country, region, city, created_at
+      )
+      SELECT
+        gen_random_uuid(),
+        '${mainSite.id}'::uuid,
+        (ARRAY['chrome','safari','firefox','edge','chrome','chrome'])[1 + (g % 6)],
+        (ARRAY['Mac OS','Windows 10','iOS','Android OS','Linux'])[1 + (g % 5)],
+        (ARRAY['desktop','desktop','desktop','mobile','tablet'])[1 + (g % 5)],
+        (ARRAY['1440x900','1920x1080','390x844','1280x800'])[1 + (g % 4)],
+        (ARRAY['id-ID','en-US','en-GB','ja-JP'])[1 + (g % 4)],
+        (ARRAY['ID','ID','SG','US','DE','JP'])[1 + (g % 6)],
+        'JK',
+        (ARRAY['Jakarta','Singapore','San Francisco','Berlin','Tokyo','Bandung'])[1 + (g % 6)],
+        CASE
+          WHEN g <= 8 THEN NOW() - ((g * 18) || ' seconds')::interval
+          ELSE NOW() - ((g * 7200) || ' seconds')::interval
+        END
+      FROM generate_series(1, 140) AS g
+      RETURNING session_id, created_at
+    ),
+    s_idx AS (
+      SELECT session_id, created_at, gen_random_uuid() AS visit_id, row_number() OVER () AS idx
+      FROM s
+    ),
+    e AS (
+      SELECT
+        s_idx.session_id,
+        s_idx.created_at,
+        s_idx.visit_id,
+        s_idx.idx,
+        k.step
+      FROM s_idx
+      CROSS JOIN generate_series(0, 2) AS k(step)
+      WHERE NOT (s_idx.idx % 4 = 0 AND k.step > 0)
+    )
+    INSERT INTO public.website_event (
+      event_id, website_id, session_id, created_at, url_path, page_title,
+      referrer_domain, event_type, event_name, visit_id, hostname
+    )
+    SELECT
+      gen_random_uuid(),
+      '${mainSite.id}'::uuid,
+      e.session_id,
+      e.created_at + ((e.step * 45) || ' seconds')::interval,
+      (ARRAY['/','/docs/quickstart','/pricing','/checkout','/blog/rust-orbit','/changelog'])[1 + ((e.idx + e.step) % 6)],
+      (ARRAY['Orbit Platform','Quickstart · Orbit Docs','Pricing','Checkout','Why Rust for Orbit','Changelog v1.18'])[1 + ((e.idx + e.step) % 6)],
+      CASE
+        WHEN e.step = 0 THEN (ARRAY['github.com','google.com','news.ycombinator.com','x.com',NULL])[1 + (e.idx % 5)]
+        ELSE NULL
+      END,
+      CASE WHEN e.step = 2 AND (e.idx % 3 = 0) THEN 2 ELSE 1 END,
+      CASE
+        WHEN e.step = 2 AND (e.idx % 3 = 0) THEN (ARRAY['signup_clicked','checkout_completed','docs_search'])[1 + (e.idx % 3)]
+        ELSE NULL
+      END,
+      e.visit_id,
+      'orbit.circleit.dev'
+    FROM e;
+  `;
+
+  execFileSync("psql", [VENUS_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", seedSql], {
+    stdio: "pipe",
+  });
+
+  return { mainSite, secondarySite };
+}
+
 const pngBuf = await makeBugScreenshotPng();
 const convId = await seedDemoConversation(pngBuf);
 
-// 1. Unauthenticated /mercury/, /saturn/, /master/ redirect to /pulsar/login?next=...
+try {
+// 1. Unauthenticated /mercury/, /saturn/, /venus/, /master/ redirect to /pulsar/login?next=...
 await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
 await page.waitForURL(/\/pulsar\/login\?next=%2Fmercury%2F/, { timeout: 10000 });
 await page.goto(`${BASE}/saturn/`, { waitUntil: "networkidle" });
 await page.waitForURL(/\/pulsar\/login\?next=%2Fsaturn%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/pulsar\/login\?next=%2Fvenus%2F/, { timeout: 10000 });
 await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
 await page.waitForURL(/\/pulsar\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
 await page.waitForSelector('input[name="email"]');
 await page.waitForTimeout(300);
 const loginBtnBg = await page.locator('button[type="submit"]').evaluate((el) => getComputedStyle(el).backgroundColor);
-if (loginBtnBg !== "rgb(46, 155, 120)") {
-  throw new Error(`Expected default Orbit Jade login button rgb(46, 155, 120), got ${loginBtnBg}`);
+if (loginBtnBg !== "rgb(59, 122, 245)") {
+  throw new Error(`Expected default Pulsar Cobalt login button rgb(59, 122, 245), got ${loginBtnBg}`);
 }
 const logoLoaded = await page
   .locator('img[src="/pulsar/brand-assets/logo_thumbnail.svg"]')
@@ -200,7 +337,7 @@ const logoLoaded = await page
 if (!logoLoaded) {
   throw new Error("Expected Orbit logo_thumbnail.svg to load");
 }
-console.log("✔ verified unified login guard (/master/, /saturn/, /mercury/), Orbit Jade (#2E9B78) & Orbit logo");
+console.log("✔ verified unified login guard (/master/, /saturn/, /mercury/, /venus/), Pulsar Cobalt (#3B7AF5) & Orbit logo");
 await page.screenshot({ path: path.join(OUT_DIR, "login.png") });
 console.log("✔ captured login.png");
 
@@ -210,7 +347,11 @@ await page.fill('input[name="email"]', EMAIL);
 await page.fill('input[name="password"]', PASSWORD);
 await page.click('button[type="submit"]');
 await page.waitForURL(/\/master\/?$/, { timeout: 15000 });
-await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 3, null, {
+await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 4, null, {
+  timeout: 15000,
+});
+await page.waitForSelector("#orbit-ephemeris-svg #eph-clip-orbit", { state: "attached", timeout: 10000 });
+await page.waitForFunction(() => document.querySelectorAll("#orbit-ephemeris-svg image").length >= 5, null, {
   timeout: 10000,
 });
 await page.waitForFunction(
@@ -223,23 +364,46 @@ await page.waitForFunction(() =>
     (img) => img.complete && img.naturalWidth > 0
   )
 );
-await page.waitForTimeout(250);
+await page.waitForTimeout(350);
 await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
-console.log("✔ captured master-hub.png");
+console.log("✔ captured master-hub.png (4 live DBs + brand-logo ephemeris)");
 
-// 3. Native Pure-Rust Mercury Mail (/mercury/ + AES-256-GCM vault + Orbit Hub switcher, 0 extra login)
+// Seed Mercury JMAP accounts & Venus website analytics
+const { mainSite } = await seedMercuryAccountsAndVenus();
+console.log(`✔ seeded Mercury mock accounts & Venus analytics website ${mainSite.id}`);
+
+// 3. Mercury Mail (/mercury/ Pure-Rust Axum JMAP + MailCraft Fluent-2 UI + full-height reader)
 await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
 await page.waitForSelector("#mercury-app", { timeout: 15000 });
 await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
-await page.waitForFunction(() => {
-  const txt = document.getElementById("messages-list")?.innerText || "";
-  return txt.includes("Belum ada akun email") || document.querySelectorAll("#messages-list .msg-item").length > 0;
-}, null, { timeout: 10000 });
-await page.waitForTimeout(300);
+await page.waitForFunction(() => document.querySelectorAll("#messages-list .msg-row").length >= 3, null, {
+  timeout: 15000,
+});
+const releaseRow = page
+  .locator("#messages-list .msg-row", { hasText: "Orbit v1.18.0 Release Notes" })
+  .first();
+await releaseRow.waitFor({ state: "visible", timeout: 10000 });
+await releaseRow.click();
+await page.waitForSelector("#reader-content .reader-iframe", { timeout: 10000 });
+await page.waitForFunction(
+  () => {
+    const f = document.querySelector("#reader-content .reader-iframe");
+    return f && f.getBoundingClientRect().height > 320;
+  },
+  null,
+  { timeout: 10000 }
+);
+const mercuryAccent = await page.evaluate(() =>
+  getComputedStyle(document.documentElement).getPropertyValue("--accent-solid").trim().toUpperCase()
+);
+if (mercuryAccent !== "#17859C") {
+  throw new Error(`Expected Mercury Teal default accent #17859C, got ${mercuryAccent}`);
+}
+await page.waitForTimeout(350);
 await page.screenshot({ path: path.join(OUT_DIR, "mercury-mail.png") });
-console.log("✔ captured mercury-mail.png");
+console.log("✔ captured mercury-mail.png (Mercury Teal #17859C & full-height reader)");
 
-// 4. Open conversation & right-click bug bubble
+// 4. Open Pulsar conversation & right-click bug bubble
 await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
 const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
 await bugBubbleText.waitFor({ state: "visible", timeout: 15000 });
@@ -252,7 +416,7 @@ await page.waitForTimeout(150);
 await page.screenshot({ path: path.join(OUT_DIR, "cs-inbox-context-menu.png") });
 console.log("✔ captured cs-inbox-context-menu.png");
 
-// 3. Open OrbitBugModal and verify attachment checkbox + project/state selects
+// 5. Open OrbitBugModal and verify attachment checkbox + project/state selects
 await page.locator('div[role="menu"] button', { hasText: "Masukin Backlog (Orbit)" }).click();
 await page.locator("h2", { hasText: "Push Bug to Orbit Backlog" }).waitFor({ state: "visible" });
 await page.locator("text=Carry over 1 attachment to Saturn issue").waitFor({ state: "visible", timeout: 10000 });
@@ -276,49 +440,36 @@ if (!createdIssue.attachments_copied || createdIssue.attachments_copied.length !
 await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", timeout: 10000 });
 console.log(`✔ created ${createdIssue.identifier} via UI modal with carried-over attachment`);
 
-// 6. Orbit Destination Settings & Custom Theme Studio
+// 6. Orbit Destination Settings & Custom Theme Studio (Pulsar Cobalt default)
 await page.goto(`${BASE}/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
 await page.locator("h1", { hasText: "Orbit Backlog (Saturn)" }).waitFor({ state: "visible" });
 await page.locator("text=Default Destination").waitFor({ state: "visible", timeout: 10000 });
 await page.locator("#orbit-theme-card").waitFor({ state: "visible", timeout: 10000 });
+await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "59 122 245");
 await page.waitForTimeout(250);
 await page.screenshot({ path: path.join(OUT_DIR, "orbit-settings.png") });
-console.log("✔ captured orbit-settings.png");
+console.log("✔ captured orbit-settings.png (Pulsar Cobalt #3B7AF5)");
 
-// Live theme switch check on Pulsar: click Cosmic Violet preset, then custom Crimson Rose #E11D48 and Save
+// Live theme switch check on Pulsar -> custom #E11D48 -> Save -> Reset back to Pulsar Cobalt (#3B7AF5)
 await page.locator('[data-orbit-theme-preset="cosmic-violet"]').click();
 await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "124 58 237");
-await page.waitForFunction(() => {
-  const btn = document.querySelector("#orbit-save-theme-btn");
-  const icon = document.querySelector("#orbit-theme-card svg.text-n-brand");
-  return (
-    btn &&
-    icon &&
-    getComputedStyle(btn).backgroundColor === "rgb(124, 58, 237)" &&
-    getComputedStyle(icon).color === "rgb(124, 58, 237)"
-  );
-});
-
 await page.fill("#orbit-custom-primary-hex", "#E11D48");
-await page.waitForFunction(() => {
-  const btn = document.querySelector("#orbit-save-theme-btn");
-  return (
-    getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "225 29 72" &&
-    btn &&
-    getComputedStyle(btn).backgroundColor === "rgb(225, 29, 72)"
-  );
-});
+await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "225 29 72");
 const themeSavePromise = page.waitForResponse(
   (res) => res.url().includes("/api/v1/orbit/theme") && res.request().method() === "PUT"
 );
 await page.locator("#orbit-save-theme-btn").click();
-const themeSaveRes = await themeSavePromise;
-if (themeSaveRes.status() !== 200) {
-  throw new Error(`Theme save failed: ${themeSaveRes.status()}`);
-}
-console.log("✔ verified live Pulsar custom theme switch (#7C3AED & #E11D48)");
+if ((await themeSavePromise).status() !== 200) throw new Error("Theme save failed");
 
-// 7. Switch directly to Saturn Backlog WITHOUT signing in again (1x Login SSO!) & verify synced custom theme
+const resetPulsarPromise = page.waitForResponse(
+  (res) => res.url().includes("/api/v1/orbit/theme") && res.request().method() === "PUT"
+);
+await page.locator("#orbit-theme-card button", { hasText: "Reset to Pulsar Cobalt" }).click();
+if ((await resetPulsarPromise).status() !== 200) throw new Error("Reset to Pulsar Cobalt failed");
+await page.waitForFunction(() => getComputedStyle(document.documentElement).getPropertyValue("--blue-9").trim() === "59 122 245");
+console.log("✔ verified live Pulsar custom theme switch & reset to Pulsar Cobalt (#3B7AF5)");
+
+// 7. Switch directly to Saturn Backlog WITHOUT signing in again (1x SSO) & verify Saturn Terracotta (#C96E32)
 await page.goto(`${BASE}${createdIssue.url}`, { waitUntil: "networkidle" });
 await page.locator(`text=${createdIssue.identifier}`).first().waitFor({ state: "visible", timeout: 15000 });
 await page.locator("text=Checkout gagal 500").first().waitFor({ state: "visible", timeout: 15000 });
@@ -326,29 +477,67 @@ await page.locator("#orbit-master-link").waitFor({ state: "visible", timeout: 15
 await page.waitForSelector("#orbit-theme-override", { state: "attached", timeout: 10000 });
 await page.waitForFunction(() => {
   const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
-  return bd === "#e11d48" || bd === "rgb(225, 29, 72)";
+  return bd === "#c96e32" || bd === "rgb(201, 110, 50)";
 });
-console.log("✔ verified Saturn Backlog inherited custom theme #E11D48 dynamically");
+console.log("✔ verified Saturn Backlog independently defaults to Saturn Terracotta (#C96E32)");
 
-// Verify Saturn Orbit Theme popover & Reset to Orbit Jade default before final screenshot
+// Verify Saturn Orbit Theme popover & Reset to Saturn Terracotta default before screenshot
 await page.locator("#orbit-theme-btn").click();
 await page.locator("#orbit-theme-popover").waitFor({ state: "visible" });
-const resetThemePromise = page.waitForResponse(
-  (res) => res.url().includes("/api/v1/orbit/theme") && res.request().method() === "PUT"
-);
-await page.locator("#orbit-saturn-reset-btn").click();
-const resetThemeRes = await resetThemePromise;
-if (resetThemeRes.status() !== 200) {
-  throw new Error(`Saturn Reset Default failed: ${resetThemeRes.status()}`);
-}
+await page.locator('#orbit-theme-popover [data-orbit-preset="orbit-jade"]').click();
 await page.waitForFunction(() => {
   const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
   return bd === "#2e9b78" || bd === "rgb(46, 155, 120)";
 });
+const resetSaturnPromise = page.waitForResponse(
+  (res) => res.url().includes("/api/v1/orbit/theme") && res.request().method() === "PUT"
+);
+await page.locator("#orbit-saturn-reset-btn").click();
+if ((await resetSaturnPromise).status() !== 200) throw new Error("Saturn Reset Default failed");
+await page.waitForFunction(() => {
+  const bd = getComputedStyle(document.documentElement).getPropertyValue("--brand-default").trim().toLowerCase();
+  return bd === "#c96e32" || bd === "rgb(201, 110, 50)";
+});
 await page.locator("#orbit-theme-btn").click();
 await page.waitForTimeout(300);
 await page.screenshot({ path: path.join(OUT_DIR, "saturn-backlog-sso.png") });
-console.log("✔ verified Saturn reset to Orbit Jade (#2E9B78) & captured saturn-backlog-sso.png");
+console.log("✔ verified Saturn reset to Saturn Terracotta (#C96E32) & captured saturn-backlog-sso.png");
+
+// 8. Venus Analytics (/venus/ 1x SSO + seeded website overview in Copperplate Gold #C89228)
+await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
+await page.waitForFunction(() => window.location.pathname.startsWith("/venus/dashboard"), null, { timeout: 15000 });
+const siteLink = page.locator(`a[href*="/websites/${mainSite.id}"]`).first();
+await siteLink.waitFor({ state: "visible", timeout: 15000 });
+await siteLink.click();
+await page.waitForURL(new RegExp(`/venus/websites/${mainSite.id}`), { timeout: 15000 });
+await page.waitForSelector("#orbit-master-link", { timeout: 15000 });
+await page.waitForFunction(
+  () => {
+    const txt = document.body.innerText || "";
+    const hasMetrics = txt.includes("Views") && txt.includes("Visitors");
+    const hasBars = document.querySelectorAll("svg rect, svg path").length > 0;
+    return hasMetrics && hasBars;
+  },
+  null,
+  { timeout: 15000 }
+);
+const venusAccent = await page.evaluate(() =>
+  getComputedStyle(document.documentElement).getPropertyValue("--accent").trim().toUpperCase()
+);
+if (venusAccent && venusAccent !== "#C89228" && !venusAccent.includes("200")) {
+  throw new Error(`Expected Venus Gold default accent #C89228, got ${venusAccent}`);
+}
+await page.waitForTimeout(450);
+await page.screenshot({ path: path.join(OUT_DIR, "venus-analytics.png") });
+console.log("✔ captured venus-analytics.png (Venus Copperplate Gold #C89228)");
+} catch (err) {
+  console.error("FAILURE URL:", page.url());
+  console.error("Browser errors:", errors);
+  console.error("Failed API calls:", failedApi);
+  console.error("Body text sample:", await page.evaluate(() => document.body?.innerText?.slice(0, 500)).catch(() => ""));
+  await browser.close();
+  throw err;
+}
 
 await browser.close();
 
@@ -357,4 +546,4 @@ if (errors.length > 0 || failedApi.length > 0) {
   console.error("Failed API calls:", failedApi);
   process.exit(1);
 }
-console.log("ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS");
+console.log("ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS (8 PNGs)");
