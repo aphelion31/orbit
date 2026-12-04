@@ -110,7 +110,8 @@ done
 APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
 [[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
 ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
-curl -sf "$BASE/assets/$ENTRY_JS" | grep -q "orbit-theme-bridge-js" || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
+ENTRY_JS_BODY=$(curl -sf "$BASE/assets/$ENTRY_JS") || fail "GET $ENTRY_JS failed"
+[[ "$ENTRY_JS_BODY" == *"orbit-theme-bridge-js"* ]] || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
 PULSAR_JS=$(basename "$(ls "$ROOT"/web/pulsar/build/client/assets/entry.client-*.js | head -n 1)")
 curl -sI "$BASE/pulsar/" | grep -qi "^cache-control:.*no-cache" || fail "GET /pulsar/ missing Cache-Control: no-cache"
 curl -sI "$BASE/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /pulsar/assets/$PULSAR_JS missing immutable Cache-Control"
@@ -136,15 +137,16 @@ OA="$BASE/api/v1/orbit/accounts/1"
 SATURN_LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" -d "email=$EMAIL&password=$PASS" "$BASE/auth/sign-in/")
 [[ "$SATURN_LOC" != *error_code* ]] || fail "Saturn sign-in failed: $SATURN_LOC"
 MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
-echo "$MASTER_HTML" | grep -q "/pulsar/" || fail "Authenticated GET /master/ missing /pulsar/ link"
-echo "$MASTER_HTML" | grep -q "/saturn/" || fail "Authenticated GET /master/ missing /saturn/ link"
-echo "$MASTER_HTML" | grep -q "/mercury/" || fail "Authenticated GET /master/ missing /mercury/ link"
+[[ "$MASTER_HTML" == *"/pulsar/"* ]] || fail "Authenticated GET /master/ missing /pulsar/ link"
+[[ "$MASTER_HTML" == *"/saturn/"* ]] || fail "Authenticated GET /master/ missing /saturn/ link"
+[[ "$MASTER_HTML" == *"/mercury/"* ]] || fail "Authenticated GET /master/ missing /mercury/ link"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/databases" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
 assert len(d["databases"]) == 3 and d.get("user", {}).get("email"), d'
 curl -sf "${AUTH[@]}" "$BASE/api/v1/orbit/databases" >/dev/null || fail "Token-authed GET /api/v1/orbit/databases failed"
-curl -sf -b "$JAR" "$BASE/saturn/" | grep -qi "Saturn" || fail "Authenticated GET /saturn/ missing Saturn HTML"
+SATURN_HTML=$(curl -sf -b "$JAR" "$BASE/saturn/") || fail "Authenticated GET /saturn/ failed"
+[[ "$SATURN_HTML" == *"Saturn"* ]] || fail "Authenticated GET /saturn/ missing Saturn HTML"
 MERCURY_HTML=$(curl -sf -b "$JAR" "$BASE/mercury/") || fail "Authenticated GET /mercury/ failed"
 [[ "$MERCURY_HTML" == *"mercury-app"* ]] || fail "Authenticated GET /mercury/ missing #mercury-app"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/accounts" | grep -q '"accounts"' || fail "Authenticated GET /api/v1/mercury/accounts failed"
