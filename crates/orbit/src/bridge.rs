@@ -15,6 +15,7 @@ pub struct OrbitState {
     pub pulsar: pulsar::common::AppState,
     pub saturn: saturn::common::AppState,
     pub mercury: mercury::AppState,
+    pub venus: venus::common::AppState,
     pub db_meta: crate::databases::DbMeta,
 }
 

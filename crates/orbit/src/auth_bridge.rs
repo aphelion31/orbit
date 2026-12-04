@@ -56,6 +56,7 @@ pub fn routes() -> Router<OrbitState> {
     Router::new()
         .route("/sync_saturn", post(sync_saturn))
         .route("/exchange_saturn", post(exchange_saturn))
+        .route("/exchange_venus", post(exchange_venus))
         .route("/sign_out", post(sign_out))
 }
 
@@ -181,6 +182,25 @@ async fn exchange_saturn(
         Json(json!({ "data": data })),
     )
         .into_response())
+}
+
+/// Issue a Venus JWT token for any authenticated Orbit session (Saturn cookie or Pulsar header).
+async fn exchange_venus(
+    State(st): State<OrbitState>,
+    req: axum::http::Request<axum::body::Body>,
+) -> Result<Response, pulsar::common::ApiError> {
+    let (mut parts, _body) = req.into_parts();
+    let user = authenticate_request(&st, &mut parts)
+        .await
+        .ok_or_else(pulsar::common::ApiError::unauthorized)?;
+    let (token, venus_user) = venus::auth::provision_and_issue_sso_token(&st.venus, &user.email, &user.name)
+        .await
+        .map_err(|_| pulsar::common::ApiError::bad("Could not issue Venus SSO session"))?;
+    let mut res = Json(json!({ "token": token, "user": venus_user })).into_response();
+    let hdrs = res.headers_mut();
+    hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    hdrs.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    Ok(res)
 }
 
 /// Destroy Saturn session cookie when signing out from Pulsar.

@@ -33,8 +33,12 @@ async fn health(State(st): State<OrbitState>) -> Response {
         .fetch_one(&st.saturn.db)
         .await
         .is_ok();
+    let v_ok = sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&st.venus.db)
+        .await
+        .is_ok();
     let m_ok = mercury::probe_db(st.mercury.db.as_ref()).await;
-    let status = if p_ok && s_ok {
+    let status = if p_ok && s_ok && v_ok {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
@@ -42,10 +46,11 @@ async fn health(State(st): State<OrbitState>) -> Response {
     (
         status,
         Json(json!({
-            "status": if p_ok && s_ok { "OK" } else { "UNAVAILABLE" },
+            "status": if p_ok && s_ok && v_ok { "OK" } else { "UNAVAILABLE" },
             "pulsar": if p_ok { "ok" } else { "error" },
             "saturn": if s_ok { "ok" } else { "error" },
             "mercury": if m_ok { "ok" } else { "unavailable" },
+            "venus": if v_ok { "ok" } else { "error" },
         })),
     )
         .into_response()
@@ -91,8 +96,26 @@ async fn require_orbit_auth(
         && !path.starts_with("/saturn/assets/")
         && !path.starts_with("/saturn/icons/")
         && !path.starts_with("/saturn/favicon/");
+    let is_venus_spa = (path == "/venus" || path.starts_with("/venus/"))
+        && !path.starts_with("/venus/assets/")
+        && !path.starts_with("/venus/api/")
+        && !path.starts_with("/venus/q/")
+        && !path.starts_with("/venus/p/")
+        && !path.starts_with("/venus/share/")
+        && !path.starts_with("/venus/mcp")
+        && !path.starts_with("/venus/compat")
+        && !matches!(
+            path.as_str(),
+            "/venus/script.js"
+                | "/venus/recorder.js"
+                | "/venus/venus-mark.svg"
+                | "/venus/venus-mark-dark.svg"
+                | "/venus/favicon.ico"
+                | "/venus/health"
+                | "/venus/ready"
+        );
 
-    if is_mercury_spa || is_saturn_spa {
+    if is_mercury_spa || is_saturn_spa || is_venus_spa {
         if auth_bridge::authenticate_browser_session(&st, req.headers())
             .await
             .is_none()
@@ -132,6 +155,7 @@ async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: 
     let val = if path.starts_with("/pulsar/assets/")
         || path.starts_with("/assets/")
         || path.starts_with("/saturn/assets/")
+        || path.starts_with("/venus/assets/")
         || path.starts_with("/god-mode/assets/")
         || path.starts_with("/spaces/assets/")
         || (path.starts_with("/mercury/")
@@ -170,7 +194,12 @@ pub fn build_router(state: OrbitState) -> Router {
         .nest("/api/v1/orbit", theme::routes().merge(databases::routes()))
         .with_state(state.clone());
 
-    Router::new()
+    let venus_router = Router::new()
+        .route("/venus", get(|| async { axum::response::Redirect::to("/venus/") }))
+        .nest("/venus", venus::router(state.venus.clone()))
+        .layer(venus::cors_layer());
+
+    let core_router = Router::new()
         .route("/", get(|| async { axum::response::Redirect::temporary("/master/") }))
         .route("/master", get(|| async { axum::response::Redirect::to("/master/") }))
         .route("/master/", get(master_hub))
@@ -186,10 +215,13 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/api/{*rest}", any(saturn::web::api_not_found))
         .route("/auth/{*rest}", any(saturn::web::not_implemented))
         .merge(saturn::spa_router(state.saturn.clone()))
+        .layer(saturn::cors_layer());
+
+    core_router
+        .merge(venus_router)
         .layer(middleware::from_fn_with_state(state, require_orbit_auth))
         .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn(saturn::web::security_headers))
-        .layer(saturn::cors_layer())
         .layer(middleware::from_fn(saturn::web::peer_header))
         .layer(CompressionLayer::new())
         .layer(
@@ -215,6 +247,7 @@ async fn main() -> anyhow::Result<()> {
             pulsar = %db_targets.meta.pulsar_name,
             saturn = %db_targets.meta.saturn_name,
             mercury = %db_targets.meta.mercury_name,
+            venus = %db_targets.meta.venus_name,
             "orbit databases initialized"
         );
         return Ok(());
@@ -248,10 +281,15 @@ async fn main() -> anyhow::Result<()> {
             e
         })
         .ok();
+    let venus_db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(max_conns)
+        .connect(&db_targets.venus_url)
+        .await?;
 
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
     mercury::ensure_vault_schema(&pulsar_db).await?;
+    venus::migrate(&venus_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
         .or_else(|_| std::env::var("WEB_URL"))
@@ -315,12 +353,30 @@ async fn main() -> anyhow::Result<()> {
         "web/mercury".into(),
         std::env::var("MERCURY_JMAP_URL").ok(),
     )
-    .with_vault(pulsar_db.clone(), secret_key);
+    .with_vault(pulsar_db.clone(), secret_key.clone());
+
+    let venus_secret = std::env::var("APP_SECRET")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| secret_key.clone());
+    let venus_cfg = Arc::new(venus::build_config_from_env(
+        db_targets.venus_url.clone(),
+        venus_secret,
+        frontend_url.clone(),
+        env("VENUS_WEB_DIR", "web/venus/build/client"),
+    )?);
+    let venus_geoip = venus::common::GeoIpState::from_config(&venus_cfg);
+    let venus_state = venus::common::AppState {
+        db: venus_db.clone(),
+        config: venus_cfg,
+        geoip: venus_geoip,
+    };
 
     let orbit_state = OrbitState {
         pulsar: pulsar_state.clone(),
         saturn: saturn_state.clone(),
         mercury: mercury_state.clone(),
+        venus: venus_state.clone(),
         db_meta: db_targets.meta.clone(),
     };
 
@@ -330,6 +386,12 @@ async fn main() -> anyhow::Result<()> {
             let seed_args = &args[2..];
             pulsar::seed::run(&pulsar_db, seed_args).await?;
             saturn::users::seed(&saturn_state, seed_args).await?;
+            venus::seed_admin(
+                &venus_db,
+                seed_args.first().map(String::as_str).unwrap_or("admin@orbit.local"),
+                seed_args.get(1).map(String::as_str).unwrap_or("OrbitPass123!"),
+            )
+            .await?;
             bridge::seed_default_hook(&orbit_state).await?;
             templates::seed_default_examples(&orbit_state, None).await?;
             return Ok(());
@@ -387,7 +449,9 @@ async fn main() -> anyhow::Result<()> {
     bridge::spawn_status_sync(orbit_state.clone());
 
     let addr = env("BIND", "0.0.0.0:3000");
-    tracing::info!("orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/, Mail at /mercury/)");
+    tracing::info!(
+        "orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/, Mail at /mercury/, Analytics at /venus/)"
+    );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
         listener,
@@ -399,6 +463,7 @@ async fn main() -> anyhow::Result<()> {
     saturn::flush_shutdown(&saturn_state).await;
     pulsar_db.close().await;
     saturn_db.close().await;
+    venus_db.close().await;
     if let Some(m_db) = mercury_db {
         m_db.close().await;
     }
@@ -458,10 +523,46 @@ mod tests {
             }),
         };
         let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/mercury".into(), None);
+        let venus_db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/db_orbit_venus")
+            .expect("lazy venus pool");
+        let venus_cfg = Arc::new(venus::common::Config {
+            database_url: String::new(),
+            bind: "127.0.0.1:0".into(),
+            app_secret: "test-key".into(),
+            derived_secret: venus::crypto::derive_secret("test-key"),
+            web_url: "http://localhost:3000".into(),
+            db_pool: 5,
+            two_factor_encryption_key: None,
+            disable_login: false,
+            disable_bot_check: false,
+            disable_ip_collection: false,
+            skip_location_headers: false,
+            ignore_ips: vec![],
+            ignore_hostnames: vec![],
+            ignore_asns: vec![],
+            client_ip_header: None,
+            trusted_proxy_presets: vec![],
+            num_proxies: None,
+            trusted_proxies: vec![],
+            geolite_db_path: None,
+            geolite_asn_db_path: None,
+            salt_rotation: "month".into(),
+            tracker_script_names: vec![],
+            collect_api_endpoint: Some("/venus/api/send".into()),
+            mcp_enabled: false,
+            web_dir: "web/venus/build/client".into(),
+        });
+        let venus_state = venus::common::AppState {
+            db: venus_db,
+            config: venus_cfg,
+            geoip: Default::default(),
+        };
         OrbitState {
             pulsar: pulsar_state,
             saturn: saturn_state,
             mercury: mercury_state,
+            venus: venus_state,
             db_meta: databases::DbMeta::default(),
         }
     }
@@ -524,6 +625,8 @@ mod tests {
                 "/saturn/orbitco/projects/",
                 "location: /pulsar/login?next=%2Fsaturn%2Forbitco%2Fprojects%2F",
             ),
+            ("/venus/", "location: /pulsar/login?next=%2Fvenus%2F"),
+            ("/venus/dashboard", "location: /pulsar/login?next=%2Fvenus%2Fdashboard"),
         ] {
             let resp = raw_http_get(addr, path).await;
             let lower = resp.to_ascii_lowercase();
@@ -546,6 +649,11 @@ mod tests {
             let resp = raw_http_get(addr, api_path).await;
             assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
         }
+
+        let script_resp = raw_http_get(addr, "/venus/script.js").await;
+        assert!(script_resp.starts_with("HTTP/1.1 200 "), "script_resp={script_resp}");
+        assert!(script_resp.contains("/venus/api/send"));
+        assert!(!script_resp.contains("__COLLECT_API_"));
 
         srv.abort();
     }

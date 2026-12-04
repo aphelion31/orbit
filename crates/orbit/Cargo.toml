@@ -8,6 +8,7 @@ description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and 
 pulsar = { path = "../pulsar" }
 saturn = { path = "../saturn" }
 mercury = { path = "../mercury" }
+venus = { path = "../venus" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws", "macros"] }

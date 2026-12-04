@@ -130,6 +130,7 @@
         }
       }
       localStorage.removeItem("pulsar.session");
+      localStorage.removeItem("venus.token");
     } catch (e) {}
     Promise.all(reqs).finally(function () { window.location.assign("/pulsar/login"); });
   });
