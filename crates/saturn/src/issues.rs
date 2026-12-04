@@ -2043,9 +2043,9 @@ pub(crate) async fn update(
     }) {
         return Err(ApiError::bad("Unsupported issue update field"));
     }
-    let skip_activity = body.get("skip_activity").is_some_and(|v| {
-        v.as_bool() == Some(true) || v.as_str().is_some_and(|s| s.eq_ignore_ascii_case("true"))
-    });
+    let skip_activity = body
+        .get("skip_activity")
+        .is_some_and(|v| v.as_bool() == Some(true) || v.as_str().is_some_and(|s| s.eq_ignore_ascii_case("true")));
     if body.get("name").is_some() && s(&body, "name").is_none_or(|v| v.trim().is_empty() || v.chars().count() > 255) {
         return Err(ApiError::bad("Invalid name"));
     }

@@ -58,7 +58,10 @@ pub fn spa_routes(st: &AppState) -> Router<AppState> {
             axum::response::Redirect::temporary(&target)
         }));
     Router::new()
-        .route("/saturn", axum::routing::get(|| async { axum::response::Redirect::to("/saturn/") }))
+        .route(
+            "/saturn",
+            axum::routing::get(|| async { axum::response::Redirect::to("/saturn/") }),
+        )
         .nest_service("/assets", ServeDir::new(web_dir.join("assets")))
         .nest_service("/saturn/assets", ServeDir::new(web_dir.join("assets")))
         .nest_service("/god-mode/assets", ServeDir::new(dir("admin").join("assets")))

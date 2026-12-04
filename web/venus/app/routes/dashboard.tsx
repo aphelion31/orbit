@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
-import { ArrowRight, Calendar, Globe, Plus } from "lucide-react";
+import { ArrowRight, Calendar, Plus } from "lucide-react";
 import { KpiCard, MiniSparkline, type ChartPoint } from "~/components/Charts";
+import { WebsiteFavicon } from "~/components/WebsiteFavicon";
 import { apiFetch } from "~/lib/api";
 import { DATE_PRESETS, dateRangeToParams, formatCompact, formatDuration, formatPercent, type DatePreset } from "~/lib/format";
 
@@ -151,7 +152,7 @@ export default function DashboardRoute() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-soft)] text-[var(--accent)]">
-                      <Globe className="h-4 w-4" />
+                      <WebsiteFavicon websiteId={site.id} domain={site.domain} size="md" />
                     </div>
                     <div>
                       <div className="font-semibold text-[var(--ink-primary)] group-hover:text-[var(--accent)]">
