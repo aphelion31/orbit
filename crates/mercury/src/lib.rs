@@ -1,25 +1,35 @@
 pub mod jmap;
+pub mod search;
 pub mod vault;
 
 use axum::{
     Json, Router,
-    body::{Body, to_bytes},
-    extract::{Path, Query, Request, State},
+    body::{Body, Bytes, to_bytes},
+    extract::{DefaultBodyLimit, Path, Query, Request, State},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware,
     response::{Html, IntoResponse, Redirect, Response},
-    routing::{any, delete, get, post},
+    routing::{any, delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::{
     path::PathBuf,
+    sync::LazyLock,
     time::{Duration, Instant},
 };
 
 const MAX_JMAP_BODY_BYTES: usize = 32 * 1024 * 1024;
-const MERCURY_HTML: &str = include_str!("mercury.html");
+const MAX_UPLOAD_BLOB_BYTES: usize = 25 * 1024 * 1024;
+const MERCURY_HTML_TPL: &str = include_str!("ui/mercury.html");
+const MERCURY_CSS: &str = include_str!("ui/mercury.css");
+const MERCURY_JS: &str = include_str!("ui/mercury.js");
+static MERCURY_HTML: LazyLock<String> = LazyLock::new(|| {
+    MERCURY_HTML_TPL
+        .replace("/*__MERCURY_CSS__*/", MERCURY_CSS)
+        .replace("/*__MERCURY_JS__*/", MERCURY_JS)
+});
 
 #[derive(Clone)]
 pub struct AppState {
@@ -220,7 +230,7 @@ fn has_traversal_segment(path: &str) -> bool {
 }
 
 async fn mercury_ui() -> Response {
-    let mut res = Html(MERCURY_HTML).into_response();
+    let mut res = Html(MERCURY_HTML.as_str()).into_response();
     let h = res.headers_mut();
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
     h.insert(header::VARY, HeaderValue::from_static("Cookie"));
@@ -429,6 +439,12 @@ struct MessagesQuery {
     #[serde(default)]
     q: Option<String>,
     #[serde(default)]
+    filter: Option<String>,
+    #[serde(default)]
+    sort: Option<String>,
+    #[serde(default)]
+    threaded: Option<bool>,
+    #[serde(default)]
     position: Option<u64>,
     #[serde(default)]
     limit: Option<u64>,
@@ -444,19 +460,16 @@ async fn messages_handler(
         Err(e) => return err_resp(e),
     };
     let upstream = st.jmap_upstream.as_deref().unwrap_or("");
-    match jmap::list_messages(
-        &st.http,
-        upstream,
-        &session,
-        &acct.jmap_username,
-        &password,
-        query.mailbox_id.as_deref(),
-        query.q.as_deref(),
-        query.position.unwrap_or(0),
-        query.limit.unwrap_or(50),
-    )
-    .await
-    {
+    let opts = jmap::ListMessagesOpts {
+        mailbox_id: query.mailbox_id.as_deref(),
+        query_text: query.q.as_deref(),
+        quick_filter: query.filter.as_deref(),
+        sort: query.sort.as_deref(),
+        position: query.position.unwrap_or(0),
+        limit: query.limit.unwrap_or(50),
+        collapse_threads: query.threaded.unwrap_or(false),
+    };
+    match jmap::list_messages(&st.http, upstream, &session, &acct.jmap_username, &password, opts).await {
         Ok((total, position, messages)) => Json(json!({
             "account_id": acct.id,
             "total": total,
@@ -466,6 +479,159 @@ async fn messages_handler(
         .into_response(),
         Err(e) => err_resp((e.status, e.message)),
     }
+}
+
+#[derive(Deserialize)]
+struct UnifiedInboxQuery {
+    #[serde(default)]
+    q: Option<String>,
+    #[serde(default)]
+    filter: Option<String>,
+    #[serde(default)]
+    sort: Option<String>,
+    #[serde(default)]
+    limit: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct UnifiedMessageItem {
+    account_id: i64,
+    account_email: String,
+    account_name: String,
+    #[serde(flatten)]
+    message: jmap::MessageSummary,
+}
+
+async fn fetch_account_unified(
+    st: AppState,
+    acct: vault::StoredAccount,
+    q: Option<String>,
+    filter: Option<String>,
+    sort: Option<String>,
+    per_limit: u64,
+) -> (u64, u64, Vec<UnifiedMessageItem>) {
+    let Some(upstream) = st.jmap_upstream.as_deref() else {
+        return (0, 0, Vec::new());
+    };
+    let Ok(password) = vault::decrypt_secret(&st.vault_key, &acct.encrypted_password) else {
+        return (0, 0, Vec::new());
+    };
+    let Ok(session) = jmap::fetch_session(&st.http, upstream, &acct.jmap_username, &password).await else {
+        return (0, 0, Vec::new());
+    };
+    let Ok(mailboxes) = jmap::get_mailboxes(&st.http, upstream, &session, &acct.jmap_username, &password).await else {
+        return (0, 0, Vec::new());
+    };
+    let inbox = mailboxes.iter().find(|m| m.role.as_deref() == Some("inbox"));
+    let inbox_unread = inbox.map_or(0, |m| m.unread_emails);
+    let has_query = q.as_deref().is_some_and(|s| !s.trim().is_empty());
+    let target_mb = (!has_query).then(|| inbox.map(|m| m.id.as_str())).flatten();
+    if !has_query && target_mb.is_none() {
+        return (0, inbox_unread, Vec::new());
+    }
+    let opts = jmap::ListMessagesOpts {
+        mailbox_id: target_mb,
+        query_text: q.as_deref(),
+        quick_filter: filter.as_deref(),
+        sort: sort.as_deref(),
+        position: 0,
+        limit: per_limit,
+        collapse_threads: false,
+    };
+    match jmap::list_messages(&st.http, upstream, &session, &acct.jmap_username, &password, opts).await {
+        Ok((total, _, msgs)) => {
+            let items = msgs
+                .into_iter()
+                .map(|message| UnifiedMessageItem {
+                    account_id: acct.id,
+                    account_email: acct.email.clone(),
+                    account_name: acct.display_name.clone(),
+                    message,
+                })
+                .collect();
+            (total, inbox_unread, items)
+        }
+        Err(_) => (0, inbox_unread, Vec::new()),
+    }
+}
+
+async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<UnifiedInboxQuery>) -> Response {
+    let Some(pool) = st.vault_db.as_ref() else {
+        return Json(json!({
+            "total": 0,
+            "total_unread": 0,
+            "messages": [],
+        }))
+        .into_response();
+    };
+    let accounts = match vault::list_accounts(pool).await {
+        Ok(a) => a,
+        Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    };
+    let limit = query.limit.unwrap_or(60).clamp(1, 150) as usize;
+    let per_acct_limit = ((limit / accounts.len().max(1)) as u64).clamp(20, 60);
+
+    let mut set = tokio::task::JoinSet::new();
+    for acct in accounts {
+        let st_c = st.clone();
+        let q_c = query.q.clone();
+        let f_c = query.filter.clone();
+        let s_c = query.sort.clone();
+        set.spawn(async move { fetch_account_unified(st_c, acct, q_c, f_c, s_c, per_acct_limit).await });
+    }
+
+    let mut total = 0u64;
+    let mut total_unread = 0u64;
+    let mut merged: Vec<UnifiedMessageItem> = Vec::new();
+    while let Some(res) = set.join_next().await {
+        if let Ok((t, u, items)) = res {
+            total = total.saturating_add(t);
+            total_unread = total_unread.saturating_add(u);
+            merged.extend(items);
+        }
+    }
+
+    match query.sort.as_deref().unwrap_or("received_desc") {
+        "received_asc" => merged.sort_by(|a, b| a.message.received_at.cmp(&b.message.received_at)),
+        "from" => merged.sort_by(|a, b| {
+            let fa = a
+                .message
+                .from
+                .first()
+                .map_or("", |x| x.email.as_str())
+                .to_ascii_lowercase();
+            let fb = b
+                .message
+                .from
+                .first()
+                .map_or("", |x| x.email.as_str())
+                .to_ascii_lowercase();
+            fa.cmp(&fb)
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
+        }),
+        "subject" => merged.sort_by(|a, b| {
+            a.message
+                .subject
+                .to_ascii_lowercase()
+                .cmp(&b.message.subject.to_ascii_lowercase())
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
+        }),
+        "size" => merged.sort_by(|a, b| {
+            b.message
+                .size
+                .cmp(&a.message.size)
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
+        }),
+        _ => merged.sort_by(|a, b| b.message.received_at.cmp(&a.message.received_at)),
+    }
+    merged.truncate(limit);
+
+    Json(json!({
+        "total": total,
+        "total_unread": total_unread,
+        "messages": merged,
+    }))
+    .into_response()
 }
 
 async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id)): Path<(i64, String)>) -> Response {
@@ -480,11 +646,27 @@ async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id))
     }
 }
 
+async fn thread_detail_handler(State(st): State<AppState>, Path((id, thread_id)): Path<(i64, String)>) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::get_thread(&st.http, upstream, &session, &acct.jmap_username, &password, &thread_id).await {
+        Ok(messages) => {
+            Json(json!({ "account_id": acct.id, "thread_id": thread_id, "messages": messages })).into_response()
+        }
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
 #[derive(Deserialize)]
 struct ActionBody {
     action: String,
     #[serde(default)]
     mailbox_id: Option<String>,
+    #[serde(default)]
+    category: Option<String>,
 }
 
 async fn message_action_handler(
@@ -497,20 +679,267 @@ async fn message_action_handler(
         Err(e) => return err_resp(e),
     };
     let upstream = st.jmap_upstream.as_deref().unwrap_or("");
-    match jmap::apply_message_action(
+    match jmap::bulk_message_action(
         &st.http,
         upstream,
         &session,
         &acct.jmap_username,
         &password,
-        &email_id,
-        body.action.trim(),
-        body.mailbox_id.as_deref(),
+        jmap::BulkActionRequest {
+            ids: vec![email_id],
+            action: body.action.trim().to_string(),
+            mailbox_id: body.mailbox_id,
+            category: body.category,
+            restore_map: None,
+        },
+    )
+    .await
+    {
+        Ok(res) => Json(json!({
+            "ok": true,
+            "affected": res.affected,
+            "previous_mailboxes": res.previous_mailboxes,
+        }))
+        .into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn bulk_action_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<jmap::BulkActionRequest>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::bulk_message_action(&st.http, upstream, &session, &acct.jmap_username, &password, body).await {
+        Ok(res) => Json(json!({
+            "ok": true,
+            "affected": res.affected,
+            "previous_mailboxes": res.previous_mailboxes,
+        }))
+        .into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+#[derive(Deserialize)]
+struct CreateMailboxBody {
+    name: String,
+    #[serde(default)]
+    parent_id: Option<String>,
+}
+
+async fn create_mailbox_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<CreateMailboxBody>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::create_mailbox(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &body.name,
+        body.parent_id.as_deref(),
+    )
+    .await
+    {
+        Ok(mb) => (StatusCode::CREATED, Json(json!({ "mailbox": mb }))).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+#[derive(Deserialize)]
+struct RenameMailboxBody {
+    name: String,
+}
+
+async fn rename_mailbox_handler(
+    State(st): State<AppState>,
+    Path((id, mailbox_id)): Path<(i64, String)>,
+    Json(body): Json<RenameMailboxBody>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::rename_mailbox(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &mailbox_id,
+        &body.name,
     )
     .await
     {
         Ok(()) => Json(json!({ "ok": true })).into_response(),
         Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn delete_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id)): Path<(i64, String)>) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::delete_mailbox(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &mailbox_id,
+    )
+    .await
+    {
+        Ok(()) => Json(json!({ "deleted": true })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn mark_mailbox_read_handler(
+    State(st): State<AppState>,
+    Path((id, mailbox_id)): Path<(i64, String)>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::mark_mailbox_read(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &mailbox_id,
+    )
+    .await
+    {
+        Ok(affected) => Json(json!({ "ok": true, "affected": affected })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn empty_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id)): Path<(i64, String)>) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::empty_mailbox(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &mailbox_id,
+    )
+    .await
+    {
+        Ok(deleted) => Json(json!({ "ok": true, "deleted": deleted })).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn save_draft_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Json(body): Json<jmap::SendRequest>,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    match jmap::save_draft(
+        &st.http,
+        upstream,
+        &session,
+        &acct.email,
+        &acct.display_name,
+        &acct.jmap_username,
+        &password,
+        body,
+    )
+    .await
+    {
+        Ok(draft_id) => (StatusCode::CREATED, Json(json!({ "saved": true, "id": draft_id }))).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn blob_upload_handler(
+    State(st): State<AppState>,
+    Path(id): Path<i64>,
+    Query(q): Query<BlobQuery>,
+    body: Bytes,
+) -> Response {
+    let (acct, password, session) = match st.account_session(id).await {
+        Ok(v) => v,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = st.jmap_upstream.as_deref().unwrap_or("");
+    let raw_name = q.name.as_deref().unwrap_or("attachment");
+    let safe_name: String = raw_name
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\r' | '\n' | '/' | '\\'))
+        .collect();
+    let name = if safe_name.is_empty() {
+        "attachment".to_string()
+    } else {
+        safe_name
+    };
+    let mime = q.r#type.as_deref().unwrap_or("application/octet-stream");
+    match jmap::upload_blob(
+        &st.http,
+        upstream,
+        &session,
+        &acct.jmap_username,
+        &password,
+        &name,
+        mime,
+        body.to_vec(),
+    )
+    .await
+    {
+        Ok(uploaded) => (StatusCode::CREATED, Json(json!({ "blob": uploaded }))).into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
+async fn get_prefs_handler(State(st): State<AppState>) -> Response {
+    let Some(pool) = st.vault_db.as_ref() else {
+        return Json(json!({ "prefs": vault::MercuryPrefs::default() })).into_response();
+    };
+    match vault::get_prefs(pool).await {
+        Ok(prefs) => Json(json!({ "prefs": prefs })).into_response(),
+        Err(e) => err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    }
+}
+
+async fn save_prefs_handler(State(st): State<AppState>, Json(body): Json<vault::MercuryPrefs>) -> Response {
+    let pool = match st.vault_or_503() {
+        Ok(p) => p,
+        Err(e) => return err_resp(e),
+    };
+    match vault::save_prefs(pool, body).await {
+        Ok(prefs) => Json(json!({ "prefs": prefs })).into_response(),
+        Err(e) => err_resp((StatusCode::BAD_REQUEST, e.to_string())),
     }
 }
 
@@ -695,15 +1124,38 @@ pub fn router(state: AppState) -> Router {
         .route("/mercury/", get(mercury_ui))
         .layer(middleware::from_fn(coop_same_origin));
 
+    let blob_upload_router = Router::new()
+        .route("/api/v1/mercury/accounts/{id}/blobs", post(blob_upload_handler))
+        .layer(DefaultBodyLimit::max(MAX_UPLOAD_BLOB_BYTES))
+        .with_state(state.clone());
+
     let api_router = Router::new()
         .route("/api/v1/mercury/status", get(status_handler))
+        .route("/api/v1/mercury/prefs", get(get_prefs_handler).put(save_prefs_handler))
+        .route("/api/v1/mercury/unified/inbox", get(unified_inbox_handler))
         .route(
             "/api/v1/mercury/accounts",
             get(list_accounts_handler).post(upsert_account_handler),
         )
         .route("/api/v1/mercury/accounts/{id}", delete(delete_account_handler))
-        .route("/api/v1/mercury/accounts/{id}/mailboxes", get(mailboxes_handler))
+        .route(
+            "/api/v1/mercury/accounts/{id}/mailboxes",
+            get(mailboxes_handler).post(create_mailbox_handler),
+        )
+        .route(
+            "/api/v1/mercury/accounts/{id}/mailboxes/{mailbox_id}",
+            patch(rename_mailbox_handler).delete(delete_mailbox_handler),
+        )
+        .route(
+            "/api/v1/mercury/accounts/{id}/mailboxes/{mailbox_id}/mark-read",
+            post(mark_mailbox_read_handler),
+        )
+        .route(
+            "/api/v1/mercury/accounts/{id}/mailboxes/{mailbox_id}/empty",
+            post(empty_mailbox_handler),
+        )
         .route("/api/v1/mercury/accounts/{id}/messages", get(messages_handler))
+        .route("/api/v1/mercury/accounts/{id}/messages/bulk", post(bulk_action_handler))
         .route(
             "/api/v1/mercury/accounts/{id}/messages/{email_id}",
             get(message_detail_handler),
@@ -712,6 +1164,11 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/mercury/accounts/{id}/messages/{email_id}/action",
             post(message_action_handler),
         )
+        .route(
+            "/api/v1/mercury/accounts/{id}/threads/{thread_id}",
+            get(thread_detail_handler),
+        )
+        .route("/api/v1/mercury/accounts/{id}/drafts", post(save_draft_handler))
         .route("/api/v1/mercury/accounts/{id}/send", post(send_email_handler))
         .route(
             "/api/v1/mercury/accounts/{id}/blobs/{blob_id}",
@@ -723,7 +1180,7 @@ pub fn router(state: AppState) -> Router {
         .route("/jmap/{*rest}", any(jmap_proxy))
         .with_state(state);
 
-    api_router.merge(ui_router)
+    api_router.merge(blob_upload_router).merge(ui_router)
 }
 
 #[cfg(test)]
@@ -734,6 +1191,11 @@ mod tests {
     async fn router_builds_cleanly() {
         let state = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/mercury"), None);
         let _r = router(state);
+    }
+
+    async fn json_body(res: reqwest::Response) -> Value {
+        let bytes = res.bytes().await.expect("response bytes");
+        serde_json::from_slice(&bytes).expect("json body")
     }
 
     #[tokio::test]
@@ -761,7 +1223,7 @@ mod tests {
             .await
             .expect("GET status");
         assert_eq!(res.status(), 200);
-        let body: Value = res.json().await.expect("json status");
+        let body = json_body(res).await;
         assert_eq!(body["service"], "mercury");
         assert_eq!(body["engine"], "axum+tokio");
         assert_eq!(body["mail_server"], "mercury");
@@ -775,7 +1237,7 @@ mod tests {
             .await
             .expect("GET accounts");
         assert_eq!(accts.status(), 200);
-        let accts_body: Value = accts.json().await.expect("accounts json");
+        let accts_body = json_body(accts).await;
         assert_eq!(accts_body["accounts"], json!([]));
 
         let ui = client
@@ -789,7 +1251,28 @@ mod tests {
         assert!(ui_html.contains("orbit-master-link"));
         assert!(ui_html.contains("orbit-floating-hub"));
         assert!(ui_html.contains("orbit-boot-loader"));
+        assert!(ui_html.contains("ribbon-bar"));
+        assert!(ui_html.contains("bulk-bar"));
+        assert!(ui_html.contains("unified-inbox-btn"));
         assert!(!ui_html.contains("nav-pills"));
+
+        let prefs_res = client
+            .get(format!("http://{addr}/api/v1/mercury/prefs"))
+            .send()
+            .await
+            .expect("GET prefs");
+        assert_eq!(prefs_res.status(), 200);
+        let prefs_body = json_body(prefs_res).await;
+        assert_eq!(prefs_body["prefs"]["conversation_view"], true);
+
+        let unified_res = client
+            .get(format!("http://{addr}/api/v1/mercury/unified/inbox"))
+            .send()
+            .await
+            .expect("GET unified inbox");
+        assert_eq!(unified_res.status(), 200);
+        let unified_body = json_body(unified_res).await;
+        assert_eq!(unified_body["messages"], json!([]));
 
         let jmap_res = client
             .get(format!("http://{addr}/.well-known/jmap"))
