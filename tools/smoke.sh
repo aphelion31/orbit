@@ -163,9 +163,12 @@ SATURN_HTML=$(curl -sf -b "$JAR" "$BASE/saturn/") || fail "Authenticated GET /sa
 [[ "$SATURN_HTML" == *"Saturn"* ]] || fail "Authenticated GET /saturn/ missing Saturn HTML"
 MERCURY_HTML=$(curl -sf -b "$JAR" "$BASE/mercury/") || fail "Authenticated GET /mercury/ failed"
 [[ "$MERCURY_HTML" == *"mercury-app"* ]] || fail "Authenticated GET /mercury/ missing #mercury-app"
+VENUS_HTML=$(curl -sf -b "$JAR" "$BASE/venus/") || fail "Authenticated GET /venus/ failed"
+[[ "$VENUS_HTML" == *"Venus"* ]] || fail "Authenticated GET /venus/ missing Venus HTML"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/venus/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /venus/assets chunk did not return 404"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/accounts" | grep -q '"accounts"' || fail "Authenticated GET /api/v1/mercury/accounts failed"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/status" | grep -q '"engine":"axum+tokio"' || fail "Authenticated GET /api/v1/mercury/status failed"
-echo "✔ Signed into Pulsar & Saturn and verified authenticated /master/, /saturn/, /mercury/ + APIs"
+echo "✔ Signed into Pulsar & Saturn and verified authenticated /master/, /saturn/, /mercury/, /venus/ + APIs"
 
 # Check Orbit integration entry in Pulsar apps list
 curl -sf "${AUTH[@]}" "$PA/integrations/apps" | python3 -c '

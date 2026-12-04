@@ -2037,11 +2037,15 @@ pub(crate) async fn update(
             "target_date",
             "parent_id",
             "estimate_point",
+            "skip_activity",
         ]
         .contains(&k.as_str())
     }) {
         return Err(ApiError::bad("Unsupported issue update field"));
     }
+    let skip_activity = body.get("skip_activity").is_some_and(|v| {
+        v.as_bool() == Some(true) || v.as_str().is_some_and(|s| s.eq_ignore_ascii_case("true"))
+    });
     if body.get("name").is_some() && s(&body, "name").is_none_or(|v| v.trim().is_empty() || v.chars().count() > 255) {
         return Err(ApiError::bad("Invalid name"));
     }
@@ -2287,40 +2291,42 @@ pub(crate) async fn update(
     let html = s(&body, "description_html");
     sqlx::query("UPDATE issues SET name=COALESCE($4,name), priority=COALESCE($5,priority), description_html=COALESCE($6,description_html), description_stripped=CASE WHEN $6::text IS NULL THEN description_stripped ELSE $7 END,updated_at=now(),updated_by_id=$8 WHERE id=$1 AND project_id=$2 AND workspace_id=$3 AND deleted_at IS NULL")
         .bind(issue_id).bind(project_id).bind(p.workspace_id()).bind(s(&body,"name")).bind(s(&body,"priority")).bind(html).bind(html.map(strip_tags)).bind(user.id).execute(&mut *tx).await?;
-    for field in ["name", "priority", "description_html", "start_date", "target_date"] {
-        if let Some(value) = body.get(field)
-            && old.get(field) != Some(value)
-        {
-            let (activity_field, comment) = match field {
-                "name" => ("name", "updated the name to"),
-                "priority" => ("priority", "updated the priority to"),
-                "description_html" => ("description", "updated the description to"),
-                "start_date" => ("start_date", "updated the start date to "),
-                _ => ("target_date", "updated the target date to"),
-            };
-            let mut event = crate::activity::ActivityEvent::new(
-                issue_id,
-                project_id,
-                p.workspace_id(),
-                user.id,
-                "updated",
-                comment,
-            );
-            event.field = Some(activity_field);
-            event.old_value =
-                old.get(field)
-                    .and_then(Value::as_str)
+    if !skip_activity {
+        for field in ["name", "priority", "description_html", "start_date", "target_date"] {
+            if let Some(value) = body.get(field)
+                && old.get(field) != Some(value)
+            {
+                let (activity_field, comment) = match field {
+                    "name" => ("name", "updated the name to"),
+                    "priority" => ("priority", "updated the priority to"),
+                    "description_html" => ("description", "updated the description to"),
+                    "start_date" => ("start_date", "updated the start date to "),
+                    _ => ("target_date", "updated the target date to"),
+                };
+                let mut event = crate::activity::ActivityEvent::new(
+                    issue_id,
+                    project_id,
+                    p.workspace_id(),
+                    user.id,
+                    "updated",
+                    comment,
+                );
+                event.field = Some(activity_field);
+                event.old_value =
+                    old.get(field)
+                        .and_then(Value::as_str)
+                        .or(if field.ends_with("_date") { Some("") } else { None });
+                event.new_value = value
+                    .as_str()
                     .or(if field.ends_with("_date") { Some("") } else { None });
-            event.new_value = value
-                .as_str()
-                .or(if field.ends_with("_date") { Some("") } else { None });
-            crate::activity::record(&mut *tx, event).await?;
-            if field == "description_html" {
-                let updated = sqlx::query("UPDATE issue_description_versions v SET description_html=i.description_html,description_stripped=i.description_stripped,description_json=i.description_json,description_binary=i.description_binary,last_saved_at=now() FROM issues i WHERE v.id=(SELECT id FROM issue_description_versions WHERE issue_id=$1 AND project_id=$2 AND workspace_id=$3 AND deleted_at IS NULL ORDER BY last_saved_at DESC LIMIT 1) AND v.owned_by_id=$4 AND v.last_saved_at >= now() - interval '10 minutes' AND i.id=$1 AND i.project_id=$2 AND i.workspace_id=$3 AND i.deleted_at IS NULL")
-                    .bind(issue_id).bind(project_id).bind(p.workspace_id()).bind(user.id).execute(&mut *tx).await?;
-                if updated.rows_affected() == 0 {
-                    sqlx::query("INSERT INTO issue_description_versions (issue_id,project_id,workspace_id,owned_by_id,created_by_id,updated_by_id,description_html,description_stripped,description_json,description_binary) SELECT id,project_id,workspace_id,$4,$4,$4,description_html,description_stripped,description_json,description_binary FROM issues WHERE id=$1 AND project_id=$2 AND workspace_id=$3 AND deleted_at IS NULL")
+                crate::activity::record(&mut *tx, event).await?;
+                if field == "description_html" {
+                    let updated = sqlx::query("UPDATE issue_description_versions v SET description_html=i.description_html,description_stripped=i.description_stripped,description_json=i.description_json,description_binary=i.description_binary,last_saved_at=now() FROM issues i WHERE v.id=(SELECT id FROM issue_description_versions WHERE issue_id=$1 AND project_id=$2 AND workspace_id=$3 AND deleted_at IS NULL ORDER BY last_saved_at DESC LIMIT 1) AND v.owned_by_id=$4 AND v.last_saved_at >= now() - interval '10 minutes' AND i.id=$1 AND i.project_id=$2 AND i.workspace_id=$3 AND i.deleted_at IS NULL")
                         .bind(issue_id).bind(project_id).bind(p.workspace_id()).bind(user.id).execute(&mut *tx).await?;
+                    if updated.rows_affected() == 0 {
+                        sqlx::query("INSERT INTO issue_description_versions (issue_id,project_id,workspace_id,owned_by_id,created_by_id,updated_by_id,description_html,description_stripped,description_json,description_binary) SELECT id,project_id,workspace_id,$4,$4,$4,description_html,description_stripped,description_json,description_binary FROM issues WHERE id=$1 AND project_id=$2 AND workspace_id=$3 AND deleted_at IS NULL")
+                            .bind(issue_id).bind(project_id).bind(p.workspace_id()).bind(user.id).execute(&mut *tx).await?;
+                    }
                 }
             }
         }
