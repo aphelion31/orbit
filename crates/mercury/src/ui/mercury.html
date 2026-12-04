@@ -19,14 +19,19 @@
         var p = cfg && /^#[0-9a-fA-F]{6}$/.test(cfg.primary || "") ? cfg.primary.toUpperCase() : "#17859C";
         r.style.setProperty("--orbit-loader-accent", p);
         r.style.setProperty("--accent-solid", p);
-        if (p === "#17859C" && mode === "dark") {
-          r.style.setProperty("--accent", "#38B6CE");
-        } else {
-          r.style.setProperty("--accent", p);
-        }
+        r.style.setProperty("--accent", (p === "#17859C" && mode === "dark") ? "#3FB8C4" : p);
         var cr = parseInt(p.slice(1, 3), 16), cg = parseInt(p.slice(3, 5), 16), cb = parseInt(p.slice(5, 7), 16);
-        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
-        r.style.setProperty("--accent-ink", lum > 0.62 ? "#1F1B16" : "#FFFFFF");
+        var lin = [cr, cg, cb].map(function (v) { var s = v / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); });
+        var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+        r.style.setProperty("--accent-ink", lum > 0.42 ? "#1F2328" : "#FFFFFF");
+        if (mode === "dark") {
+          var dr = Math.round(cr * 0.68 + 7 * 0.32), dg = Math.round(cg * 0.68 + 9 * 0.32), db = Math.round(cb * 0.68 + 11 * 0.32);
+          r.style.setProperty("--bar", "#" + [dr, dg, db].map(function (x) { return (x < 16 ? "0" : "") + x.toString(16); }).join(""));
+          r.style.setProperty("--on-bar", "#FFFFFF");
+        } else {
+          r.style.setProperty("--bar", p);
+          r.style.setProperty("--on-bar", lum > 0.48 ? "#1F2328" : "#FFFFFF");
+        }
         if (cfg && (cfg.radius === "sm" || cfg.radius === "lg")) r.setAttribute("data-orbit-radius", cfg.radius);
       } catch (e) {}
     })();
@@ -43,14 +48,14 @@
   </div>
 
   <div id="mercury-app" data-density="comfortable">
-    <!-- Top Search + Utility Bar -->
+    <!-- MailCraft Colored Top Bar -->
     <header class="topbar">
       <div class="topbar-left">
-        <button id="toggle-folders-btn" class="icon-btn mobile-only" type="button" title="Folder & Akun" aria-label="Buka panel folder">
-          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        <button id="toggle-folders-btn" class="icon-btn top-ico mobile-only" type="button" title="Folder &amp; Akun" aria-label="Buka panel folder">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
         </button>
         <div class="brand">
-          <img src="/pulsar/brand-assets/mercury-mark.svg" alt="Mercury" width="24" height="24" />
+          <img src="/pulsar/brand-assets/mercury-mark.svg" alt="Mercury" width="22" height="22" />
           <span class="brand-name">Mercury</span>
           <span class="brand-tag">Orbit Mail</span>
         </div>
@@ -58,7 +63,12 @@
 
       <div class="search-wrap">
         <form id="search-form" class="search-box" role="search">
-          <svg class="search-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <svg class="search-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <select id="search-scope" class="search-scope" title="Cakupan pencarian" aria-label="Cakupan pencarian">
+            <option value="unified">Semua akun</option>
+            <option value="current">Folder ini</option>
+          </select>
+          <span class="search-div" aria-hidden="true"></span>
           <input id="search-input" class="search-input" type="search" placeholder="Cari email… (from: subject: has:attachment is:unread cat:)" autocomplete="off" />
           <button id="search-clear" class="search-clear" type="button" title="Hapus pencarian" hidden>×</button>
           <button id="search-help-btn" class="search-help-btn" type="button" title="Operator pencarian">?</button>
@@ -77,17 +87,17 @@
 
       <div class="topbar-right">
         <span id="sync-status" class="sync-pill">Siap</span>
-        <button id="shortcuts-btn" class="icon-btn" type="button" title="Pintasan keyboard (?)" aria-label="Pintasan keyboard">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+        <button id="shortcuts-btn" class="icon-btn top-ico" type="button" title="Pintasan keyboard (?)" aria-label="Pintasan keyboard">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
         </button>
-        <button id="settings-btn" class="icon-btn" type="button" title="Pengaturan Tanda Tangan & Kategori" aria-label="Pengaturan">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <button id="settings-btn" class="icon-btn top-ico" type="button" title="Pengaturan Mercury" aria-label="Pengaturan">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         </button>
-        <button id="theme-toggle" class="icon-btn" type="button" title="Ubah tema" aria-label="Ubah tema">
-          <svg id="theme-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"></svg>
+        <button id="theme-toggle" class="icon-btn top-ico" type="button" title="Ubah mode terang/gelap" aria-label="Ubah tema">
+          <svg id="theme-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"></svg>
         </button>
         <div class="dropdown-wrap">
-          <button id="mercury-theme-btn" class="btn btn-quiet btn-xs theme-btn" type="button" title="Tema Mercury" aria-label="Kustomisasi tema Mercury" aria-expanded="false">
+          <button id="mercury-theme-btn" class="top-btn theme-btn" type="button" title="Tema Mercury" aria-label="Kustomisasi tema Mercury" aria-expanded="false">
             <span id="mercury-theme-dot" class="theme-dot"></span>
             <span>Tema</span>
           </button>
@@ -125,36 +135,37 @@
             </div>
           </div>
         </div>
-        <button id="mercury-signout" class="btn btn-quiet btn-xs" type="button">Keluar</button>
+        <button id="mercury-signout" class="top-btn" type="button">Keluar</button>
       </div>
     </header>
 
-    <!-- MailCraft Fluent-2 Home Ribbon -->
+    <!-- Strictly Single-Row MailCraft Fluent-2 Home Ribbon -->
     <nav id="ribbon-bar" class="ribbon" aria-label="Toolbar Utama MailCraft">
       <div class="ribbon-group">
         <button id="compose-btn" class="rbtn rbtn-primary" type="button" title="Tulis email baru (Ctrl+N)">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
           <span>Email Baru</span>
         </button>
       </div>
       <span class="ribbon-sep" aria-hidden="true"></span>
       <div class="ribbon-group">
         <button id="rib-delete-btn" class="rbtn" type="button" title="Hapus / Buang ke Sampah (Delete)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-          <span id="rib-delete-label">Hapus</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+          <span id="rib-delete-label" class="rib-txt">Hapus</span>
         </button>
         <button id="rib-archive-btn" class="rbtn" type="button" title="Arsipkan (E)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
-          <span>Arsip</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="4" width="20" height="5" rx="1"/><path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"/><path d="M10 13h4"/></svg>
+          <span class="rib-txt">Arsip</span>
         </button>
         <button id="rib-junk-btn" class="rbtn" type="button" title="Tandai Spam / Junk" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-          <span>Spam</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+          <span class="rib-txt">Spam</span>
         </button>
         <div class="dropdown-wrap">
           <button id="rib-move-btn" class="rbtn" type="button" title="Pindahkan ke folder" disabled>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-            <span>Pindah ▾</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><polyline points="12 11 16 14 12 17"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
+            <span class="rib-txt">Pindah</span>
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div id="rib-move-menu" class="popover-menu" hidden></div>
         </div>
@@ -162,58 +173,66 @@
       <span class="ribbon-sep" aria-hidden="true"></span>
       <div class="ribbon-group">
         <button id="rib-reply-btn" class="rbtn" type="button" title="Balas (R)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
-          <span>Balas</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>
+          <span class="rib-txt">Balas</span>
         </button>
         <button id="rib-reply-all-btn" class="rbtn" type="button" title="Balas Semua (Shift+R)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="7 17 2 12 7 7"/><polyline points="12 17 7 12 12 7"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/></svg>
-          <span>Balas Semua</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="7 17 2 12 7 7"/><polyline points="12 17 7 12 12 7"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/></svg>
+          <span class="rib-txt">Balas Semua</span>
         </button>
         <button id="rib-forward-btn" class="rbtn" type="button" title="Teruskan (F)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>
-          <span>Teruskan</span>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="15 17 20 12 15 7"/><path d="M4 18v-2a4 4 0 0 1 4-4h12"/></svg>
+          <span class="rib-txt">Teruskan</span>
         </button>
       </div>
       <span class="ribbon-sep" aria-hidden="true"></span>
       <div class="ribbon-group">
-        <button id="rib-read-btn" class="rbtn" type="button" title="Tandai Dibaca / Belum Dibaca (Q)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-          <span id="rib-read-label">Dibaca</span>
+        <button id="rib-read-btn" class="rbtn rbtn-ico" type="button" title="Tandai Dibaca / Belum Dibaca (Q)" aria-label="Tandai Dibaca / Belum Dibaca" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
         </button>
-        <button id="rib-star-btn" class="rbtn" type="button" title="Bintang / Flag (S)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span>Bintang</span>
-        </button>
-        <button id="rib-pin-btn" class="rbtn" type="button" title="Sematkan ke atas (P)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-          <span>Sematkan</span>
+        <button id="rib-star-btn" class="rbtn rbtn-ico" type="button" title="Tandai / Bendera (S)" aria-label="Tandai / Bendera" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>
         </button>
         <div class="dropdown-wrap">
-          <button id="rib-cat-btn" class="rbtn" type="button" title="Kategori pesan" disabled>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-            <span>Kategori ▾</span>
+          <button id="rib-cat-btn" class="rbtn rbtn-ico" type="button" title="Kategori pesan" aria-label="Kategori pesan" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           </button>
-          <div id="rib-cat-menu" class="popover-menu" hidden></div>
+          <div id="rib-cat-menu" class="popover-menu menu-right" hidden></div>
         </div>
+        <button id="rib-pin-btn" class="rbtn rbtn-ico" type="button" title="Sematkan ke atas (P)" aria-label="Sematkan ke atas" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
       </div>
-      <span class="ribbon-sep" aria-hidden="true"></span>
       <div class="ribbon-group ribbon-right">
-        <button id="rib-undo-btn" class="rbtn" type="button" title="Urungkan aksi terakhir (Ctrl+Z)" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-          <span>Urungkan</span>
+        <button id="rib-thread-btn" class="rbtn rbtn-ico active" type="button" title="Kelompokkan percakapan (Thread)" aria-label="Mode Thread">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
         </button>
-        <button id="rib-print-btn" class="rbtn" type="button" title="Cetak / Simpan PDF" disabled>
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-          <span>Cetak/PDF</span>
+        <button id="rib-undo-btn" class="rbtn rbtn-ico" type="button" title="Urungkan aksi terakhir (Ctrl+Z)" aria-label="Urungkan" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
         </button>
-        <button id="rib-thread-btn" class="rbtn active" type="button" title="Mode Percakapan (Thread)">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span>Thread</span>
+        <button id="rib-print-btn" class="rbtn rbtn-ico" type="button" title="Cetak / Simpan PDF" aria-label="Cetak atau Simpan PDF" disabled>
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
         </button>
-        <button id="refresh-btn" class="rbtn" type="button" title="Sinkronkan ulang JMAP">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          <span>Sinkronkan</span>
+        <button id="refresh-btn" class="rbtn rbtn-ico" type="button" title="Sinkronkan ulang JMAP" aria-label="Sinkronkan">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
         </button>
+        <div class="dropdown-wrap">
+          <button id="rib-more-btn" class="rbtn rbtn-ico" type="button" title="Tampilan &amp; Aksi Folder" aria-label="Menu lainnya" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+          </button>
+          <div id="rib-more-menu" class="popover-menu menu-right more-menu" hidden>
+            <div class="menu-section-lbl">Tampilan Daftar</div>
+            <button id="more-density-comfy" class="menu-item" type="button"></button>
+            <button id="more-density-compact" class="menu-item" type="button"></button>
+            <button id="more-toggle-preview" class="menu-item" type="button"></button>
+            <div id="more-folder-sec" hidden>
+              <div class="menu-sep"></div>
+              <div class="menu-section-lbl">Aksi Folder Aktif</div>
+              <button id="maint-mark-read" class="menu-item" type="button">Tandai folder dibaca semua</button>
+              <button id="maint-empty-trash" class="menu-item menu-danger" type="button" hidden>Kosongkan folder permanen…</button>
+            </div>
+          </div>
+        </div>
       </div>
     </nav>
 
@@ -221,24 +240,33 @@
     <div id="workspace" class="workspace">
       <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
 
-      <!-- Left Pane: All Inboxes + Accounts & Folders Tree -->
-      <aside id="folder-pane" class="folder-pane" aria-label="Akun & Folder">
-        <div class="unified-section">
-          <button id="unified-inbox-btn" class="unified-btn active" type="button">
-            <span class="unified-left">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>
-              <span>Semua Kotak Masuk</span>
-            </span>
-            <span id="unified-unread" class="count-pill" hidden>0</span>
-          </button>
-        </div>
-
+      <!-- Left Pane: Favorites + Connected Accounts Tree -->
+      <aside id="folder-pane" class="folder-pane" aria-label="Akun &amp; Folder">
         <div class="sidebar-scroll">
-          <div class="sidebar-sec-head">
-            <span>Akun Terkoneksi</span>
-            <button id="new-folder-top-btn" class="mini-link-btn" type="button" title="Buat folder baru">+ Folder</button>
+          <div class="sidebar-sec-group">
+            <button id="fav-sec-toggle" class="sidebar-sec-head-btn" type="button" aria-expanded="true">
+              <span id="fav-sec-chev" class="sec-chev">▾</span>
+              <span>Favorit</span>
+            </button>
+            <div id="favorites-list" class="favorites-list">
+              <button id="unified-inbox-btn" class="mb-btn fav-item active" type="button">
+                <span class="mb-left">
+                  <span class="ico-slot" data-ico="inbox"></span>
+                  <span class="mb-name">Semua Kotak Masuk</span>
+                </span>
+                <span id="unified-unread" class="count-num" hidden>0</span>
+              </button>
+              <div id="fav-folders-slot" class="fav-folders-slot"></div>
+            </div>
           </div>
-          <div id="accounts-tree" class="accounts-tree"></div>
+
+          <div class="sidebar-sec-group">
+            <div class="sidebar-sec-head">
+              <span>Akun Terkoneksi</span>
+              <button id="new-folder-top-btn" class="mini-link-btn" type="button" title="Buat folder baru">+ Folder</button>
+            </div>
+            <div id="accounts-tree" class="accounts-tree"></div>
+          </div>
         </div>
 
         <div class="sidebar-footer">
@@ -246,24 +274,33 @@
         </div>
       </aside>
 
-      <!-- Middle Pane: Bulk Toolbar + Quick Filters + Date-Grouped List -->
+      <!-- Middle Pane: Title + MailCraft Underlined Filters/Sort + Bulk Bar + Date-Grouped List -->
       <section class="msg-pane" aria-label="Daftar Email">
         <div class="list-head">
-          <div class="list-head-left">
-            <input id="select-all-chk" class="chk" type="checkbox" title="Pilih semua pesan yang terlihat" aria-label="Pilih semua" />
-            <div class="list-title-wrap">
-              <span id="mailbox-title" class="pane-title">Semua Kotak Masuk</span>
-              <span id="mailbox-count" class="pane-sub">0 pesan</span>
+          <div class="list-head-top">
+            <div class="list-head-left">
+              <input id="select-all-chk" class="chk" type="checkbox" title="Pilih semua pesan yang terlihat" aria-label="Pilih semua" />
+              <h1 id="mailbox-title" class="pane-title">Semua Kotak Masuk</h1>
             </div>
+            <span id="mailbox-count" class="pane-sub">0 pesan</span>
           </div>
-          <div class="list-head-right">
-            <select id="sort-select" class="sort-select" title="Urutkan pesan" aria-label="Urutkan">
-              <option value="received_desc">Terbaru</option>
-              <option value="received_asc">Terlama</option>
-              <option value="from">Pengirim</option>
-              <option value="subject">Subjek</option>
-              <option value="size">Ukuran</option>
-            </select>
+
+          <div class="list-controls-row">
+            <div class="filter-tabs" role="tablist" aria-label="Filter Cepat">
+              <button class="ftab active" data-filter="" type="button">Semua</button>
+              <button class="ftab" data-filter="unread" type="button">Belum dibaca</button>
+              <button class="ftab" data-filter="flagged" type="button">Berbintang</button>
+              <button class="ftab" data-filter="attachments" type="button">Lampiran</button>
+            </div>
+            <div class="sort-wrap">
+              <select id="sort-field" class="sort-select" title="Urutkan berdasarkan" aria-label="Urutkan berdasarkan">
+                <option value="received">Tanggal</option>
+                <option value="from">Pengirim</option>
+                <option value="subject">Subjek</option>
+                <option value="size">Ukuran</option>
+              </select>
+              <button id="sort-dir-btn" class="sort-dir-btn" type="button" title="Balik arah urutan" aria-label="Arah urutan">↓</button>
+            </div>
           </div>
         </div>
 
@@ -273,27 +310,13 @@
           <div class="bulk-actions">
             <button class="bbtn" data-bulk="read" type="button" title="Tandai dibaca">Dibaca</button>
             <button class="bbtn" data-bulk="unread" type="button" title="Tandai belum dibaca">Belum dibaca</button>
-            <button class="bbtn" data-bulk="star" type="button" title="Beri bintang">★</button>
+            <button class="bbtn" data-bulk="star" type="button" title="Tandai bendera">Tandai</button>
             <button class="bbtn" data-bulk="pin" type="button" title="Sematkan">Sematkan</button>
             <button class="bbtn" data-bulk="archive" type="button" title="Arsipkan">Arsip</button>
             <button class="bbtn" data-bulk="junk" type="button" title="Spam">Spam</button>
             <button id="bulk-trash-btn" class="bbtn bbtn-danger" data-bulk="trash" type="button" title="Hapus">Hapus</button>
             <button id="bulk-clear-btn" class="bbtn bbtn-quiet" type="button" title="Batalkan pilihan">Batal</button>
           </div>
-        </div>
-
-        <!-- MailCraft Quick Filter Tabs -->
-        <div class="filter-bar" role="tablist" aria-label="Filter Cepat">
-          <button class="fchip active" data-filter="" type="button">Semua</button>
-          <button class="fchip" data-filter="unread" type="button">Belum dibaca</button>
-          <button class="fchip" data-filter="flagged" type="button">Berbintang</button>
-          <button class="fchip" data-filter="attachments" type="button">Lampiran</button>
-        </div>
-
-        <!-- Folder Maintenance Strip (when folder active & non-empty) -->
-        <div id="folder-maint-bar" class="folder-maint" hidden>
-          <button id="maint-mark-read" class="mini-link-btn" type="button">Tandai folder dibaca</button>
-          <button id="maint-empty-trash" class="mini-link-btn danger" type="button" hidden>Kosongkan folder</button>
         </div>
 
         <div id="messages-list" class="msg-list"></div>
@@ -303,13 +326,117 @@
         </div>
       </section>
 
-      <!-- Right Pane: Reading Pane (Conversation Thread + Privacy + Print/PDF) -->
+      <!-- Right Pane: Reading View OR Inline Composer -->
       <main id="reader-pane" class="reader-pane" aria-label="Pembaca Email">
         <div id="reader-mobile-bar" class="reader-mobile-bar" hidden>
           <button id="reader-back-btn" class="btn btn-quiet btn-xs" type="button">← Kembali ke daftar</button>
         </div>
-        <div id="reader-content" class="reader-body-wrap"></div>
+
+        <!-- Reading View (Pinned Subject/Sender + Full-Height Scrollable Body) -->
+        <div id="reader-view" class="reader-view">
+          <div id="reader-pinned-head" class="reader-pinned-head" hidden></div>
+          <div id="reader-content" class="reader-body-wrap"></div>
+        </div>
+
+        <!-- Inline MailCraft Composer (or Pop-out Modal when .compose-popout toggled) -->
+        <section id="inline-compose" class="inline-compose" aria-label="Tulis Email" hidden>
+          <form id="compose-form" class="compose-form">
+            <div class="compose-topbar">
+              <div class="compose-top-actions">
+                <button id="compose-submit" class="btn btn-primary btn-sm" type="submit">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                  <span>Kirim</span>
+                </button>
+                <button id="compose-save-draft" class="btn btn-quiet btn-sm" type="button">Simpan draf</button>
+                <button id="toggle-cc-bcc" class="btn btn-quiet btn-sm" type="button">Cc / Bcc</button>
+                <span id="compose-title" class="compose-mode-badge">Email Baru</span>
+              </div>
+              <div class="compose-top-right">
+                <span id="compose-draft-status" class="pane-sub"></span>
+                <button id="compose-popout" class="icon-btn" type="button" title="Buka di jendela mengambang / kembalikan ke panel" aria-label="Pop-out komposer">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+                </button>
+                <button id="compose-cancel" class="icon-btn danger-ico" type="button" title="Buang / tutup draf" aria-label="Buang komposer">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="rte-toolbar" role="toolbar" aria-label="Pemformatan teks">
+              <button class="rte-btn" data-cmd="bold" type="button" title="Tebal (Ctrl+B)"><strong>B</strong></button>
+              <button class="rte-btn" data-cmd="italic" type="button" title="Miring (Ctrl+I)"><em>I</em></button>
+              <button class="rte-btn" data-cmd="underline" type="button" title="Garis bawah (Ctrl+U)"><u>U</u></button>
+              <button class="rte-btn" data-cmd="strikeThrough" type="button" title="Coret"><s>S</s></button>
+              <span class="rte-sep"></span>
+              <button class="rte-btn" data-cmd="insertUnorderedList" type="button" title="Daftar berpoin">• List</button>
+              <button class="rte-btn" data-cmd="insertOrderedList" type="button" title="Daftar bernomor">1. List</button>
+              <button class="rte-btn" data-cmd="formatBlock" data-arg="BLOCKQUOTE" type="button" title="Kutipan">“ Kutipan</button>
+              <button id="rte-link-btn" class="rte-btn" type="button" title="Sisipkan tautan">Tautan</button>
+              <button class="rte-btn" data-cmd="removeFormat" type="button" title="Bersihkan format">Bersih</button>
+              <span class="rte-spacer"></span>
+              <label class="rte-attach-btn" title="Lampirkan berkas (maks 24 MB)">
+                <input id="cmp-file-input" type="file" multiple hidden />
+                <span class="ico-slot" data-ico="paperclip"></span>
+                <span>Lampirkan</span>
+              </label>
+            </div>
+
+            <div id="compose-err" class="alert-err" hidden></div>
+
+            <div class="compose-fields">
+              <div class="compose-field-row">
+                <label class="compose-label" for="cmp-from">Dari</label>
+                <select id="cmp-from" class="compose-select"></select>
+              </div>
+              <div class="compose-field-row">
+                <label class="compose-label" for="cmp-to">Kepada</label>
+                <div id="cmp-to-chips" class="chip-box">
+                  <input id="cmp-to" class="chip-input" type="text" placeholder="Ketik alamat email lalu Enter / koma…" autocomplete="off" />
+                </div>
+              </div>
+              <div class="compose-field-row cc-bcc-row" hidden>
+                <label class="compose-label" for="cmp-cc">Cc</label>
+                <div id="cmp-cc-chips" class="chip-box">
+                  <input id="cmp-cc" class="chip-input" type="text" placeholder="opsional…" autocomplete="off" />
+                </div>
+              </div>
+              <div class="compose-field-row cc-bcc-row" hidden>
+                <label class="compose-label" for="cmp-bcc">Bcc</label>
+                <div id="cmp-bcc-chips" class="chip-box">
+                  <input id="cmp-bcc" class="chip-input" type="text" placeholder="opsional…" autocomplete="off" />
+                </div>
+              </div>
+              <div class="compose-field-row">
+                <label class="compose-label" for="cmp-subject">Subjek</label>
+                <input id="cmp-subject" class="compose-subject-input" type="text" placeholder="Tambahkan subjek" />
+              </div>
+            </div>
+
+            <div id="cmp-attachments" class="cmp-attachments" hidden></div>
+
+            <div id="cmp-editor" class="rte-editor" contenteditable="true" aria-label="Isi email"></div>
+          </form>
+        </section>
       </main>
+    </div>
+  </div>
+
+  <!-- Right-Click Context Menu -->
+  <div id="msg-context-menu" class="popover-menu ctx-menu" role="menu" hidden></div>
+
+  <!-- Attachment Lightbox Modal -->
+  <div id="img-lightbox-modal" class="modal-backdrop" hidden>
+    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="lightbox-title">
+      <div class="modal-head">
+        <span id="lightbox-title">Pratinjau Lampiran</span>
+        <div class="modal-head-actions">
+          <a id="lightbox-download" class="btn btn-quiet btn-xs" href="#" download>Unduh</a>
+          <button id="lightbox-close" class="icon-btn" type="button" aria-label="Tutup">×</button>
+        </div>
+      </div>
+      <div class="modal-body lightbox-body">
+        <img id="lightbox-img" class="lightbox-img" alt="Lampiran" />
+      </div>
     </div>
   </div>
 
@@ -318,71 +445,6 @@
     <span id="undo-msg">Aksi selesai</span>
     <button id="undo-btn" class="undo-action" type="button">Urungkan (Ctrl+Z)</button>
     <button id="undo-dismiss" class="undo-close" type="button" aria-label="Tutup">×</button>
-  </div>
-
-  <!-- Rich Composer Modal -->
-  <div id="compose-modal" class="modal-backdrop" hidden>
-    <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="compose-title">
-      <div class="modal-head">
-        <span id="compose-title">Tulis Email Baru</span>
-        <div class="modal-head-actions">
-          <button id="compose-save-draft" class="btn btn-quiet btn-xs" type="button">Simpan Draf</button>
-          <button id="compose-close" class="icon-btn" type="button" aria-label="Tutup">×</button>
-        </div>
-      </div>
-      <form id="compose-form">
-        <div class="modal-body compose-body">
-          <div id="compose-err" class="alert-err" hidden></div>
-          <div class="compose-grid">
-            <label class="compose-label" for="cmp-from">Dari</label>
-            <select id="cmp-from" class="field"></select>
-
-            <label class="compose-label" for="cmp-to">Kepada</label>
-            <div class="compose-to-row">
-              <input id="cmp-to" class="field" type="text" placeholder="nama@domain.com, rekan@domain.com" />
-              <button id="toggle-cc-bcc" class="mini-link-btn" type="button">Cc/Bcc</button>
-            </div>
-
-            <label class="compose-label cc-bcc-row" for="cmp-cc" hidden>Cc</label>
-            <input id="cmp-cc" class="field cc-bcc-row" type="text" placeholder="opsional, pisahkan koma" hidden />
-
-            <label class="compose-label cc-bcc-row" for="cmp-bcc" hidden>Bcc</label>
-            <input id="cmp-bcc" class="field cc-bcc-row" type="text" placeholder="opsional, pisahkan koma" hidden />
-
-            <label class="compose-label" for="cmp-subject">Subjek</label>
-            <input id="cmp-subject" class="field" type="text" placeholder="Subjek email" />
-          </div>
-
-          <div class="rte-toolbar" role="toolbar" aria-label="Pemformatan teks">
-            <button class="rte-btn" data-cmd="bold" type="button" title="Tebal"><strong>B</strong></button>
-            <button class="rte-btn" data-cmd="italic" type="button" title="Miring"><em>I</em></button>
-            <button class="rte-btn" data-cmd="underline" type="button" title="Garis bawah"><u>U</u></button>
-            <span class="rte-sep"></span>
-            <button class="rte-btn" data-cmd="insertUnorderedList" type="button" title="Daftar berpoin">• List</button>
-            <button class="rte-btn" data-cmd="insertOrderedList" type="button" title="Daftar bernomor">1. List</button>
-            <button class="rte-btn" data-cmd="formatBlock" data-arg="BLOCKQUOTE" type="button" title="Kutipan">“ Kutipan</button>
-            <button id="rte-link-btn" class="rte-btn" type="button" title="Sisipkan tautan">Tautan</button>
-            <button class="rte-btn" data-cmd="removeFormat" type="button" title="Bersihkan format">Bersih</button>
-            <span class="rte-spacer"></span>
-            <label class="rte-attach-btn" title="Lampirkan berkas (maks 25 MB)">
-              <input id="cmp-file-input" type="file" multiple hidden />
-              📎 Lampirkan berkas
-            </label>
-          </div>
-
-          <div id="cmp-attachments" class="cmp-attachments" hidden></div>
-
-          <div id="cmp-editor" class="rte-editor" contenteditable="true" aria-label="Isi email"></div>
-        </div>
-        <div class="modal-foot">
-          <span id="compose-draft-status" class="pane-sub"></span>
-          <div class="modal-foot-right">
-            <button id="compose-cancel" class="btn btn-quiet" type="button">Batal</button>
-            <button id="compose-submit" class="btn btn-primary" type="submit">Kirim Email</button>
-          </div>
-        </div>
-      </form>
-    </div>
   </div>
 
   <!-- Add Account Modal -->
@@ -423,7 +485,7 @@
     </div>
   </div>
 
-  <!-- Settings Modal (Signatures, Categories, View/Privacy) -->
+  <!-- Settings Modal -->
   <div id="settings-modal" class="modal-backdrop" hidden>
     <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="settings-title">
       <div class="modal-head">
@@ -435,6 +497,7 @@
           <div class="settings-sec-title">Tampilan &amp; Privasi</div>
           <label class="check-row"><input id="set-conv-view" type="checkbox" /><span>Kelompokkan percakapan berdasarkan thread (Conversation view)</span></label>
           <label class="check-row"><input id="set-block-images" type="checkbox" /><span>Blokir gambar eksternal otomatis (cegah pelacakan piksel)</span></label>
+          <label class="check-row"><input id="set-show-preview" type="checkbox" /><span>Tampilkan cuplikan isi email pada daftar pesan</span></label>
           <div class="field-row-inline">
             <label class="field-label" for="set-density">Kepadatan daftar:</label>
             <select id="set-density" class="sort-select">
@@ -530,7 +593,7 @@
         <div class="sc-row"><kbd>R</kbd> / <kbd>Shift + R</kbd><span>Balas / Balas Semua</span></div>
         <div class="sc-row"><kbd>F</kbd><span>Teruskan pesan</span></div>
         <div class="sc-row"><kbd>Q</kbd><span>Tandai dibaca / belum dibaca</span></div>
-        <div class="sc-row"><kbd>S</kbd><span>Bintang / hapus bintang</span></div>
+        <div class="sc-row"><kbd>S</kbd><span>Tandai bendera / hapus bendera</span></div>
         <div class="sc-row"><kbd>P</kbd><span>Sematkan / lepas sematan</span></div>
         <div class="sc-row"><kbd>E</kbd><span>Arsipkan pesan</span></div>
         <div class="sc-row"><kbd>Delete</kbd><span>Buang ke Sampah</span></div>
