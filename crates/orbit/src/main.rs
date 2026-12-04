@@ -196,7 +196,7 @@ pub fn build_router(state: OrbitState) -> Router {
 
     let venus_router = Router::new()
         .route("/venus", get(|| async { axum::response::Redirect::to("/venus/") }))
-        .nest("/venus", venus::router(state.venus.clone()))
+        .nest("/venus/", venus::router(state.venus.clone()))
         .layer(venus::cors_layer());
 
     let core_router = Router::new()

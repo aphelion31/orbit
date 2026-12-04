@@ -73,8 +73,11 @@ pub fn cors_layer() -> CorsLayer {
 pub fn router(state: AppState) -> Router {
     let config = &state.config;
     let web_dir = PathBuf::from(&config.web_dir);
-    let spa = ServeDir::new(&web_dir).fallback(ServeFile::new(web_dir.join("index.html")));
+    let index_html = web_dir.join("index.html");
+    let spa = ServeDir::new(&web_dir).fallback(ServeFile::new(&index_html));
     Router::new()
+        .route_service("/", ServeFile::new(&index_html))
+        .nest_service("/assets", ServeDir::new(web_dir.join("assets")))
         .route("/health", get(health))
         .route("/ready", get(ready))
         .route("/api/heartbeat", get(heartbeat))

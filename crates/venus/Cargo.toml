@@ -1,6 +1,6 @@
 [package]
 name = "venus"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2024"
 description = "Venus: lightweight Rust rewrite of Umami web & product analytics"
 license = "MIT"
