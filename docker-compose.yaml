@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:1.20.0
+    image: orbit-axum:1.21.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -55,6 +55,8 @@ services:
       SATURN_WEB_DIR: /srv/orbit/web/saturn
       VENUS_WEB_DIR: /srv/orbit/web/venus/build/client
       VENUS_COLLECT_API_ENDPOINT: /venus/api/send
+      VEYRA_BASE_URL: ${VEYRA_BASE_URL:-}
+      VEYRA_API_KEY: ${VEYRA_API_KEY:-}
       MERCURY_JMAP_URL: http://mercury:8080
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn
@@ -112,7 +114,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:1.20.0
+    image: orbit-nginx:1.21.0
     pull_policy: build
     restart: unless-stopped
     init: true

@@ -484,7 +484,9 @@ async fn process_send_item(
     if !state.config.disable_bot_check && is_bot(ua) {
         return Ok(json!({ "beep": "boop" }));
     }
-    if has_blocked_ip(&ip, &state.config.ignore_ips) || is_ignored_asn(&ip, &state.geoip, &state.config.ignore_asns) {
+    if has_blocked_ip(&ip, &state.config.ignore_ips)
+        || is_ignored_asn(&ip, &state.geoip, &state.config.ignore_asns).await
+    {
         return Ok(json!({ "beep": "boop" }));
     }
 
@@ -498,7 +500,7 @@ async fn process_send_item(
             ensure_website_exists(state, payload.website).await?;
 
             let created_at = extract_timestamp(payload.timestamp);
-            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip);
+            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip).await;
             let distinct_id = clean_opt_str(payload.id.as_deref(), 50);
             let (session_id, visit_id, cache) = resolve_and_upsert_session(
                 state,
@@ -552,7 +554,7 @@ async fn process_send_item(
             ensure_website_exists(state, payload.website).await?;
 
             let created_at = extract_timestamp(payload.timestamp);
-            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip);
+            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip).await;
             let distinct_id = clean_opt_str(payload.id.as_deref(), 50);
             let (session_id, visit_id, cache) = resolve_and_upsert_session(
                 state,
@@ -592,7 +594,7 @@ async fn process_send_item(
             ensure_website_exists(state, payload.website).await?;
 
             let created_at = extract_timestamp(Some(payload.timestamp));
-            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip);
+            let client = get_client_info(headers, &ip, payload.screen.as_deref(), &state.config, &state.geoip).await;
             let distinct_id = clean_opt_str(payload.id.as_deref(), 50);
             let (session_id, visit_id, cache) = resolve_and_upsert_session(
                 state,
@@ -1156,7 +1158,7 @@ async fn collect_record(
 
     ensure_website_exists(&state, payload.website).await?;
     let now = Utc::now();
-    let client = get_client_info(&headers, &ip, None, &state.config, &state.geoip);
+    let client = get_client_info(&headers, &ip, None, &state.config, &state.geoip).await;
 
     let (session_id, visit_id) = match (payload.session_id, payload.visit_id) {
         (Some(sid), Some(vid)) => {
@@ -1329,13 +1331,13 @@ async fn record_lightweight_collect(
 
     if (!state.config.disable_bot_check && is_bot(ua))
         || has_blocked_ip(&ip, &state.config.ignore_ips)
-        || is_ignored_asn(&ip, &state.geoip, &state.config.ignore_asns)
+        || is_ignored_asn(&ip, &state.geoip, &state.config.ignore_asns).await
     {
         return Ok(());
     }
 
     let now = Utc::now();
-    let client = get_client_info(headers, &ip, None, &state.config, &state.geoip);
+    let client = get_client_info(headers, &ip, None, &state.config, &state.geoip).await;
     let salt = get_salt(&state.config.salt_rotation, now);
     let session_id = uuid_v5(
         &[&source_id.to_string(), &ip, &client.user_agent, &salt, ""],
