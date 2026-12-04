@@ -490,6 +490,8 @@ struct UnifiedInboxQuery {
     #[serde(default)]
     sort: Option<String>,
     #[serde(default)]
+    threaded: Option<bool>,
+    #[serde(default)]
     limit: Option<u64>,
 }
 
@@ -508,6 +510,7 @@ async fn fetch_account_unified(
     q: Option<String>,
     filter: Option<String>,
     sort: Option<String>,
+    collapse_threads: bool,
     per_limit: u64,
 ) -> (u64, u64, Vec<UnifiedMessageItem>) {
     let Some(upstream) = st.jmap_upstream.as_deref() else {
@@ -536,7 +539,7 @@ async fn fetch_account_unified(
         sort: sort.as_deref(),
         position: 0,
         limit: per_limit,
-        collapse_threads: false,
+        collapse_threads,
     };
     match jmap::list_messages(&st.http, upstream, &session, &acct.jmap_username, &password, opts).await {
         Ok((total, _, msgs)) => {
@@ -571,13 +574,16 @@ async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<U
     let limit = query.limit.unwrap_or(60).clamp(1, 150) as usize;
     let per_acct_limit = ((limit / accounts.len().max(1)) as u64).clamp(20, 60);
 
+    let collapse_threads = query.threaded.unwrap_or(false);
     let mut set = tokio::task::JoinSet::new();
     for acct in accounts {
         let st_c = st.clone();
         let q_c = query.q.clone();
         let f_c = query.filter.clone();
         let s_c = query.sort.clone();
-        set.spawn(async move { fetch_account_unified(st_c, acct, q_c, f_c, s_c, per_acct_limit).await });
+        set.spawn(
+            async move { fetch_account_unified(st_c, acct, q_c, f_c, s_c, collapse_threads, per_acct_limit).await },
+        );
     }
 
     let mut total = 0u64;
@@ -591,39 +597,52 @@ async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<U
         }
     }
 
-    match query.sort.as_deref().unwrap_or("received_desc") {
-        "received_asc" => merged.sort_by(|a, b| a.message.received_at.cmp(&b.message.received_at)),
-        "from" => merged.sort_by(|a, b| {
-            let fa = a
+    let sender_key = |item: &UnifiedMessageItem| {
+        item.message
+            .from
+            .first()
+            .map_or("", |x| x.email.as_str())
+            .to_ascii_lowercase()
+    };
+    let sort_mode = query.sort.as_deref().unwrap_or("received_desc");
+    merged.sort_by(|a, b| {
+        let pin_cmp = (!a.message.pinned).cmp(&!b.message.pinned);
+        if pin_cmp != std::cmp::Ordering::Equal {
+            return pin_cmp;
+        }
+        match sort_mode {
+            "received_asc" => a.message.received_at.cmp(&b.message.received_at),
+            "from" | "from_asc" => sender_key(a)
+                .cmp(&sender_key(b))
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            "from_desc" => sender_key(b)
+                .cmp(&sender_key(a))
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            "subject" | "subject_asc" => a
                 .message
-                .from
-                .first()
-                .map_or("", |x| x.email.as_str())
-                .to_ascii_lowercase();
-            let fb = b
-                .message
-                .from
-                .first()
-                .map_or("", |x| x.email.as_str())
-                .to_ascii_lowercase();
-            fa.cmp(&fb)
-                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
-        }),
-        "subject" => merged.sort_by(|a, b| {
-            a.message
                 .subject
                 .to_ascii_lowercase()
                 .cmp(&b.message.subject.to_ascii_lowercase())
-                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
-        }),
-        "size" => merged.sort_by(|a, b| {
-            b.message
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            "subject_desc" => b
+                .message
+                .subject
+                .to_ascii_lowercase()
+                .cmp(&a.message.subject.to_ascii_lowercase())
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            "size" | "size_desc" => b
+                .message
                 .size
                 .cmp(&a.message.size)
-                .then_with(|| b.message.received_at.cmp(&a.message.received_at))
-        }),
-        _ => merged.sort_by(|a, b| b.message.received_at.cmp(&a.message.received_at)),
-    }
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            "size_asc" => a
+                .message
+                .size
+                .cmp(&b.message.size)
+                .then_with(|| b.message.received_at.cmp(&a.message.received_at)),
+            _ => b.message.received_at.cmp(&a.message.received_at),
+        }
+    });
     merged.truncate(limit);
 
     Json(json!({
@@ -641,7 +660,12 @@ async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id))
     };
     let upstream = st.jmap_upstream.as_deref().unwrap_or("");
     match jmap::get_message_detail(&st.http, upstream, &session, &acct.jmap_username, &password, &email_id).await {
-        Ok(detail) => Json(json!({ "account_id": acct.id, "message": detail })).into_response(),
+        Ok(mut detail) => {
+            if let Some(html) = detail.html_body.as_deref() {
+                detail.html_body = Some(jmap::rewrite_cid_urls(html, acct.id, &detail.inline_cids));
+            }
+            Json(json!({ "account_id": acct.id, "message": detail })).into_response()
+        }
         Err(e) => err_resp((e.status, e.message)),
     }
 }
@@ -653,7 +677,12 @@ async fn thread_detail_handler(State(st): State<AppState>, Path((id, thread_id))
     };
     let upstream = st.jmap_upstream.as_deref().unwrap_or("");
     match jmap::get_thread(&st.http, upstream, &session, &acct.jmap_username, &password, &thread_id).await {
-        Ok(messages) => {
+        Ok(mut messages) => {
+            for detail in &mut messages {
+                if let Some(html) = detail.html_body.as_deref() {
+                    detail.html_body = Some(jmap::rewrite_cid_urls(html, acct.id, &detail.inline_cids));
+                }
+            }
             Json(json!({ "account_id": acct.id, "thread_id": thread_id, "messages": messages })).into_response()
         }
         Err(e) => err_resp((e.status, e.message)),
@@ -976,6 +1005,16 @@ struct BlobQuery {
     name: Option<String>,
     #[serde(default)]
     r#type: Option<String>,
+    #[serde(default)]
+    inline: Option<bool>,
+}
+
+pub(crate) fn is_safe_inline_image_mime(ct: &str) -> bool {
+    let base = ct.split(';').next().unwrap_or("").trim().to_ascii_lowercase();
+    matches!(
+        base.as_str(),
+        "image/png" | "image/jpeg" | "image/jpg" | "image/gif" | "image/webp" | "image/avif"
+    )
 }
 
 async fn blob_download_handler(
@@ -1017,7 +1056,12 @@ async fn blob_download_handler(
             if let Ok(v) = HeaderValue::from_str(&content_type) {
                 h.insert(header::CONTENT_TYPE, v);
             }
-            if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{filename}\"")) {
+            let disp = if q.inline == Some(true) && is_safe_inline_image_mime(&content_type) {
+                "inline"
+            } else {
+                "attachment"
+            };
+            if let Ok(v) = HeaderValue::from_str(&format!("{disp}; filename=\"{filename}\"")) {
                 h.insert(header::CONTENT_DISPOSITION, v);
             }
             h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
@@ -1254,7 +1298,16 @@ mod tests {
         assert!(ui_html.contains("ribbon-bar"));
         assert!(ui_html.contains("bulk-bar"));
         assert!(ui_html.contains("unified-inbox-btn"));
+        assert!(ui_html.contains("inline-compose"));
+        assert!(ui_html.contains("favorites-list"));
+        assert!(ui_html.contains("rib-more-btn"));
+        assert!(ui_html.contains("msg-context-menu"));
         assert!(!ui_html.contains("nav-pills"));
+
+        assert!(is_safe_inline_image_mime("image/png"));
+        assert!(is_safe_inline_image_mime("IMAGE/JPEG; charset=binary"));
+        assert!(!is_safe_inline_image_mime("image/svg+xml"));
+        assert!(!is_safe_inline_image_mime("text/html"));
 
         let prefs_res = client
             .get(format!("http://{addr}/api/v1/mercury/prefs"))

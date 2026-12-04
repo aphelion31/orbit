@@ -125,12 +125,28 @@ pub struct CategoryPref {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FavoriteFolder {
+    pub account_id: i64,
+    pub mailbox_id: String,
+    pub name: String,
+    #[serde(default)]
+    pub role: Option<String>,
+}
+
+fn default_show_preview() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct MercuryPrefs {
     pub signatures: HashMap<String, SignaturePref>,
     pub categories: Vec<CategoryPref>,
+    pub favorites: Vec<FavoriteFolder>,
     pub conversation_view: bool,
     pub block_remote_images: bool,
+    #[serde(default = "default_show_preview")]
+    pub show_preview: bool,
     pub density: String,
 }
 
@@ -169,8 +185,10 @@ impl Default for MercuryPrefs {
         Self {
             signatures: HashMap::new(),
             categories: default_categories(),
+            favorites: Vec::new(),
             conversation_view: true,
             block_remote_images: true,
+            show_preview: true,
             density: "comfortable".to_string(),
         }
     }
@@ -207,6 +225,31 @@ pub fn sanitize_prefs(mut prefs: MercuryPrefs) -> MercuryPrefs {
     } else {
         clean_cats
     };
+    let mut clean_favs = Vec::new();
+    let mut fav_seen = std::collections::HashSet::new();
+    for f in prefs.favorites.into_iter().take(64) {
+        let mb = f.mailbox_id.trim().to_string();
+        if mb.is_empty() || !fav_seen.insert((f.account_id, mb.clone())) {
+            continue;
+        }
+        let name: String = f.name.trim().chars().take(64).collect();
+        let name = if name.is_empty() { mb.clone() } else { name };
+        let role = f.role.and_then(|r| {
+            let t = r.trim().to_string();
+            (!t.is_empty()).then_some(t)
+        });
+        clean_favs.push(FavoriteFolder {
+            account_id: f.account_id,
+            mailbox_id: mb,
+            name,
+            role,
+        });
+        if clean_favs.len() >= 32 {
+            break;
+        }
+    }
+    prefs.favorites = clean_favs;
+
     prefs.density = if prefs.density == "compact" {
         "compact".to_string()
     } else {
@@ -405,5 +448,40 @@ mod tests {
         assert_eq!(clean.categories[0].slug, "vipclient");
         assert_eq!(clean.categories[0].color, "#0078D4");
         assert_eq!(clean.signatures.get("1").map(|s| s.enabled), Some(true));
+    }
+
+    #[test]
+    fn legacy_prefs_default_preview_and_sanitize_favorites() {
+        let legacy: MercuryPrefs = serde_json::from_str(r#"{"density":"compact","conversation_view":false}"#).unwrap();
+        assert!(legacy.show_preview);
+        assert!(legacy.favorites.is_empty());
+
+        let dirty = MercuryPrefs {
+            favorites: vec![
+                FavoriteFolder {
+                    account_id: 1,
+                    mailbox_id: "mb-inbox".into(),
+                    name: "  Inbox Utama  ".into(),
+                    role: Some("inbox".into()),
+                },
+                FavoriteFolder {
+                    account_id: 1,
+                    mailbox_id: " mb-inbox ".into(),
+                    name: "Duplicate".into(),
+                    role: None,
+                },
+                FavoriteFolder {
+                    account_id: 2,
+                    mailbox_id: "   ".into(),
+                    name: "Blank".into(),
+                    role: None,
+                },
+            ],
+            ..Default::default()
+        };
+        let cleaned = sanitize_prefs(dirty);
+        assert_eq!(cleaned.favorites.len(), 1);
+        assert_eq!(cleaned.favorites[0].name, "Inbox Utama");
+        assert_eq!(cleaned.favorites[0].role.as_deref(), Some("inbox"));
     }
 }

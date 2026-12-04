@@ -25,11 +25,12 @@
     "M12 3v2", "M12 19v2", "M4.93 4.93l1.41 1.41", "M17.66 17.66l1.41 1.41",
     "M3 12h2", "M19 12h2", "M4.93 19.07l1.41-1.41", "M17.66 6.34l1.41-1.41"
   ];
-  var AVATAR_COLORS = ["#17859C", "#2E9B78", "#5B6AD0", "#CA5010", "#8764B8", "#B45309", "#0078D4"];
+  var AVATAR_COLORS = ["#17859C", "#2E9B78", "#5B6AD0", "#CA5010", "#8764B8", "#B26B00", "#0078D4"];
 
   var accounts = [];
   var mailboxesByAccount = {};
   var expandedAccounts = {};
+  var favCollapsed = false;
   var mode = "unified"; // "unified" | "account"
   var activeAccountId = null;
   var activeMailboxId = null;
@@ -37,20 +38,29 @@
   var totalMessages = 0;
   var currentPosition = 0;
   var quickFilter = "";
-  var sortOrder = "received_desc";
+  var sortField = "received";
+  var sortDir = "desc"; // "desc" | "asc"
   var searchQuery = "";
-  var activeMessage = null; // representative MessageDetail of open email/thread
+  var searchScope = "unified"; // "unified" | "current"
+  var activeMessage = null;
   var activeMessageAccountId = null;
   var activeThread = [];
   var selectedMap = {}; // emailId -> { accountId, mailboxIds, subject }
   var lastCheckedIndex = -1;
   var undoStack = [];
   var undoTimer = null;
+  var plainModeMap = {}; // emailId -> boolean
+  var revealImagesMap = {}; // emailId -> boolean
+  var composeOpen = false;
+  var composePopout = false;
+  var draggedEntries = null;
   var prefs = {
     signatures: {},
     categories: [],
+    favorites: [],
     conversation_view: true,
     block_remote_images: true,
+    show_preview: true,
     density: "comfortable"
   };
 
@@ -58,10 +68,14 @@
     inReplyTo: null,
     references: null,
     draftId: null,
-    attachments: []
+    attachments: [],
+    to: [],
+    cc: [],
+    bcc: []
   };
   var confirmCallback = null;
   var folderModalState = { mode: "create", accountId: null, mailboxId: null };
+  var activeIframeCleanup = [];
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -70,17 +84,150 @@
     return n;
   }
 
+  // Crisp 15px Monochrome MailCraft SVG Icons (no raw Unicode emoji chrome)
+  var ICON_SPECS = {
+    inbox: [
+      ["polyline", { points: "22 12 16 12 14 15 10 15 8 12 2 12" }],
+      ["path", { d: "M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" }]
+    ],
+    drafts: [
+      ["path", { d: "M12 20h9" }],
+      ["path", { d: "M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }]
+    ],
+    sent: [
+      ["line", { x1: "22", y1: "2", x2: "11", y2: "13" }],
+      ["polygon", { points: "22 2 15 22 11 13 2 9 22 2" }]
+    ],
+    archive: [
+      ["rect", { x: "2", y: "4", width: "20", height: "5", rx: "1" }],
+      ["path", { d: "M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9" }],
+      ["line", { x1: "10", y1: "13", x2: "14", y2: "13" }]
+    ],
+    junk: [
+      ["polygon", { points: "7.86 2 16.14 2 22 7.86 22 16.14 16.14 22 7.86 22 2 16.14 2 7.86 7.86 2" }],
+      ["line", { x1: "12", y1: "8", x2: "12", y2: "12" }],
+      ["line", { x1: "12", y1: "16", x2: "12.01", y2: "16" }]
+    ],
+    trash: [
+      ["polyline", { points: "3 6 5 6 21 6" }],
+      ["path", { d: "M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" }],
+      ["path", { d: "M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" }]
+    ],
+    folder: [
+      ["path", { d: "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" }]
+    ],
+    mail: [
+      ["rect", { x: "2", y: "4", width: "20", height: "16", rx: "2" }],
+      ["polyline", { points: "22,6 12,13 2,6" }]
+    ],
+    mailOpen: [
+      ["path", { d: "M21.2 8.4c.5.38.8.97.8 1.6v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V10a2 2 0 0 1 .8-1.6l8-6a2 2 0 0 1 2.4 0l8 6Z" }],
+      ["polyline", { points: "22 10 12 16 2 10" }]
+    ],
+    flag: [
+      ["path", { d: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" }],
+      ["line", { x1: "4", y1: "22", x2: "4", y2: "15" }]
+    ],
+    flagFill: [
+      ["path", { d: "M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", fill: "currentColor" }],
+      ["line", { x1: "4", y1: "22", x2: "4", y2: "15" }]
+    ],
+    pin: [
+      ["path", { d: "M12 17v5" }],
+      ["path", { d: "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" }]
+    ],
+    pinFill: [
+      ["path", { d: "M12 17v5" }],
+      ["path", { d: "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z", fill: "currentColor" }]
+    ],
+    star: [
+      ["polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" }]
+    ],
+    starFill: [
+      ["polygon", { points: "12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2", fill: "currentColor" }]
+    ],
+    paperclip: [
+      ["path", { d: "m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" }]
+    ],
+    reply: [
+      ["polyline", { points: "9 17 4 12 9 7" }],
+      ["path", { d: "M20 18v-2a4 4 0 0 0-4-4H4" }]
+    ],
+    replyAll: [
+      ["polyline", { points: "7 17 2 12 7 7" }],
+      ["polyline", { points: "12 17 7 12 12 7" }],
+      ["path", { d: "M22 18v-2a4 4 0 0 0-4-4H7" }]
+    ],
+    forward: [
+      ["polyline", { points: "15 17 20 12 15 7" }],
+      ["path", { d: "M4 18v-2a4 4 0 0 1 4-4h12" }]
+    ],
+    more: [
+      ["circle", { cx: "5", cy: "12", r: "1.6", fill: "currentColor", stroke: "none" }],
+      ["circle", { cx: "12", cy: "12", r: "1.6", fill: "currentColor", stroke: "none" }],
+      ["circle", { cx: "19", cy: "12", r: "1.6", fill: "currentColor", stroke: "none" }]
+    ],
+    edit: [
+      ["path", { d: "M12 20h9" }],
+      ["path", { d: "M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z" }]
+    ],
+    close: [
+      ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }],
+      ["line", { x1: "6", y1: "6", x2: "18", y2: "18" }]
+    ],
+    shield: [
+      ["path", { d: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" }]
+    ],
+    check: [
+      ["polyline", { points: "20 6 9 17 4 12" }]
+    ]
+  };
+
+  function svgIcon(name, size) {
+    var sz = size || 15;
+    var svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("width", String(sz));
+    svg.setAttribute("height", String(sz));
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "1.75");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    var shapes = ICON_SPECS[name] || ICON_SPECS.folder;
+    shapes.forEach(function (pair) {
+      var node = document.createElementNS(SVG_NS, pair[0]);
+      var attrs = pair[1];
+      Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+      svg.appendChild(node);
+    });
+    return svg;
+  }
+
+  function roleIconName(role) {
+    if (role === "inbox" || role === "drafts" || role === "sent" || role === "archive" || role === "junk" || role === "trash") return role;
+    return "folder";
+  }
+
+  document.querySelectorAll(".ico-slot[data-ico]").forEach(function (slot) {
+    slot.replaceChildren(svgIcon(slot.getAttribute("data-ico"), 15));
+  });
+
   function clearPopoverMenus() {
-    document.getElementById("rib-move-menu").hidden = true;
-    document.getElementById("rib-cat-menu").hidden = true;
-    document.getElementById("search-hints").hidden = true;
+    ["rib-move-menu", "rib-cat-menu", "rib-more-menu", "search-hints", "msg-context-menu"].forEach(function (id) {
+      var m = document.getElementById(id);
+      if (m) m.hidden = true;
+    });
+    document.querySelectorAll(".card-more-menu").forEach(function (m) { m.hidden = true; });
     var tp = document.getElementById("mercury-theme-popover");
     if (tp) tp.hidden = true;
     var tb = document.getElementById("mercury-theme-btn");
     if (tb) tb.setAttribute("aria-expanded", "false");
+    var mb = document.getElementById("rib-more-btn");
+    if (mb) mb.setAttribute("aria-expanded", "false");
   }
 
-  // Per-app Mercury Theme Engine
+  // Per-app Mercury Theme Engine + MailCraft App Bar Tokens
   function normalizeThemeHex(raw) {
     if (typeof raw !== "string") return null;
     var s = raw.trim().replace(/^#/, "");
@@ -130,6 +277,7 @@
   }
 
   function applyTheme(cfg) {
+    var prevMode = document.documentElement.getAttribute("data-theme");
     var norm = normalizeThemeCfg(cfg);
     var modeName = resolveMode(norm.mode);
     var root = document.documentElement;
@@ -140,25 +288,36 @@
     var rgb = hexRgb(norm.primary);
     var accentText = norm.primary;
     if (modeName === "dark") {
-      accentText = norm.primary === "#17859C" ? "#38B6CE" : rgbToHex(mixRgb(rgb, [255, 255, 255], 0.34));
+      accentText = norm.primary === "#17859C" ? "#3FB8C4" : rgbToHex(mixRgb(rgb, [255, 255, 255], 0.36));
     }
     root.style.setProperty("--accent", accentText);
-    root.style.setProperty("--accent-ink", relLum(rgb) > 0.42 ? "#1F1B16" : "#FFFFFF");
+    root.style.setProperty("--accent-ink", relLum(rgb) > 0.42 ? "#1F2328" : "#FFFFFF");
+
+    if (modeName === "dark") {
+      root.style.setProperty("--bar", rgbToHex(mixRgb(rgb, [7, 9, 11], 0.32)));
+      root.style.setProperty("--on-bar", "#FFFFFF");
+    } else {
+      root.style.setProperty("--bar", norm.primary);
+      root.style.setProperty("--on-bar", relLum(rgb) > 0.48 ? "#1F2328" : "#FFFFFF");
+    }
 
     if (norm.surface) {
       var sr = hexRgb(norm.surface);
       if (modeName === "dark") {
-        root.style.setProperty("--bg", rgbToHex(mixRgb([20, 19, 17], sr, 0.10)));
-        root.style.setProperty("--surface", rgbToHex(mixRgb([27, 25, 23], sr, 0.08)));
-        root.style.setProperty("--raised", rgbToHex(mixRgb([36, 33, 30], sr, 0.12)));
+        root.style.setProperty("--bg", rgbToHex(mixRgb([18, 19, 22], sr, 0.10)));
+        root.style.setProperty("--surface", rgbToHex(mixRgb([37, 40, 44], sr, 0.08)));
+        root.style.setProperty("--chrome", rgbToHex(mixRgb([25, 26, 29], sr, 0.10)));
+        root.style.setProperty("--raised", rgbToHex(mixRgb([46, 50, 56], sr, 0.12)));
       } else {
-        root.style.setProperty("--bg", rgbToHex(mixRgb([247, 244, 238], sr, 0.10)));
-        root.style.setProperty("--surface", rgbToHex(mixRgb([253, 251, 247], sr, 0.06)));
-        root.style.setProperty("--raised", rgbToHex(mixRgb([239, 233, 223], sr, 0.12)));
+        root.style.setProperty("--bg", rgbToHex(mixRgb([243, 244, 246], sr, 0.12)));
+        root.style.setProperty("--surface", rgbToHex(mixRgb([255, 255, 255], sr, 0.05)));
+        root.style.setProperty("--chrome", rgbToHex(mixRgb([247, 248, 250], sr, 0.10)));
+        root.style.setProperty("--raised", rgbToHex(mixRgb([238, 240, 243], sr, 0.12)));
       }
     } else {
       root.style.removeProperty("--bg");
       root.style.removeProperty("--surface");
+      root.style.removeProperty("--chrome");
       root.style.removeProperty("--raised");
     }
 
@@ -168,7 +327,7 @@
     var dot = document.getElementById("mercury-theme-dot");
     if (dot) dot.style.backgroundColor = norm.primary;
     var hub = document.getElementById("orbit-master-link");
-    if (hub) hub.style.boxShadow = "0 8px 22px rgba(" + rgb.join(",") + ",0.32)";
+    if (hub) hub.style.boxShadow = "0 8px 22px rgba(" + rgb.join(",") + ",0.34)";
 
     var pop = document.getElementById("mercury-theme-popover");
     if (pop) {
@@ -191,21 +350,26 @@
     }
 
     var icon = document.getElementById("theme-icon");
-    if (!icon) return norm;
-    icon.replaceChildren();
-    if (modeName === "dark") {
-      var c = document.createElementNS(SVG_NS, "circle");
-      c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "4");
-      icon.appendChild(c);
-      SUN_PATHS.forEach(function (d) {
-        var p = document.createElementNS(SVG_NS, "path");
-        p.setAttribute("d", d);
-        icon.appendChild(p);
-      });
-    } else {
-      var p = document.createElementNS(SVG_NS, "path");
-      p.setAttribute("d", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z");
-      icon.appendChild(p);
+    if (icon) {
+      icon.replaceChildren();
+      if (modeName === "dark") {
+        var c = document.createElementNS(SVG_NS, "circle");
+        c.setAttribute("cx", "12"); c.setAttribute("cy", "12"); c.setAttribute("r", "4");
+        icon.appendChild(c);
+        SUN_PATHS.forEach(function (d) {
+          var p = document.createElementNS(SVG_NS, "path");
+          p.setAttribute("d", d);
+          icon.appendChild(p);
+        });
+      } else {
+        var mp = document.createElementNS(SVG_NS, "path");
+        mp.setAttribute("d", "M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z");
+        icon.appendChild(mp);
+      }
+    }
+
+    if (prevMode && prevMode !== modeName && activeThread.length && !composeOpen) {
+      renderReader();
     }
     return norm;
   }
@@ -511,6 +675,58 @@
     return "Lebih lama";
   }
 
+  function extractSearchTerms(query) {
+    if (!query) return [];
+    var out = [];
+    String(query).split(/\s+/).forEach(function (tok) {
+      if (!tok) return;
+      var colon = tok.indexOf(":");
+      if (colon > 0) {
+        var k = tok.slice(0, colon).toLowerCase();
+        var v = tok.slice(colon + 1).replace(/^"|"$/g, "").trim();
+        if ((k === "from" || k === "to" || k === "subject") && v.length >= 2) out.push(v);
+        return;
+      }
+      var clean = tok.replace(/^"|"$/g, "").trim();
+      if (clean.length >= 2) out.push(clean);
+    });
+    return out.slice(0, 6);
+  }
+
+  function appendHighlightedText(parent, text, terms) {
+    var str = String(text || "");
+    if (!terms || !terms.length || !str) {
+      parent.textContent = str;
+      return;
+    }
+    var lower = str.toLowerCase();
+    var lTerms = terms.map(function (t) { return t.toLowerCase(); }).filter(Boolean);
+    var pos = 0;
+    while (pos < str.length) {
+      var bestIdx = -1;
+      var bestLen = 0;
+      for (var i = 0; i < lTerms.length; i++) {
+        var idx = lower.indexOf(lTerms[i], pos);
+        if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+          bestIdx = idx;
+          bestLen = lTerms[i].length;
+        }
+      }
+      if (bestIdx === -1) {
+        parent.appendChild(document.createTextNode(str.slice(pos)));
+        break;
+      }
+      if (bestIdx > pos) {
+        parent.appendChild(document.createTextNode(str.slice(pos, bestIdx)));
+      }
+      var mk = document.createElement("mark");
+      mk.className = "search-hl";
+      mk.textContent = str.slice(bestIdx, bestIdx + bestLen);
+      parent.appendChild(mk);
+      pos = bestIdx + bestLen;
+    }
+  }
+
   function getActiveMailboxObj() {
     if (mode !== "account" || !activeAccountId || !activeMailboxId) return null;
     var list = mailboxesByAccount[activeAccountId] || [];
@@ -542,6 +758,44 @@
     return [];
   }
 
+  function savePrefsSilent() {
+    return apiFetch("/api/v1/mercury/prefs", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(prefs)
+    }).then(function (res) {
+      if (res && res.prefs) prefs = res.prefs;
+      return prefs;
+    }).catch(function () {});
+  }
+
+  function renderMoreMenuItems() {
+    var isCompact = prefs.density === "compact";
+    var btnComfy = document.getElementById("more-density-comfy");
+    var btnCompact = document.getElementById("more-density-compact");
+    var btnPrev = document.getElementById("more-toggle-preview");
+
+    var setMenuCheck = function (btn, checked, text) {
+      btn.replaceChildren();
+      var slot = el("span", "ico-slot");
+      if (checked) slot.appendChild(svgIcon("check", 14));
+      btn.appendChild(slot);
+      btn.appendChild(el("span", "", text));
+    };
+    setMenuCheck(btnComfy, !isCompact, "Kepadatan: Nyaman");
+    setMenuCheck(btnCompact, isCompact, "Kepadatan: Padat (Compact)");
+    setMenuCheck(btnPrev, prefs.show_preview !== false, "Tampilkan cuplikan pesan");
+
+    var folderSec = document.getElementById("more-folder-sec");
+    var activeMb = getActiveMailboxObj();
+    if (mode === "account" && activeMb) {
+      folderSec.hidden = false;
+      document.getElementById("maint-empty-trash").hidden = !(activeMb.role === "trash" || activeMb.role === "junk");
+    } else {
+      folderSec.hidden = true;
+    }
+  }
+
   function updateToolbarAndBulkState() {
     var sel = selectedEntries();
     var targets = targetEntriesForRibbon();
@@ -549,7 +803,6 @@
     var hasActiveMsg = Boolean(activeMessage && activeMessageAccountId);
     var permanent = isTrashOrJunkFolder();
 
-    // Ribbon delete/read/reply controls
     document.getElementById("rib-delete-btn").disabled = !hasTargets;
     document.getElementById("rib-delete-label").textContent = permanent ? "Hapus Permanen" : "Hapus";
     document.getElementById("rib-delete-btn").classList.toggle("rbtn-danger", permanent);
@@ -567,13 +820,19 @@
     document.getElementById("rib-undo-btn").disabled = undoStack.length === 0;
     document.getElementById("rib-thread-btn").classList.toggle("active", Boolean(prefs.conversation_view));
 
+    var readBtn = document.getElementById("rib-read-btn");
     if (hasActiveMsg) {
-      document.getElementById("rib-read-label").textContent = activeMessage.unread ? "Dibaca" : "Belum dibaca";
+      var markReadLabel = activeMessage.unread ? "Tandai Dibaca (Q)" : "Tandai Belum Dibaca (Q)";
+      readBtn.title = markReadLabel;
+      readBtn.setAttribute("aria-label", markReadLabel);
     } else {
-      document.getElementById("rib-read-label").textContent = "Dibaca";
+      readBtn.title = "Tandai Dibaca / Belum Dibaca (Q)";
+      readBtn.setAttribute("aria-label", "Tandai Dibaca / Belum Dibaca");
     }
 
-    // Bulk bar & Select All checkbox
+    document.getElementById("sort-dir-btn").textContent = sortDir === "asc" ? "↑" : "↓";
+    document.getElementById("sort-dir-btn").title = sortDir === "asc" ? "Urutkan menurun" : "Urutkan menaik";
+
     var bulkBar = document.getElementById("bulk-bar");
     bulkBar.hidden = sel.length === 0;
     document.getElementById("bulk-count").textContent = sel.length + " dipilih";
@@ -591,32 +850,120 @@
       chkAll.indeterminate = selectedVisible > 0 && selectedVisible < messages.length;
     }
 
-    // Folder maintenance bar
-    var maintBar = document.getElementById("folder-maint-bar");
-    var activeMb = getActiveMailboxObj();
-    if (mode === "account" && activeMb) {
-      maintBar.hidden = false;
-      document.getElementById("maint-empty-trash").hidden = !(activeMb.role === "trash" || activeMb.role === "junk");
-    } else {
-      maintBar.hidden = true;
-    }
+    renderMoreMenuItems();
   }
 
   function applyPrefsUI() {
     var app = document.getElementById("mercury-app");
     app.setAttribute("data-density", prefs.density === "compact" ? "compact" : "comfortable");
+    app.setAttribute("data-show-preview", prefs.show_preview === false ? "false" : "true");
     updateToolbarAndBulkState();
   }
 
-  function roleIconText(role) {
-    if (role === "inbox") return "📥";
-    if (role === "drafts") return "📝";
-    if (role === "sent") return "📤";
-    if (role === "archive") return "🗄";
-    if (role === "junk") return "⚠";
-    if (role === "trash") return "🗑";
-    return "📁";
+  function isFavoriteFolder(accountId, mailboxId) {
+    return (prefs.favorites || []).some(function (f) {
+      return Number(f.account_id) === Number(accountId) && f.mailbox_id === mailboxId;
+    });
   }
+
+  function toggleFavoriteFolder(accountId, mb) {
+    if (!Array.isArray(prefs.favorites)) prefs.favorites = [];
+    var idx = prefs.favorites.findIndex(function (f) {
+      return Number(f.account_id) === Number(accountId) && f.mailbox_id === mb.id;
+    });
+    if (idx >= 0) {
+      prefs.favorites.splice(idx, 1);
+    } else {
+      prefs.favorites.push({
+        account_id: Number(accountId),
+        mailbox_id: mb.id,
+        name: mb.name,
+        role: mb.role || null
+      });
+    }
+    renderFavoritesList();
+    renderAccountsTree();
+    void savePrefsSilent();
+  }
+
+  function bindFolderDropTarget(btnEl, targetAccountId, targetMailboxId) {
+    btnEl.addEventListener("dragover", function (ev) {
+      if (!draggedEntries || !draggedEntries.length) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      btnEl.classList.add("drag-over");
+    });
+    btnEl.addEventListener("dragleave", function () {
+      btnEl.classList.remove("drag-over");
+    });
+    btnEl.addEventListener("drop", function (ev) {
+      ev.preventDefault();
+      btnEl.classList.remove("drag-over");
+      var list = draggedEntries;
+      draggedEntries = null;
+      if (!list || !list.length) return;
+      var sameAcct = list.filter(function (e) { return Number(e.accountId) === Number(targetAccountId); });
+      if (!sameAcct.length) {
+        setSyncStatus("Pindah antar akun berbeda tidak didukung JMAP");
+        return;
+      }
+      runBulkOnEntries(sameAcct, "move", { mailbox_id: targetMailboxId });
+    });
+  }
+
+  function renderFavoritesList() {
+    var slot = document.getElementById("fav-folders-slot");
+    slot.replaceChildren();
+    var favs = Array.isArray(prefs.favorites) ? prefs.favorites : [];
+    favs.forEach(function (fav) {
+      var mbs = mailboxesByAccount[fav.account_id] || [];
+      var liveMb = mbs.find(function (m) { return m.id === fav.mailbox_id; });
+      var active = mode === "account" && Number(activeAccountId) === Number(fav.account_id) && activeMailboxId === fav.mailbox_id;
+      var acct = accounts.find(function (a) { return Number(a.id) === Number(fav.account_id); });
+
+      var row = el("div", "mb-row");
+      var btn = el("button", "mb-btn" + (active ? " active" : ""));
+      btn.type = "button";
+      var left = el("span", "mb-left");
+      left.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(liveMb ? liveMb.role : fav.role), 15));
+      left.appendChild(el("span", "mb-name", (liveMb ? liveMb.name : fav.name)));
+      btn.appendChild(left);
+
+      if (acct && accounts.length > 1) {
+        btn.title = (liveMb ? liveMb.name : fav.name) + " (" + acct.email + ")";
+      }
+      var cnt = liveMb
+        ? (liveMb.unread_emails > 0 ? String(liveMb.unread_emails) : "")
+        : "";
+      if (cnt) btn.appendChild(el("span", "count-num", cnt));
+      btn.addEventListener("click", function () {
+        closeFolderDrawer();
+        selectAccountFolder(fav.account_id, fav.mailbox_id);
+      });
+      bindFolderDropTarget(btn, fav.account_id, fav.mailbox_id);
+      row.appendChild(btn);
+
+      var ops = el("span", "mb-ops pinned-fav");
+      var unfav = el("button", "mb-op-btn mb-fav-btn");
+      unfav.type = "button";
+      unfav.title = "Hapus dari Favorit";
+      unfav.appendChild(svgIcon("starFill", 12));
+      unfav.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        toggleFavoriteFolder(fav.account_id, { id: fav.mailbox_id, name: fav.name, role: fav.role });
+      });
+      ops.appendChild(unfav);
+      row.appendChild(ops);
+      slot.appendChild(row);
+    });
+  }
+
+  document.getElementById("fav-sec-toggle").addEventListener("click", function () {
+    favCollapsed = !favCollapsed;
+    document.getElementById("favorites-list").hidden = favCollapsed;
+    document.getElementById("fav-sec-chev").textContent = favCollapsed ? "▸" : "▾";
+    document.getElementById("fav-sec-toggle").setAttribute("aria-expanded", String(!favCollapsed));
+  });
 
   function renderAccountsTree() {
     var root = document.getElementById("accounts-tree");
@@ -633,6 +980,8 @@
     } else {
       uBadge.hidden = true;
     }
+
+    renderFavoritesList();
 
     if (!accounts.length) {
       root.appendChild(el("div", "pane-sub", "Belum ada akun terhubung"));
@@ -692,7 +1041,7 @@
             var btn = el("button", "mb-btn" + (active ? " active" : ""));
             btn.type = "button";
             var left = el("span", "mb-left");
-            left.appendChild(el("span", "", roleIconText(m.role)));
+            left.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(m.role), 15));
             left.appendChild(el("span", "mb-name", m.name));
             btn.appendChild(left);
             var cnt = m.unread_emails > 0 ? String(m.unread_emails) : (m.total_emails > 0 ? String(m.total_emails) : "");
@@ -701,20 +1050,34 @@
               closeFolderDrawer();
               selectAccountFolder(a.id, m.id);
             });
+            bindFolderDropTarget(btn, a.id, m.id);
             row.appendChild(btn);
 
+            var isFav = isFavoriteFolder(a.id, m.id);
+            var ops = el("span", "mb-ops" + (isFav ? " pinned-fav" : ""));
+            var favBtn = el("button", "mb-op-btn mb-fav-btn");
+            favBtn.type = "button";
+            favBtn.title = isFav ? "Hapus dari Favorit" : "Tambahkan ke Favorit";
+            favBtn.appendChild(svgIcon(isFav ? "starFill" : "star", 12));
+            favBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              toggleFavoriteFolder(a.id, m);
+            });
+            ops.appendChild(favBtn);
+
             if (!m.role) {
-              var ops = el("span", "mb-ops");
-              var renBtn = el("button", "mb-op-btn", "✎");
+              var renBtn = el("button", "mb-op-btn mb-op-edit");
               renBtn.type = "button";
               renBtn.title = "Ganti nama folder";
+              renBtn.appendChild(svgIcon("edit", 12));
               renBtn.addEventListener("click", function (ev) {
                 ev.stopPropagation();
                 openFolderModal("rename", a.id, m.id, m.name);
               });
-              var rmBtn = el("button", "mb-op-btn", "×");
+              var rmBtn = el("button", "mb-op-btn mb-op-edit");
               rmBtn.type = "button";
               rmBtn.title = "Hapus folder kustom";
+              rmBtn.appendChild(svgIcon("close", 12));
               rmBtn.addEventListener("click", function (ev) {
                 ev.stopPropagation();
                 openConfirm("Hapus folder '" + m.name + "'?", "Email di dalam folder tidak ikut terhapus.", "Hapus Folder", function () {
@@ -731,8 +1094,8 @@
               });
               ops.appendChild(renBtn);
               ops.appendChild(rmBtn);
-              row.appendChild(ops);
             }
+            row.appendChild(ops);
             fList.appendChild(row);
           });
         }
@@ -751,11 +1114,76 @@
     });
   }
 
+  // Right-click Message Context Menu
+  function openMessageContextMenu(x, y, msg, acctId) {
+    var menu = document.getElementById("msg-context-menu");
+    menu.replaceChildren();
+
+    var targets = selectedMap[msg.id]
+      ? selectedEntries()
+      : [{ id: msg.id, accountId: acctId, mailboxIds: msg.mailbox_ids || [], subject: msg.subject }];
+    var multi = targets.length > 1;
+    var labelSuffix = multi ? (" (" + targets.length + ")") : "";
+
+    var addItem = function (icoName, label, danger, fn) {
+      var item = el("button", "menu-item" + (danger ? " menu-danger" : ""));
+      item.type = "button";
+      item.appendChild(el("span", "ico-slot")).appendChild(svgIcon(icoName, 14));
+      item.appendChild(el("span", "", label));
+      item.addEventListener("click", function () {
+        clearPopoverMenus();
+        fn();
+      });
+      menu.appendChild(item);
+    };
+
+    if (!multi) {
+      addItem("reply", "Balas", false, function () { openAndThen(acctId, msg, function (det) { replyToMessage(det, false); }); });
+      addItem("replyAll", "Balas Semua", false, function () { openAndThen(acctId, msg, function (det) { replyToMessage(det, true); }); });
+      addItem("forward", "Teruskan", false, function () { openAndThen(acctId, msg, function (det) { forwardMessage(det); }); });
+      menu.appendChild(el("div", "menu-sep"));
+    }
+
+    addItem(msg.unread ? "mailOpen" : "mail", (msg.unread ? "Tandai dibaca" : "Tandai belum dibaca") + labelSuffix, false, function () {
+      runBulkOnEntries(targets, msg.unread ? "read" : "unread");
+    });
+    addItem(msg.flagged ? "flag" : "flagFill", (msg.flagged ? "Hapus bendera" : "Tandai bendera") + labelSuffix, false, function () {
+      runBulkOnEntries(targets, msg.flagged ? "unstar" : "star");
+    });
+    addItem(msg.pinned ? "pin" : "pinFill", (msg.pinned ? "Lepas sematan" : "Sematkan ke atas") + labelSuffix, false, function () {
+      runBulkOnEntries(targets, msg.pinned ? "unpin" : "pin");
+    });
+    menu.appendChild(el("div", "menu-sep"));
+    addItem("archive", "Arsipkan" + labelSuffix, false, function () { runBulkOnEntries(targets, "archive"); });
+    addItem("junk", "Tandai Spam" + labelSuffix, false, function () { runBulkOnEntries(targets, "junk"); });
+    addItem("trash", (isTrashOrJunkFolder() ? "Hapus permanen" : "Buang ke Sampah") + labelSuffix, true, function () {
+      runBulkOnEntries(targets, isTrashOrJunkFolder() ? "delete" : "trash");
+    });
+
+    menu.hidden = false;
+    var vw = window.innerWidth;
+    var vh = window.innerHeight;
+    var mw = menu.offsetWidth || 210;
+    var mh = menu.offsetHeight || 280;
+    menu.style.left = Math.min(x, vw - mw - 10) + "px";
+    menu.style.top = Math.min(y, vh - mh - 10) + "px";
+  }
+
+  function openAndThen(acctId, summary, cb) {
+    if (activeMessage && activeMessage.id === summary.id) {
+      cb(activeMessage);
+      return;
+    }
+    apiFetch("/api/v1/mercury/accounts/" + acctId + "/messages/" + encodeURIComponent(summary.id)).then(function (data) {
+      if (data && data.message) cb(data.message);
+    }).catch(function () {});
+  }
+
   function renderMessagesList() {
     var root = document.getElementById("messages-list");
     var titleNode = document.getElementById("mailbox-title");
     if (searchQuery) {
-      titleNode.textContent = "Hasil: " + searchQuery;
+      titleNode.textContent = 'Hasil: "' + searchQuery + '"';
     } else if (mode === "unified") {
       titleNode.textContent = "Semua Kotak Masuk";
     } else {
@@ -763,12 +1191,13 @@
       titleNode.textContent = mb ? mb.name : "Email";
     }
     document.getElementById("mailbox-count").textContent = totalMessages + " pesan";
-
     document.getElementById("load-more-wrap").hidden = (mode !== "account" || messages.length >= totalMessages || totalMessages === 0);
 
+    var searchTerms = extractSearchTerms(searchQuery);
     root.replaceChildren();
+
     if (!messages.length) {
-      renderEmpty(root, "Tidak ada email", searchQuery ? "Coba kata kunci atau operator lain" : "Folder ini kosong");
+      renderEmpty(root, "Tidak ada email", searchQuery ? "Coba kata kunci atau operator pencarian lain" : "Folder ini kosong");
       updateToolbarAndBulkState();
       return;
     }
@@ -791,9 +1220,30 @@
         (msg.pinned ? " pinned" : "");
       var row = el("div", cls);
       row.dataset.id = msg.id;
+      row.draggable = true;
 
-      // Left column: checkbox + avatar
+      row.addEventListener("dragstart", function (ev) {
+        var entry = { id: msg.id, accountId: acctId, mailboxIds: msg.mailbox_ids || [], subject: msg.subject };
+        draggedEntries = isSel ? selectedEntries() : [entry];
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = "move";
+          ev.dataTransfer.setData("text/plain", msg.subject || msg.id);
+        }
+      });
+      row.addEventListener("dragend", function () {
+        draggedEntries = null;
+        document.querySelectorAll(".mb-btn.drag-over").forEach(function (b) { b.classList.remove("drag-over"); });
+      });
+
+      row.addEventListener("contextmenu", function (ev) {
+        ev.preventDefault();
+        clearPopoverMenus();
+        openMessageContextMenu(ev.clientX, ev.clientY, msg, acctId);
+      });
+
+      // Left column: checkbox + avatar HORIZONTALLY aligned
       var leftCol = el("div", "msg-left-col");
+      var chkWrap = el("div", "msg-chk-wrap");
       var chk = document.createElement("input");
       chk.type = "checkbox";
       chk.className = "chk";
@@ -803,7 +1253,8 @@
         ev.stopPropagation();
         toggleSelectIndex(idx, ev.shiftKey, chk.checked);
       });
-      leftCol.appendChild(chk);
+      chkWrap.appendChild(chk);
+      leftCol.appendChild(chkWrap);
 
       var firstFrom = Array.isArray(msg.from) && msg.from[0] ? msg.from[0] : { name: "", email: "?" };
       var av = el("div", "avatar", avatarInitials(firstFrom));
@@ -815,18 +1266,42 @@
       var main = el("div", "msg-main");
       var top = el("div", "msg-top");
       var senderName = firstFrom.name || firstFrom.email || "(Tanpa pengirim)";
-      top.appendChild(el("span", "msg-sender", senderName));
+      var senderSpan = el("span", "msg-sender");
+      appendHighlightedText(senderSpan, senderName, searchTerms);
+      top.appendChild(senderSpan);
       top.appendChild(el("span", "msg-date", formatShortDate(msg.received_at)));
       main.appendChild(top);
 
       var subRow = el("div", "msg-sub-row");
-      subRow.appendChild(el("span", "msg-subject", (msg.has_attachment ? "📎 " : "") + msg.subject));
+      var subjSpan = el("span", "msg-subject");
+      appendHighlightedText(subjSpan, msg.subject, searchTerms);
+      subRow.appendChild(subjSpan);
+
+      var inds = el("span", "msg-ind-icons");
       if (msg.thread_count && msg.thread_count > 1) {
-        subRow.appendChild(el("span", "thread-badge", String(msg.thread_count)));
+        inds.appendChild(el("span", "thread-badge", String(msg.thread_count)));
       }
+      if (msg.has_attachment) {
+        var clipIco = svgIcon("paperclip", 12);
+        clipIco.setAttribute("aria-label", "Lampiran");
+        inds.appendChild(clipIco);
+      }
+      if (msg.flagged) {
+        var flgIco = svgIcon("flagFill", 12);
+        flgIco.classList.add("flag-lit");
+        inds.appendChild(flgIco);
+      }
+      if (msg.pinned) {
+        var pinIco = svgIcon("pinFill", 12);
+        pinIco.classList.add("pin-lit");
+        inds.appendChild(pinIco);
+      }
+      if (inds.childNodes.length) subRow.appendChild(inds);
       main.appendChild(subRow);
 
-      main.appendChild(el("div", "msg-preview", msg.preview || ""));
+      var prevDiv = el("div", "msg-preview");
+      appendHighlightedText(prevDiv, msg.preview || "", searchTerms);
+      main.appendChild(prevDiv);
 
       if (mode === "unified" || msg.is_draft || (msg.categories && msg.categories.length)) {
         var badges = el("div", "msg-badges");
@@ -846,27 +1321,44 @@
       }
       row.appendChild(main);
 
-      // Right hover quick actions (Star + Pin)
+      // Right hover quick actions (monochrome SVG: Read/Unread, Flag, Pin)
       var hActs = el("div", "msg-hover-acts");
-      var starBtn = el("button", "row-ico-btn" + (msg.flagged ? " lit" : ""), msg.flagged ? "★" : "☆");
-      starBtn.type = "button";
-      starBtn.title = msg.flagged ? "Hapus bintang" : "Beri bintang";
-      starBtn.addEventListener("click", function (ev) {
+      var readHoverBtn = el("button", "row-ico-btn");
+      readHoverBtn.type = "button";
+      readHoverBtn.title = msg.unread ? "Tandai dibaca" : "Tandai belum dibaca";
+      readHoverBtn.appendChild(svgIcon(msg.unread ? "mailOpen" : "mail", 13));
+      readHoverBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        runBulkOnEntries([{ id: msg.id, accountId: acctId, mailboxIds: msg.mailbox_ids || [], subject: msg.subject }], msg.unread ? "read" : "unread");
+      });
+      var flagHoverBtn = el("button", "row-ico-btn" + (msg.flagged ? " flag-lit" : ""));
+      flagHoverBtn.type = "button";
+      flagHoverBtn.title = msg.flagged ? "Hapus bendera" : "Tandai bendera";
+      flagHoverBtn.appendChild(svgIcon(msg.flagged ? "flagFill" : "flag", 13));
+      flagHoverBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
         runBulkOnEntries([{ id: msg.id, accountId: acctId, mailboxIds: msg.mailbox_ids || [], subject: msg.subject }], msg.flagged ? "unstar" : "star");
       });
-      var pinBtn = el("button", "row-ico-btn" + (msg.pinned ? " pin-lit" : ""), "📌");
-      pinBtn.type = "button";
-      pinBtn.title = msg.pinned ? "Lepas sematan" : "Sematkan";
-      pinBtn.addEventListener("click", function (ev) {
+      var pinHoverBtn = el("button", "row-ico-btn" + (msg.pinned ? " pin-lit" : ""));
+      pinHoverBtn.type = "button";
+      pinHoverBtn.title = msg.pinned ? "Lepas sematan" : "Sematkan";
+      pinHoverBtn.appendChild(svgIcon(msg.pinned ? "pinFill" : "pin", 13));
+      pinHoverBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
         runBulkOnEntries([{ id: msg.id, accountId: acctId, mailboxIds: msg.mailbox_ids || [], subject: msg.subject }], msg.pinned ? "unpin" : "pin");
       });
-      hActs.appendChild(starBtn);
-      hActs.appendChild(pinBtn);
+      hActs.appendChild(readHoverBtn);
+      hActs.appendChild(flagHoverBtn);
+      hActs.appendChild(pinHoverBtn);
       row.appendChild(hActs);
 
-      row.addEventListener("click", function () {
+      row.addEventListener("click", function (ev) {
+        if (ev.ctrlKey || ev.metaKey || ev.shiftKey) {
+          ev.preventDefault();
+          toggleSelectIndex(idx, ev.shiftKey, !isSel);
+          return;
+        }
+        if (composeOpen && !composePopout) closeComposer();
         openConversation(acctId, msg);
       });
       root.appendChild(row);
@@ -900,39 +1392,513 @@
     }
     lastCheckedIndex = idx;
     renderMessagesList();
+    if (!activeMessage) renderReader();
   }
 
-  // Safe remote image masking on HTML string before srcdoc
-  function maskRemoteImages(html) {
-    var hasRemote = false;
-    var sanitized = String(html).replace(/(<img\b[^>]*?\bsrc\s*=\s*)(["'])(https?:\/\/[^"']*)\2/gi, function (_, pre, q, url) {
-      hasRemote = true;
-      return pre + q + "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" + q + " data-blocked-src=" + q + url.replace(/"/g, "&quot;") + q;
-    });
-    return { html: sanitized, blocked: hasRemote };
+  // Safe Email Sanitizer + Full-Height Auto-Resizing Sandboxed Iframe Builder
+  function escapeHtmlText(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
+
+  function highlightTermsInDocument(doc, terms) {
+    if (!doc || !doc.body || !terms || !terms.length) return;
+    var lTerms = terms.map(function (t) { return t.toLowerCase(); }).filter(Boolean);
+    if (!lTerms.length) return;
+    var walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT, null);
+    var nodes = [];
+    var cur;
+    while ((cur = walker.nextNode())) {
+      var parentTag = cur.parentElement ? cur.parentElement.tagName.toUpperCase() : "";
+      if (parentTag === "STYLE" || parentTag === "SCRIPT" || parentTag === "MARK") continue;
+      if (cur.nodeValue && cur.nodeValue.trim()) nodes.push(cur);
+    }
+    nodes.forEach(function (txtNode) {
+      var val = txtNode.nodeValue;
+      var lower = val.toLowerCase();
+      var hasMatch = lTerms.some(function (t) { return lower.indexOf(t) !== -1; });
+      if (!hasMatch || !txtNode.parentNode) return;
+      var frag = doc.createDocumentFragment();
+      var pos = 0;
+      while (pos < val.length) {
+        var bestIdx = -1;
+        var bestLen = 0;
+        for (var i = 0; i < lTerms.length; i++) {
+          var idx = lower.indexOf(lTerms[i], pos);
+          if (idx !== -1 && (bestIdx === -1 || idx < bestIdx)) {
+            bestIdx = idx;
+            bestLen = lTerms[i].length;
+          }
+        }
+        if (bestIdx === -1) {
+          frag.appendChild(doc.createTextNode(val.slice(pos)));
+          break;
+        }
+        if (bestIdx > pos) frag.appendChild(doc.createTextNode(val.slice(pos, bestIdx)));
+        var mk = doc.createElement("mark");
+        mk.style.background = "rgba(232, 168, 60, 0.38)";
+        mk.style.color = "inherit";
+        mk.style.borderRadius = "2px";
+        mk.textContent = val.slice(bestIdx, bestIdx + bestLen);
+        frag.appendChild(mk);
+        pos = bestIdx + bestLen;
+      }
+      txtNode.parentNode.replaceChild(frag, txtNode);
+    });
+  }
+
+  function hasExplicitSurface(doc) {
+    var bodyBg = (doc.body && (doc.body.getAttribute("bgcolor") || doc.body.style.backgroundColor || doc.body.style.background)) || "";
+    if (bodyBg.trim() && !/transparent/i.test(bodyBg)) return true;
+    var styledEls = doc.body ? doc.body.querySelectorAll("[bgcolor], table[style*='background'], div[style*='background'], td[style*='background']") : [];
+    return styledEls.length > 0;
+  }
+
+  function buildEmailSrcdoc(rawHtml, opts) {
+    var parser = new DOMParser();
+    var parsed = parser.parseFromString(String(rawHtml || ""), "text/html");
+    var blocked = false;
+
+    // Remove unsafe executable tags
+    parsed.querySelectorAll("script, noscript, iframe, frame, frameset, object, embed, applet, base").forEach(function (n) {
+      n.remove();
+    });
+    parsed.querySelectorAll("meta[http-equiv]").forEach(function (n) {
+      var eq = (n.getAttribute("http-equiv") || "").toLowerCase();
+      if (eq === "refresh" || eq === "content-security-policy") n.remove();
+    });
+
+    // Strip on* handlers, javascript: URLs, and mask remote images if requested
+    parsed.querySelectorAll("*").forEach(function (elNode) {
+      Array.prototype.slice.call(elNode.attributes).forEach(function (attr) {
+        var name = attr.name.toLowerCase();
+        var val = attr.value || "";
+        if (name.indexOf("on") === 0) {
+          elNode.removeAttribute(attr.name);
+          return;
+        }
+        if ((name === "href" || name === "src" || name === "xlink:href" || name === "formaction") && /^\s*javascript:/i.test(val)) {
+          elNode.setAttribute(attr.name, "#");
+          return;
+        }
+      });
+
+      var tag = elNode.tagName.toUpperCase();
+      var src = elNode.getAttribute("src") || "";
+      if (tag === "IMG" && /^https?:\/\//i.test(src.trim())) {
+        if (opts.blockRemote) {
+          blocked = true;
+          elNode.setAttribute("data-blocked-src", src);
+          elNode.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+          elNode.removeAttribute("srcset");
+          elNode.style.maxHeight = "16px";
+          elNode.style.width = "auto";
+          elNode.style.opacity = "0.25";
+        }
+      }
+      var srcset = elNode.getAttribute("srcset");
+      if (srcset && /https?:\/\//i.test(srcset) && opts.blockRemote) {
+        blocked = true;
+        elNode.removeAttribute("srcset");
+      }
+      var bgAttr = elNode.getAttribute("background");
+      if (bgAttr && /^https?:\/\//i.test(bgAttr.trim()) && opts.blockRemote) {
+        blocked = true;
+        elNode.removeAttribute("background");
+      }
+      var st = elNode.getAttribute("style");
+      if (st && /url\(\s*['"]?https?:\/\//i.test(st) && opts.blockRemote) {
+        blocked = true;
+        elNode.setAttribute("style", st.replace(/url\(\s*['"]?https?:\/\/[^)]+\)/gi, "none"));
+      }
+    });
+
+    if (opts.searchTerms && opts.searchTerms.length) {
+      highlightTermsInDocument(parsed, opts.searchTerms);
+    }
+
+    var darkPlain = Boolean(opts.isDark && !hasExplicitSurface(parsed));
+    var cspImg = opts.blockRemote ? "img-src data: blob: 'self';" : "img-src data: blob: 'self' https: http:;";
+    var cspStyle = opts.blockRemote ? "style-src 'unsafe-inline';" : "style-src 'unsafe-inline' https: http:;";
+    var csp = "default-src 'none'; script-src 'none'; object-src 'none'; font-src data: 'self'; " + cspImg + " " + cspStyle;
+
+    var baseCss = [
+      "html, body {",
+      "  margin: 0 !important;",
+      "  padding: " + (darkPlain ? "4px 2px 16px" : "12px 14px 18px") + " !important;",
+      "  min-height: 0 !important;",
+      "  height: auto !important;",
+      "  overflow-x: auto !important;",
+      "  overflow-y: hidden !important;",
+      "  background: " + (darkPlain ? "#25282C" : "#FFFFFF") + ";",
+      "  color: " + (darkPlain ? "#E8EAED" : "#1F2328") + ";",
+      "  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Inter, sans-serif;",
+      "  font-size: 14px;",
+      "  line-height: 1.55;",
+      "  word-break: break-word;",
+      "}",
+      "a { color: " + (darkPlain ? "#3FB8C4" : (opts.accent || "#17859C")) + "; }",
+      "img { max-width: 100% !important; height: auto !important; }",
+      "table { max-width: 100% !important; }",
+      "pre, code { white-space: pre-wrap; word-break: break-word; max-width: 100%; }",
+      "blockquote { margin: 8px 0; padding-left: 12px; border-left: 3px solid " + (darkPlain ? "#4A4F57" : "#D5D9DF") + "; }"
+    ].join("\n");
+
+    var headHtml = parsed.head ? parsed.head.innerHTML : "";
+    var bodyHtml = parsed.body ? parsed.body.innerHTML : escapeHtmlText(rawHtml);
+
+    var srcdoc = [
+      "<!doctype html><html><head><meta charset=\"utf-8\">",
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"" + escapeHtmlText(csp) + "\">",
+      "<base target=\"_blank\" rel=\"noopener noreferrer\">",
+      headHtml,
+      "<style>" + baseCss + "</style>",
+      "</head><body>",
+      bodyHtml,
+      "</body></html>"
+    ].join("");
+
+    return { srcdoc: srcdoc, blocked: blocked, darkPlain: darkPlain };
+  }
+
+  function clearIframeListeners() {
+    while (activeIframeCleanup.length) {
+      var fn = activeIframeCleanup.pop();
+      try { fn(); } catch (e) {}
+    }
+  }
+
+  function mountAutoSizeIframe(frame, wrapEl) {
+    var ro = null;
+    var timer = null;
+
+    var syncHeight = function () {
+      try {
+        var doc = frame.contentDocument;
+        if (!doc || !doc.documentElement) return;
+        var bodyH = doc.body ? doc.body.scrollHeight : 0;
+        var rootH = doc.documentElement.scrollHeight || 0;
+        var h = Math.max(bodyH, rootH, 120);
+        frame.style.height = (h + 12) + "px";
+      } catch (e) {}
+    };
+
+    var scheduleSync = function () {
+      syncHeight();
+      clearTimeout(timer);
+      timer = setTimeout(syncHeight, 120);
+    };
+
+    frame.addEventListener("load", function () {
+      syncHeight();
+      try {
+        var doc = frame.contentDocument;
+        if (!doc) return;
+        if (window.ResizeObserver && doc.body) {
+          ro = new ResizeObserver(scheduleSync);
+          ro.observe(doc.documentElement);
+          ro.observe(doc.body);
+        }
+        doc.querySelectorAll("img").forEach(function (img) {
+          if (!img.complete) {
+            img.addEventListener("load", scheduleSync, { once: true });
+            img.addEventListener("error", scheduleSync, { once: true });
+          }
+        });
+      } catch (e) {}
+      setTimeout(syncHeight, 250);
+    });
+
+    var onResize = function () { syncHeight(); };
+    window.addEventListener("resize", onResize);
+    wrapEl._syncHeight = scheduleSync;
+
+    activeIframeCleanup.push(function () {
+      clearTimeout(timer);
+      window.removeEventListener("resize", onResize);
+      if (ro) ro.disconnect();
+    });
+  }
+
+  function openLightbox(title, srcUrl) {
+    document.getElementById("lightbox-title").textContent = title || "Pratinjau Lampiran";
+    document.getElementById("lightbox-img").src = srcUrl;
+    var dl = document.getElementById("lightbox-download");
+    dl.href = srcUrl.replace("?inline=1&", "?");
+    dl.download = title || "attachment";
+    document.getElementById("img-lightbox-modal").hidden = false;
+  }
+
+  document.getElementById("lightbox-close").addEventListener("click", function () {
+    document.getElementById("img-lightbox-modal").hidden = true;
+    document.getElementById("lightbox-img").src = "";
+  });
 
   function printActiveThread() {
     if (!activeThread.length) return;
-    window.print();
+    var pf = document.createElement("iframe");
+    pf.style.position = "fixed";
+    pf.style.right = "-9999px";
+    pf.style.width = "800px";
+    pf.style.height = "600px";
+    pf.setAttribute("aria-hidden", "true");
+
+    var chunks = activeThread.map(function (msg) {
+      var fromStr = escapeHtmlText(formatAddrs(msg.from));
+      var toStr = escapeHtmlText(formatAddrs(msg.to));
+      var dateStr = escapeHtmlText(msg.received_at ? new Date(msg.received_at).toLocaleString("id-ID") : "");
+      var bodyHtml = msg.html_body
+        ? buildEmailSrcdoc(msg.html_body, { blockRemote: Boolean(prefs.block_remote_images && !revealImagesMap[msg.id]), isDark: false }).srcdoc
+        : ("<pre style='white-space:pre-wrap;font-family:sans-serif'>" + escapeHtmlText(msg.text_body || "") + "</pre>");
+      return "<article style='margin-bottom:24px;border-top:1px solid #d5d9df;padding-top:12px'>" +
+        "<div style='font-weight:600;font-size:14px'>" + fromStr + "</div>" +
+        "<div style='color:#5b636e;font-size:12px;margin-bottom:10px'>Kepada: " + toStr + " · " + dateStr + "</div>" +
+        "<div>" + bodyHtml.replace(/^[\s\S]*<body[^>]*>/i, "").replace(/<\/body>[\s\S]*$/i, "") + "</div>" +
+        "</article>";
+    }).join("");
+
+    var docHtml = "<!doctype html><html><head><meta charset='utf-8'><title>" +
+      escapeHtmlText(activeMessage ? activeMessage.subject : "Mercury Mail") +
+      "</title><style>body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1F2328;padding:24px;line-height:1.5}img{max-width:100%!important;height:auto!important}</style></head><body>" +
+      "<h1 style='margin:0 0 12px;font-size:20px'>" + escapeHtmlText(activeMessage ? activeMessage.subject : "") + "</h1>" +
+      chunks + "</body></html>";
+
+    document.body.appendChild(pf);
+    pf.srcdoc = docHtml;
+    pf.addEventListener("load", function () {
+      try {
+        pf.contentWindow.focus();
+        pf.contentWindow.print();
+      } catch (e) {
+        window.print();
+      }
+      setTimeout(function () {
+        if (pf.parentNode) pf.parentNode.removeChild(pf);
+      }, 1000);
+    });
+  }
+
+  function renderMessageActionButtons(msg, rawBox, showHead) {
+    var right = el("div", "msg-card-right");
+    right.appendChild(el("span", "reader-date", msg.received_at ? new Date(msg.received_at).toLocaleString("id-ID") : ""));
+    if (msg.is_draft) {
+      var editDraftBtn = el("button", "btn btn-primary btn-xs", "Lanjutkan Draf");
+      editDraftBtn.type = "button";
+      editDraftBtn.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        openComposeFromDraft(activeMessageAccountId, msg);
+      });
+      right.appendChild(editDraftBtn);
+    }
+
+    var mkIcoBtn = function (icoName, title, fn) {
+      var b = el("button", "icon-btn");
+      b.type = "button";
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.appendChild(svgIcon(icoName, 15));
+      b.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        fn(b);
+      });
+      return b;
+    };
+
+    right.appendChild(mkIcoBtn("reply", "Balas (R)", function () { replyToMessage(msg, false); }));
+    right.appendChild(mkIcoBtn("replyAll", "Balas Semua (Shift+R)", function () { replyToMessage(msg, true); }));
+    right.appendChild(mkIcoBtn("forward", "Teruskan (F)", function () { forwardMessage(msg); }));
+
+    var moreWrap = el("div", "dropdown-wrap");
+    var moreMenu = el("div", "popover-menu menu-right card-more-menu");
+    moreMenu.hidden = true;
+
+    if (msg.html_body) {
+      var isPlain = Boolean(plainModeMap[msg.id]);
+      var plainToggle = el("button", "menu-item", isPlain ? "Tampilkan HTML terformat" : "Tampilkan sebagai teks biasa");
+      plainToggle.type = "button";
+      plainToggle.addEventListener("click", function () {
+        plainModeMap[msg.id] = !isPlain;
+        renderReader();
+      });
+      moreMenu.appendChild(plainToggle);
+    }
+
+    var hdrItem = el("button", "menu-item", "Lihat header mentah email");
+    hdrItem.type = "button";
+    hdrItem.addEventListener("click", function () {
+      moreMenu.hidden = true;
+      if (showHead) showHead();
+      rawBox.hidden = !rawBox.hidden;
+    });
+    moreMenu.appendChild(hdrItem);
+
+    var printItem = el("button", "menu-item", "Cetak / Simpan PDF");
+    printItem.type = "button";
+    printItem.addEventListener("click", function () {
+      moreMenu.hidden = true;
+      printActiveThread();
+    });
+    moreMenu.appendChild(printItem);
+
+    var moreBtn = mkIcoBtn("more", "Opsi pesan lainnya", function () {
+      var wasHidden = moreMenu.hidden;
+      clearPopoverMenus();
+      moreMenu.hidden = !wasHidden;
+    });
+    moreWrap.appendChild(moreBtn);
+    moreWrap.appendChild(moreMenu);
+    right.appendChild(moreWrap);
+    return right;
+  }
+
+  function appendMessageAttachmentsAndBody(container, msg, rawBox) {
+    container.appendChild(rawBox);
+
+    if (msg.attachments && msg.attachments.length) {
+      var attBar = el("div", "att-bar");
+      msg.attachments.forEach(function (att) {
+        var isImage = /^image\/(png|jpe?g|gif|webp|avif)/i.test(att.mime_type || "");
+        var dlUrl = "/api/v1/mercury/accounts/" + activeMessageAccountId + "/blobs/" + encodeURIComponent(att.blob_id) +
+          "?name=" + encodeURIComponent(att.name) + "&type=" + encodeURIComponent(att.mime_type);
+        var inlineUrl = "/api/v1/mercury/accounts/" + activeMessageAccountId + "/blobs/" + encodeURIComponent(att.blob_id) +
+          "?inline=1&name=" + encodeURIComponent(att.name) + "&type=" + encodeURIComponent(att.mime_type);
+
+        var chip = document.createElement(isImage ? "button" : "a");
+        chip.className = "att-chip";
+        if (isImage) {
+          chip.type = "button";
+          chip.addEventListener("click", function () { openLightbox(att.name, inlineUrl); });
+        } else {
+          chip.href = dlUrl;
+          chip.download = att.name;
+        }
+        chip.appendChild(el("span", "ico-slot")).appendChild(svgIcon("paperclip", 13));
+        chip.appendChild(el("span", "", att.name));
+        chip.appendChild(el("span", "att-size", Math.max(1, Math.round(att.size / 1024)) + " KB"));
+        attBar.appendChild(chip);
+      });
+      container.appendChild(attBar);
+    }
+
+    var searchTerms = extractSearchTerms(searchQuery);
+    var usePlain = Boolean(plainModeMap[msg.id]) || !msg.html_body;
+
+    if (!usePlain && msg.html_body) {
+      var blockRemote = Boolean(prefs.block_remote_images && !revealImagesMap[msg.id]);
+      var isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      var accentHex = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
+      var built = buildEmailSrcdoc(msg.html_body, {
+        blockRemote: blockRemote,
+        isDark: isDark,
+        accent: accentHex,
+        searchTerms: searchTerms
+      });
+
+      var wrapFrame = el("div", "reader-iframe-wrap");
+      var frame = document.createElement("iframe");
+      frame.className = "reader-iframe";
+      frame.sandbox = "allow-same-origin allow-popups allow-popups-to-escape-sandbox";
+      frame.referrerPolicy = "no-referrer";
+      mountAutoSizeIframe(frame, wrapFrame);
+
+      if (built.blocked) {
+        var pBar = el("div", "privacy-banner");
+        var pLeft = el("div", "privacy-left");
+        pLeft.appendChild(el("span", "ico-slot")).appendChild(svgIcon("shield", 14));
+        pLeft.appendChild(el("span", "", "Gambar eksternal diblokir untuk melindungi privasi Anda."));
+        pBar.appendChild(pLeft);
+        var showImgBtn = el("button", "btn btn-quiet btn-xs", "Tampilkan gambar");
+        showImgBtn.type = "button";
+        showImgBtn.addEventListener("click", function () {
+          revealImagesMap[msg.id] = true;
+          var rebuilt = buildEmailSrcdoc(msg.html_body, {
+            blockRemote: false,
+            isDark: isDark,
+            accent: accentHex,
+            searchTerms: searchTerms
+          });
+          frame.srcdoc = rebuilt.srcdoc;
+          pBar.hidden = true;
+        });
+        pBar.appendChild(showImgBtn);
+        container.appendChild(pBar);
+      }
+
+      frame.srcdoc = built.srcdoc;
+      wrapFrame.appendChild(frame);
+      container.appendChild(wrapFrame);
+    } else {
+      var pre = el("pre", "reader-plain" + (activeThread.length > 1 ? " plain-in-card" : ""));
+      appendHighlightedText(pre, msg.text_body || "(Isi pesan kosong)", searchTerms);
+      container.appendChild(pre);
+    }
   }
 
   function renderReader() {
+    clearIframeListeners();
+    var readerView = document.getElementById("reader-view");
+    var inlineCmp = document.getElementById("inline-compose");
+    var pinnedHead = document.getElementById("reader-pinned-head");
     var wrap = document.getElementById("reader-content");
-    wrap.replaceChildren();
     var ws = document.getElementById("workspace");
+
+    inlineCmp.hidden = !composeOpen;
+    inlineCmp.classList.toggle("compose-popout", Boolean(composeOpen && composePopout));
+    readerView.hidden = Boolean(composeOpen && !composePopout);
+
+    pinnedHead.replaceChildren();
+    pinnedHead.hidden = true;
+    wrap.replaceChildren();
+
+    if (composeOpen) {
+      ws.classList.add("reading");
+      updateToolbarAndBulkState();
+      return;
+    }
 
     if (!activeMessage || !activeThread.length) {
       ws.classList.remove("reading");
-      renderEmpty(wrap, "Pilih email untuk dibaca", "Gunakan kotak masuk terpadu atau pilih folder akun di sebelah kiri");
+      var sel = selectedEntries();
+      if (sel.length > 1) {
+        var box = el("div", "empty-state");
+        box.appendChild(el("div", "empty-title", sel.length + " pesan dipilih"));
+        box.appendChild(el("div", "", "Pilih aksi cepat di bawah atau klik satu email untuk membacanya"));
+        var actRow = el("div", "empty-actions");
+        var mkQuick = function (cls, label, bulkAct) {
+          var b = el("button", cls, label);
+          b.type = "button";
+          b.addEventListener("click", function () { runBulkOnEntries(sel, bulkAct); });
+          return b;
+        };
+        actRow.appendChild(mkQuick("btn btn-quiet btn-sm", "Tandai dibaca", "read"));
+        actRow.appendChild(mkQuick("btn btn-quiet btn-sm", "Arsipkan", "archive"));
+        actRow.appendChild(mkQuick("btn btn-danger btn-sm", isTrashOrJunkFolder() ? "Hapus Permanen" : "Hapus", isTrashOrJunkFolder() ? "delete" : "trash"));
+        var clr = el("button", "btn btn-quiet btn-sm", "Batal pilih");
+        clr.type = "button";
+        clr.addEventListener("click", function () { selectedMap = {}; renderMessagesList(); renderReader(); });
+        actRow.appendChild(clr);
+        box.appendChild(actRow);
+        wrap.appendChild(box);
+      } else {
+        renderEmpty(wrap, "Pilih email untuk dibaca", "Gunakan kotak masuk terpadu atau pilih folder akun di sebelah kiri");
+      }
       updateToolbarAndBulkState();
       return;
     }
 
     ws.classList.add("reading");
+    var searchTerms = extractSearchTerms(searchQuery);
+
+    // Pinned thread subject bar (MailCraft reading.rs PINNED_PANE parity)
     var head = el("div", "thread-header");
     var left = el("div", "");
-    left.appendChild(el("h2", "reader-subject", activeMessage.subject));
+    var subjH2 = el("h2", "reader-subject");
+    appendHighlightedText(subjH2, activeMessage.subject, searchTerms);
+    left.appendChild(subjH2);
+
     var badges = el("div", "thread-meta-badges");
     if (activeThread.length > 1) {
       badges.appendChild(el("span", "thread-badge", activeThread.length + " pesan dalam percakapan"));
@@ -945,118 +1911,84 @@
     });
     if (badges.childNodes.length) left.appendChild(badges);
     head.appendChild(left);
-    wrap.appendChild(head);
+    pinnedHead.appendChild(head);
+    pinnedHead.hidden = false;
 
-    activeThread.forEach(function (msg, idx) {
-      var isLast = idx === activeThread.length - 1;
-      var card = el("article", "msg-card" + (isLast ? "" : " collapsed"));
-      var cardHead = el("div", "msg-card-head");
-
+    if (activeThread.length === 1) {
+      // Seamless Single Message View (sender row pinned in #reader-pinned-head, full-height body below)
+      var singleMsg = activeThread[0];
+      var sRow = el("div", "msg-head-row");
       var sWrap = el("div", "msg-card-sender-wrap");
-      var from0 = (msg.from && msg.from[0]) || { name: "", email: "?" };
+      var from0 = (singleMsg.from && singleMsg.from[0]) || { name: "", email: "?" };
       var av = el("div", "avatar", avatarInitials(from0));
-      av.style.backgroundColor = avatarColor(from0.email || msg.subject);
+      av.style.backgroundColor = avatarColor(from0.email || singleMsg.subject);
       sWrap.appendChild(av);
       var meta = el("div", "msg-card-meta");
-      meta.appendChild(el("div", "msg-card-from", formatAddrs(msg.from)));
-      var toText = "Kepada: " + formatAddrs(msg.to) + (msg.cc && msg.cc.length ? (" · Cc: " + formatAddrs(msg.cc)) : "");
+      meta.appendChild(el("div", "msg-card-from", formatAddrs(singleMsg.from)));
+      var toText = "Kepada: " + formatAddrs(singleMsg.to) + (singleMsg.cc && singleMsg.cc.length ? (" · Cc: " + formatAddrs(singleMsg.cc)) : "");
       meta.appendChild(el("div", "msg-card-to", toText));
       sWrap.appendChild(meta);
-      cardHead.appendChild(sWrap);
-
-      var right = el("div", "msg-card-right");
-      right.appendChild(el("span", "reader-date", msg.received_at ? new Date(msg.received_at).toLocaleString("id-ID") : ""));
-      if (msg.is_draft) {
-        var editDraftBtn = el("button", "btn btn-primary btn-xs", "Lanjutkan Draf");
-        editDraftBtn.type = "button";
-        editDraftBtn.addEventListener("click", function (ev) {
-          ev.stopPropagation();
-          openComposeFromDraft(activeMessageAccountId, msg);
-        });
-        right.appendChild(editDraftBtn);
-      }
-      var hdrBtn = el("button", "btn btn-quiet btn-xs", "Header");
-      hdrBtn.type = "button";
-      right.appendChild(hdrBtn);
-      cardHead.appendChild(right);
-      card.appendChild(cardHead);
-
-      var cardBody = el("div", "msg-card-body");
-      cardBody.hidden = !isLast;
-      cardHead.addEventListener("click", function () {
-        cardBody.hidden = !cardBody.hidden;
-        card.classList.toggle("collapsed", cardBody.hidden);
-      });
+      sRow.appendChild(sWrap);
 
       var rawBox = el("pre", "raw-headers-box");
       rawBox.hidden = true;
-      rawBox.textContent = (msg.headers || []).map(function (kv) { return kv[0] + ": " + kv[1]; }).join("\n") || "(Header mentah tidak tersedia)";
-      hdrBtn.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        if (cardBody.hidden) {
-          cardBody.hidden = false;
-          card.classList.remove("collapsed");
-        }
-        rawBox.hidden = !rawBox.hidden;
-      });
-      cardBody.appendChild(rawBox);
+      rawBox.textContent = (singleMsg.headers || []).map(function (kv) { return kv[0] + ": " + kv[1]; }).join("\n") || "(Header mentah tidak tersedia)";
 
-      if (msg.attachments && msg.attachments.length) {
-        var attBar = el("div", "att-bar");
-        msg.attachments.forEach(function (att) {
-          var a = el("a", "att-chip", "📎 " + att.name + " (" + Math.max(1, Math.round(att.size / 1024)) + " KB)");
-          a.href = "/api/v1/mercury/accounts/" + activeMessageAccountId + "/blobs/" + encodeURIComponent(att.blob_id) +
-            "?name=" + encodeURIComponent(att.name) + "&type=" + encodeURIComponent(att.mime_type);
-          a.download = att.name;
-          attBar.appendChild(a);
+      sRow.appendChild(renderMessageActionButtons(singleMsg, rawBox, null));
+      pinnedHead.appendChild(sRow);
+
+      appendMessageAttachmentsAndBody(wrap, singleMsg, rawBox);
+    } else {
+      // Conversation Thread View (cards with expand/collapse + auto-sizing iframes)
+      activeThread.forEach(function (msg, idx) {
+        var isLast = idx === activeThread.length - 1;
+        var card = el("article", "msg-card" + (isLast ? "" : " collapsed"));
+        var cardHead = el("div", "msg-card-head");
+
+        var sWrap = el("div", "msg-card-sender-wrap");
+        var from0 = (msg.from && msg.from[0]) || { name: "", email: "?" };
+        var av = el("div", "avatar", avatarInitials(from0));
+        av.style.backgroundColor = avatarColor(from0.email || msg.subject);
+        sWrap.appendChild(av);
+        var meta = el("div", "msg-card-meta");
+        meta.appendChild(el("div", "msg-card-from", formatAddrs(msg.from)));
+        var toText = "Kepada: " + formatAddrs(msg.to) + (msg.cc && msg.cc.length ? (" · Cc: " + formatAddrs(msg.cc)) : "");
+        meta.appendChild(el("div", "msg-card-to", toText));
+        sWrap.appendChild(meta);
+        cardHead.appendChild(sWrap);
+
+        var cardBody = el("div", "msg-card-body");
+        cardBody.hidden = !isLast;
+        var rawBox = el("pre", "raw-headers-box");
+        rawBox.hidden = true;
+        rawBox.textContent = (msg.headers || []).map(function (kv) { return kv[0] + ": " + kv[1]; }).join("\n") || "(Header mentah tidak tersedia)";
+
+        var ensureExpanded = function () {
+          if (cardBody.hidden) {
+            cardBody.hidden = false;
+            card.classList.remove("collapsed");
+            var fWrap = cardBody.querySelector(".reader-iframe-wrap");
+            if (fWrap && fWrap._syncHeight) setTimeout(fWrap._syncHeight, 40);
+          }
+        };
+
+        cardHead.appendChild(renderMessageActionButtons(msg, rawBox, ensureExpanded));
+        card.appendChild(cardHead);
+
+        cardHead.addEventListener("click", function () {
+          cardBody.hidden = !cardBody.hidden;
+          card.classList.toggle("collapsed", cardBody.hidden);
+          if (!cardBody.hidden) {
+            var fWrap = cardBody.querySelector(".reader-iframe-wrap");
+            if (fWrap && fWrap._syncHeight) setTimeout(fWrap._syncHeight, 40);
+          }
         });
-        cardBody.appendChild(attBar);
-      }
 
-      if (msg.html_body) {
-        var privacyState = Boolean(prefs.block_remote_images);
-        var masked = privacyState ? maskRemoteImages(msg.html_body) : { html: msg.html_body, blocked: false };
-        var frame = document.createElement("iframe");
-        frame.className = "reader-iframe";
-        frame.sandbox = "allow-popups allow-popups-to-escape-sandbox";
-        frame.referrerPolicy = "no-referrer";
-        frame.srcdoc = masked.html;
-
-        if (masked.blocked) {
-          var pBar = el("div", "privacy-banner");
-          pBar.appendChild(el("span", "", "Gambar eksternal diblokir untuk melindungi privasi Anda."));
-          var showImgBtn = el("button", "btn btn-quiet btn-xs", "Tampilkan gambar");
-          showImgBtn.type = "button";
-          showImgBtn.addEventListener("click", function () {
-            frame.srcdoc = msg.html_body;
-            pBar.hidden = true;
-          });
-          pBar.appendChild(showImgBtn);
-          cardBody.appendChild(pBar);
-        }
-        cardBody.appendChild(frame);
-      } else {
-        cardBody.appendChild(el("pre", "reader-plain", msg.text_body || "(Isi pesan kosong)"));
-      }
-
-      var qActs = el("div", "card-quick-reply");
-      var btnR = el("button", "btn btn-quiet btn-xs", "Balas");
-      btnR.type = "button";
-      btnR.addEventListener("click", function () { replyToMessage(msg, false); });
-      var btnRA = el("button", "btn btn-quiet btn-xs", "Balas Semua");
-      btnRA.type = "button";
-      btnRA.addEventListener("click", function () { replyToMessage(msg, true); });
-      var btnFwd = el("button", "btn btn-quiet btn-xs", "Teruskan");
-      btnFwd.type = "button";
-      btnFwd.addEventListener("click", function () { forwardMessage(msg); });
-      qActs.appendChild(btnR);
-      qActs.appendChild(btnRA);
-      qActs.appendChild(btnFwd);
-      cardBody.appendChild(qActs);
-
-      card.appendChild(cardBody);
-      wrap.appendChild(card);
-    });
+        appendMessageAttachmentsAndBody(cardBody, msg, rawBox);
+        card.appendChild(cardBody);
+        wrap.appendChild(card);
+      });
+    }
 
     updateToolbarAndBulkState();
   }
@@ -1067,6 +1999,7 @@
       ? ("/api/v1/mercury/accounts/" + accountId + "/threads/" + encodeURIComponent(summary.thread_id))
       : ("/api/v1/mercury/accounts/" + accountId + "/messages/" + encodeURIComponent(summary.id));
 
+    document.getElementById("reader-pinned-head").hidden = true;
     renderLoading(document.getElementById("reader-content"), "Membuka email…");
     apiFetch(endpoint).then(function (data) {
       if (Array.isArray(data.messages) && data.messages.length) {
@@ -1082,7 +2015,6 @@
       renderReader();
       renderMessagesList();
 
-      // Auto mark unread messages in thread as read silently
       var unreadIds = activeThread.filter(function (m) { return m.unread; }).map(function (m) { return m.id; });
       if (unreadIds.length) {
         apiFetch("/api/v1/mercury/accounts/" + accountId + "/messages/bulk", {
@@ -1111,7 +2043,12 @@
     }).catch(function () {});
   }
 
-  function loadMessages(append) {
+  function currentSortString() {
+    return sortField + "_" + sortDir;
+  }
+
+  function loadMessages(append, opts) {
+    var silent = Boolean(opts && opts.silent);
     if (!accounts.length) {
       messages = [];
       totalMessages = 0;
@@ -1120,26 +2057,27 @@
       return Promise.resolve();
     }
     var pos = append ? messages.length : 0;
-    if (!append) {
+    if (!append && !silent) {
       selectedMap = {};
       lastCheckedIndex = -1;
       renderLoading(document.getElementById("messages-list"), "Memuat email…");
     }
-    setSyncStatus("Menyinkronkan…");
+    if (!silent) setSyncStatus("Menyinkronkan…");
 
     var url;
     var qs = [];
     if (searchQuery) qs.push("q=" + encodeURIComponent(searchQuery));
     if (quickFilter) qs.push("filter=" + encodeURIComponent(quickFilter));
-    if (sortOrder) qs.push("sort=" + encodeURIComponent(sortOrder));
+    qs.push("sort=" + encodeURIComponent(currentSortString()));
+    qs.push("threaded=" + (prefs.conversation_view ? "true" : "false"));
 
-    if (mode === "unified") {
+    var useUnified = mode === "unified" || (searchQuery && searchScope === "unified");
+    if (useUnified) {
       qs.push("limit=80");
       url = "/api/v1/mercury/unified/inbox?" + qs.join("&");
     } else {
       if (!activeAccountId) return Promise.resolve();
       if (activeMailboxId && !searchQuery) qs.push("mailbox_id=" + encodeURIComponent(activeMailboxId));
-      qs.push("threaded=" + (prefs.conversation_view ? "true" : "false"));
       qs.push("position=" + pos);
       qs.push("limit=50");
       url = "/api/v1/mercury/accounts/" + activeAccountId + "/messages?" + qs.join("&");
@@ -1153,9 +2091,11 @@
       setSyncStatus("Terbaru " + new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }));
       renderMessagesList();
     }).catch(function (err) {
-      setSyncStatus("Galat sinkron");
-      if (!append) {
-        renderEmpty(document.getElementById("messages-list"), "Gagal memuat email", err.message);
+      if (!silent) {
+        setSyncStatus("Galat sinkron");
+        if (!append) {
+          renderEmpty(document.getElementById("messages-list"), "Gagal memuat email", err.message);
+        }
       }
     });
   }
@@ -1189,7 +2129,7 @@
     });
   }
 
-  // Group entries by accountId cleanly and run bulk API
+  // Group entries by accountId and run bulk JMAP API + Undo stack
   var INVERSE_KEYWORD_ACTION = {
     read: "unread", unread: "read",
     star: "unstar", unstar: "star",
@@ -1323,11 +2263,13 @@
       }
     });
     renderMessagesList();
+    if (!activeMessage) renderReader();
   });
 
   document.getElementById("bulk-clear-btn").addEventListener("click", function () {
     selectedMap = {};
     renderMessagesList();
+    if (!activeMessage) renderReader();
   });
 
   document.querySelectorAll("#bulk-bar [data-bulk]").forEach(function (btn) {
@@ -1359,7 +2301,6 @@
     runBulkOnEntries(targetEntriesForRibbon(), act);
   });
 
-  // Move dropdown
   document.getElementById("rib-move-btn").addEventListener("click", function (ev) {
     ev.stopPropagation();
     var menu = document.getElementById("rib-move-menu");
@@ -1372,8 +2313,10 @@
     ensureMailboxes(acctId).then(function (mbs) {
       menu.replaceChildren();
       mbs.forEach(function (m) {
-        var b = el("button", "menu-item", roleIconText(m.role) + " " + m.name);
+        var b = el("button", "menu-item");
         b.type = "button";
+        b.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(m.role), 14));
+        b.appendChild(el("span", "", m.name));
         b.addEventListener("click", function () {
           menu.hidden = true;
           runBulkOnEntries(targets, "move", { mailbox_id: m.id });
@@ -1384,7 +2327,6 @@
     });
   });
 
-  // Categories dropdown
   document.getElementById("rib-cat-btn").addEventListener("click", function (ev) {
     ev.stopPropagation();
     var menu = document.getElementById("rib-cat-menu");
@@ -1411,26 +2353,51 @@
     menu.hidden = false;
   });
 
+  document.getElementById("rib-more-btn").addEventListener("click", function (ev) {
+    ev.stopPropagation();
+    var menu = document.getElementById("rib-more-menu");
+    var wasHidden = menu.hidden;
+    clearPopoverMenus();
+    renderMoreMenuItems();
+    menu.hidden = !wasHidden;
+    document.getElementById("rib-more-btn").setAttribute("aria-expanded", String(wasHidden));
+  });
+  document.getElementById("more-density-comfy").addEventListener("click", function () {
+    prefs.density = "comfortable";
+    clearPopoverMenus();
+    applyPrefsUI();
+    void savePrefsSilent();
+  });
+  document.getElementById("more-density-compact").addEventListener("click", function () {
+    prefs.density = "compact";
+    clearPopoverMenus();
+    applyPrefsUI();
+    void savePrefsSilent();
+  });
+  document.getElementById("more-toggle-preview").addEventListener("click", function () {
+    prefs.show_preview = prefs.show_preview === false;
+    clearPopoverMenus();
+    applyPrefsUI();
+    void savePrefsSilent();
+  });
+
   document.getElementById("rib-print-btn").addEventListener("click", printActiveThread);
   document.getElementById("rib-thread-btn").addEventListener("click", function () {
     prefs.conversation_view = !prefs.conversation_view;
-    apiFetch("/api/v1/mercury/prefs", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(prefs)
-    }).catch(function () {});
+    void savePrefsSilent();
     applyPrefsUI();
     loadMessages(false);
   });
 
-  // Maintenance strip
   document.getElementById("maint-mark-read").addEventListener("click", function () {
+    clearPopoverMenus();
     if (!activeAccountId || !activeMailboxId) return;
     apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/mailboxes/" + encodeURIComponent(activeMailboxId) + "/mark-read", {
       method: "POST"
     }).then(function () { return reloadAfterMutation(); });
   });
   document.getElementById("maint-empty-trash").addEventListener("click", function () {
+    clearPopoverMenus();
     if (!activeAccountId || !activeMailboxId) return;
     openConfirm("Kosongkan seluruh isi folder ini?", "Semua pesan di dalam folder ini akan dihapus permanen selamanya.", "Kosongkan Sekarang", function () {
       apiFetch("/api/v1/mercury/accounts/" + activeAccountId + "/mailboxes/" + encodeURIComponent(activeMailboxId) + "/empty", {
@@ -1444,17 +2411,24 @@
     });
   });
 
-  // Filters, Sort, Search, Refresh, Load More
-  document.querySelectorAll(".fchip").forEach(function (btn) {
+  // Underlined MailCraft Filters, Sort + Direction, Search, Refresh, Load More
+  document.querySelectorAll(".ftab").forEach(function (btn) {
     btn.addEventListener("click", function () {
-      document.querySelectorAll(".fchip").forEach(function (b) { b.classList.remove("active"); });
+      document.querySelectorAll(".ftab").forEach(function (b) { b.classList.remove("active"); });
       btn.classList.add("active");
       quickFilter = btn.dataset.filter || "";
       loadMessages(false);
     });
   });
-  document.getElementById("sort-select").addEventListener("change", function (ev) {
-    sortOrder = ev.target.value;
+  document.getElementById("sort-field").addEventListener("change", function (ev) {
+    sortField = ev.target.value;
+    sortDir = (sortField === "received" || sortField === "size") ? "desc" : "asc";
+    updateToolbarAndBulkState();
+    loadMessages(false);
+  });
+  document.getElementById("sort-dir-btn").addEventListener("click", function () {
+    sortDir = sortDir === "desc" ? "asc" : "desc";
+    updateToolbarAndBulkState();
     loadMessages(false);
   });
   document.getElementById("load-more-btn").addEventListener("click", function () { loadMessages(true); });
@@ -1466,6 +2440,10 @@
 
   var sInput = document.getElementById("search-input");
   var sClear = document.getElementById("search-clear");
+  document.getElementById("search-scope").addEventListener("change", function (ev) {
+    searchScope = ev.target.value;
+    if (searchQuery) loadMessages(false);
+  });
   document.getElementById("search-form").addEventListener("submit", function (e) {
     e.preventDefault();
     clearPopoverMenus();
@@ -1499,12 +2477,13 @@
   });
   document.getElementById("drawer-backdrop").addEventListener("click", closeFolderDrawer);
   document.getElementById("reader-back-btn").addEventListener("click", function () {
+    if (composeOpen) closeComposer();
     activeMessage = null;
     activeThread = [];
     renderReader();
   });
 
-  // Rich Composer & Reply/Forward/Draft
+  // Inline / Pop-out MailCraft Composer with Recipient Chips & Rich Draft Restore
   function fillComposerFromSelect(selectedAcctId) {
     var sel = document.getElementById("cmp-from");
     sel.replaceChildren();
@@ -1517,6 +2496,70 @@
     });
   }
 
+  function renderChipField(fieldKey, boxId, inputId) {
+    var box = document.getElementById(boxId);
+    var input = document.getElementById(inputId);
+    Array.prototype.slice.call(box.querySelectorAll(".addr-chip")).forEach(function (n) { n.remove(); });
+    (composeState[fieldKey] || []).forEach(function (email, idx) {
+      var valid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+      var chip = el("span", "addr-chip" + (valid ? "" : " invalid"));
+      chip.appendChild(el("span", "", email));
+      var rm = el("button", "addr-chip-del", "×");
+      rm.type = "button";
+      rm.setAttribute("aria-label", "Hapus " + email);
+      rm.addEventListener("click", function () {
+        composeState[fieldKey].splice(idx, 1);
+        renderChipField(fieldKey, boxId, inputId);
+      });
+      chip.appendChild(rm);
+      box.insertBefore(chip, input);
+    });
+  }
+
+  function addChipsFromString(fieldKey, raw, boxId, inputId) {
+    var added = false;
+    String(raw || "").split(/[,;\n]+/).forEach(function (part) {
+      var trimmed = part.trim().replace(/^<|>$/g, "");
+      var angle = trimmed.match(/<([^>]+)>/);
+      if (angle) trimmed = angle[1].trim();
+      if (trimmed && composeState[fieldKey].indexOf(trimmed) === -1) {
+        composeState[fieldKey].push(trimmed);
+        added = true;
+      }
+    });
+    if (added) renderChipField(fieldKey, boxId, inputId);
+  }
+
+  function bindChipInput(fieldKey, boxId, inputId) {
+    var box = document.getElementById(boxId);
+    var input = document.getElementById(inputId);
+    box.addEventListener("click", function () { input.focus(); });
+    input.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === "," || ev.key === ";" || ev.key === "Tab") {
+        var val = input.value.trim();
+        if (val) {
+          ev.preventDefault();
+          addChipsFromString(fieldKey, val, boxId, inputId);
+          input.value = "";
+        }
+      } else if (ev.key === "Backspace" && !input.value && composeState[fieldKey].length) {
+        composeState[fieldKey].pop();
+        renderChipField(fieldKey, boxId, inputId);
+      }
+    });
+    input.addEventListener("blur", function () {
+      var val = input.value.trim();
+      if (val) {
+        addChipsFromString(fieldKey, val, boxId, inputId);
+        input.value = "";
+      }
+    });
+  }
+
+  bindChipInput("to", "cmp-to-chips", "cmp-to");
+  bindChipInput("cc", "cmp-cc-chips", "cmp-cc");
+  bindChipInput("bcc", "cmp-bcc-chips", "cmp-bcc");
+
   function renderComposerAttachments() {
     var box = document.getElementById("cmp-attachments");
     box.replaceChildren();
@@ -1526,7 +2569,9 @@
     }
     box.hidden = false;
     composeState.attachments.forEach(function (att, idx) {
-      var chip = el("span", "cmp-att-chip", "📎 " + att.name);
+      var chip = el("span", "cmp-att-chip");
+      chip.appendChild(el("span", "ico-slot")).appendChild(svgIcon("paperclip", 12));
+      chip.appendChild(el("span", "", att.name));
       var rm = el("button", "cmp-att-del", "×");
       rm.type = "button";
       rm.addEventListener("click", function () {
@@ -1538,40 +2583,99 @@
     });
   }
 
+  function appendPlainTextLines(editor, text) {
+    String(text || "").split("\n").forEach(function (line, i) {
+      if (i > 0) editor.appendChild(document.createElement("br"));
+      editor.appendChild(document.createTextNode(line));
+    });
+  }
+
+  function populateSanitizedEditorHtml(editor, rawHtml) {
+    var parser = new DOMParser();
+    var parsed = parser.parseFromString(String(rawHtml || ""), "text/html");
+    parsed.querySelectorAll("script, iframe, object, embed, meta, style, link").forEach(function (n) { n.remove(); });
+    parsed.querySelectorAll("*").forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        if (a.name.toLowerCase().indexOf("on") === 0) n.removeAttribute(a.name);
+        if ((a.name.toLowerCase() === "href" || a.name.toLowerCase() === "src") && /^\s*javascript:/i.test(a.value || "")) {
+          n.removeAttribute(a.name);
+        }
+      });
+    });
+    while (parsed.body && parsed.body.firstChild) {
+      editor.appendChild(document.importNode(parsed.body.firstChild, true));
+    }
+  }
+
+  function closeComposer() {
+    composeOpen = false;
+    composePopout = false;
+    renderReader();
+  }
+
   function openComposeModal(prefill) {
     if (!accounts.length) { openAddAccountModal(); return; }
     var aid = (prefill && prefill.accountId) || activeAccountId || accounts[0].id;
     fillComposerFromSelect(aid);
     document.getElementById("compose-err").hidden = true;
     document.getElementById("compose-draft-status").textContent = "";
-    document.getElementById("compose-title").textContent = (prefill && prefill.title) || "Tulis Email Baru";
-    document.getElementById("cmp-to").value = (prefill && prefill.to) || "";
-    document.getElementById("cmp-cc").value = (prefill && prefill.cc) || "";
-    document.getElementById("cmp-bcc").value = (prefill && prefill.bcc) || "";
-    var showCcBcc = Boolean(prefill && (prefill.cc || prefill.bcc));
+    document.getElementById("compose-title").textContent = (prefill && prefill.title) || "Email Baru";
+
+    composeState.to = [];
+    composeState.cc = [];
+    composeState.bcc = [];
+    document.getElementById("cmp-to").value = "";
+    document.getElementById("cmp-cc").value = "";
+    document.getElementById("cmp-bcc").value = "";
+    addChipsFromString("to", (prefill && prefill.to) || "", "cmp-to-chips", "cmp-to");
+    addChipsFromString("cc", (prefill && prefill.cc) || "", "cmp-cc-chips", "cmp-cc");
+    addChipsFromString("bcc", (prefill && prefill.bcc) || "", "cmp-bcc-chips", "cmp-bcc");
+    renderChipField("to", "cmp-to-chips", "cmp-to");
+    renderChipField("cc", "cmp-cc-chips", "cmp-cc");
+    renderChipField("bcc", "cmp-bcc-chips", "cmp-bcc");
+
+    var showCcBcc = Boolean(composeState.cc.length || composeState.bcc.length);
     document.querySelectorAll(".cc-bcc-row").forEach(function (n) { n.hidden = !showCcBcc; });
     document.getElementById("cmp-subject").value = (prefill && prefill.subject) || "";
 
     composeState.inReplyTo = (prefill && prefill.inReplyTo) || null;
     composeState.references = (prefill && prefill.references) || null;
     composeState.draftId = (prefill && prefill.draftId) || null;
-    composeState.attachments = [];
+    composeState.attachments = Array.isArray(prefill && prefill.attachments)
+      ? prefill.attachments.slice()
+      : [];
     renderComposerAttachments();
 
     var editor = document.getElementById("cmp-editor");
     editor.replaceChildren();
-    var bodyText = (prefill && prefill.bodyText) || "";
+
+    // Signature stays ABOVE quoted text in Reply / Forward (and editable on New Mail), NOT pushed below quote
     var sig = prefs.signatures && prefs.signatures[String(aid)];
-    if (sig && sig.enabled && sig.text && (!prefill || !prefill.draftId)) {
-      bodyText = (bodyText ? bodyText + "\n\n" : "\n\n") + "-- \n" + sig.text;
+    var quoteText = (prefill && prefill.quoteText) || "";
+    if (prefill && prefill.htmlBody) {
+      populateSanitizedEditorHtml(editor, prefill.htmlBody);
+    } else if (prefill && prefill.draftText) {
+      appendPlainTextLines(editor, prefill.draftText);
+    } else {
+      editor.appendChild(document.createElement("br"));
+      if (sig && sig.enabled && sig.text) {
+        appendPlainTextLines(editor, "\n-- \n" + sig.text);
+      }
+      if (quoteText) {
+        editor.appendChild(document.createElement("br"));
+        var bq = document.createElement("blockquote");
+        appendPlainTextLines(bq, quoteText);
+        editor.appendChild(bq);
+      }
     }
-    if (bodyText) {
-      bodyText.split("\n").forEach(function (line, i) {
-        if (i > 0) editor.appendChild(document.createElement("br"));
-        editor.appendChild(document.createTextNode(line));
-      });
-    }
-    document.getElementById("compose-modal").hidden = false;
+
+    composeOpen = true;
+    composePopout = false;
+    renderReader();
+    setTimeout(function () {
+      if (composeState.to.length) editor.focus();
+      else document.getElementById("cmp-to").focus();
+    }, 20);
   }
 
   function openComposeFromDraft(acctId, msg) {
@@ -1582,8 +2686,12 @@
       cc: (msg.cc || []).map(function (x) { return x.email; }).join(", "),
       bcc: (msg.bcc || []).map(function (x) { return x.email; }).join(", "),
       subject: msg.subject === "(Tanpa subjek)" ? "" : msg.subject,
-      bodyText: msg.text_body || "",
-      draftId: msg.id
+      htmlBody: msg.html_body || "",
+      draftText: msg.text_body || "",
+      draftId: msg.id,
+      attachments: (msg.attachments || []).map(function (a) {
+        return { blob_id: a.blob_id, name: a.name, mime_type: a.mime_type, size: a.size };
+      })
     });
   }
 
@@ -1610,7 +2718,7 @@
       subject: subj,
       inReplyTo: msg.message_id || null,
       references: (msg.references || []).concat(msg.message_id || []),
-      bodyText: "\n\n--- Pada " + formatShortDate(msg.received_at) + ", " + formatAddrs(msg.from) + " menulis: ---\n" + (msg.text_body || "")
+      quoteText: "Pada " + formatShortDate(msg.received_at) + ", " + formatAddrs(msg.from) + " menulis:\n" + (msg.text_body || "")
     });
   }
 
@@ -1620,7 +2728,10 @@
       accountId: activeMessageAccountId,
       to: "",
       subject: /^fwd:/i.test(msg.subject) ? msg.subject : ("Fwd: " + msg.subject),
-      bodyText: "\n\n--- Pesan Diteruskan ---\nDari: " + formatAddrs(msg.from) + "\nSubjek: " + msg.subject + "\n\n" + (msg.text_body || "")
+      attachments: (msg.attachments || []).map(function (a) {
+        return { blob_id: a.blob_id, name: a.name, mime_type: a.mime_type, size: a.size };
+      }),
+      quoteText: "--- Pesan Diteruskan ---\nDari: " + formatAddrs(msg.from) + "\nSubjek: " + msg.subject + "\n\n" + (msg.text_body || "")
     });
   }
 
@@ -1632,8 +2743,11 @@
   document.getElementById("toggle-cc-bcc").addEventListener("click", function () {
     document.querySelectorAll(".cc-bcc-row").forEach(function (n) { n.hidden = !n.hidden; });
   });
-  document.getElementById("compose-close").addEventListener("click", function () { document.getElementById("compose-modal").hidden = true; });
-  document.getElementById("compose-cancel").addEventListener("click", function () { document.getElementById("compose-modal").hidden = true; });
+  document.getElementById("compose-popout").addEventListener("click", function () {
+    composePopout = !composePopout;
+    renderReader();
+  });
+  document.getElementById("compose-cancel").addEventListener("click", closeComposer);
 
   document.querySelectorAll(".rte-btn[data-cmd]").forEach(function (btn) {
     btn.addEventListener("click", function () {
@@ -1684,18 +2798,22 @@
   });
 
   function collectComposePayload() {
-    var splitEmails = function (s) {
-      return String(s || "").split(/[,;]/).map(function (x) { return x.trim(); }).filter(Boolean);
-    };
+    addChipsFromString("to", document.getElementById("cmp-to").value, "cmp-to-chips", "cmp-to");
+    document.getElementById("cmp-to").value = "";
+    addChipsFromString("cc", document.getElementById("cmp-cc").value, "cmp-cc-chips", "cmp-cc");
+    document.getElementById("cmp-cc").value = "";
+    addChipsFromString("bcc", document.getElementById("cmp-bcc").value, "cmp-bcc-chips", "cmp-bcc");
+    document.getElementById("cmp-bcc").value = "";
+
     var editor = document.getElementById("cmp-editor");
     var rawHtml = editor.innerHTML;
     var textBody = editor.innerText || editor.textContent || "";
     return {
       accountId: document.getElementById("cmp-from").value,
       body: {
-        to: splitEmails(document.getElementById("cmp-to").value),
-        cc: splitEmails(document.getElementById("cmp-cc").value),
-        bcc: splitEmails(document.getElementById("cmp-bcc").value),
+        to: composeState.to.slice(),
+        cc: composeState.cc.slice(),
+        bcc: composeState.bcc.slice(),
         subject: document.getElementById("cmp-subject").value,
         text_body: textBody,
         html_body: rawHtml,
@@ -1738,7 +2856,7 @@
       headers: { "content-type": "application/json" },
       body: JSON.stringify(p.body)
     }).then(function () {
-      document.getElementById("compose-modal").hidden = true;
+      closeComposer();
       return reloadAfterMutation();
     }).catch(function (err) {
       errEl.textContent = err.message;
@@ -1834,6 +2952,7 @@
     document.getElementById("settings-msg").textContent = "";
     document.getElementById("set-conv-view").checked = Boolean(prefs.conversation_view);
     document.getElementById("set-block-images").checked = Boolean(prefs.block_remote_images);
+    document.getElementById("set-show-preview").checked = prefs.show_preview !== false;
     document.getElementById("set-density").value = prefs.density === "compact" ? "compact" : "comfortable";
 
     var sel = document.getElementById("sig-account-select");
@@ -1879,6 +2998,7 @@
   document.getElementById("settings-save").addEventListener("click", function () {
     prefs.conversation_view = document.getElementById("set-conv-view").checked;
     prefs.block_remote_images = document.getElementById("set-block-images").checked;
+    prefs.show_preview = document.getElementById("set-show-preview").checked;
     prefs.density = document.getElementById("set-density").value;
     var aid = document.getElementById("sig-account-select").value;
     if (aid) {
@@ -1926,13 +3046,18 @@
     if (ev.key === "Escape") {
       clearPopoverMenus();
       var closedAny = false;
-      ["compose-modal", "settings-modal", "account-modal", "folder-modal", "confirm-modal", "shortcuts-modal"].forEach(function (id) {
+      ["img-lightbox-modal", "settings-modal", "account-modal", "folder-modal", "confirm-modal", "shortcuts-modal"].forEach(function (id) {
         var m = document.getElementById(id);
         if (m && !m.hidden) { m.hidden = true; closedAny = true; }
       });
+      if (!closedAny && composeOpen) {
+        if (composePopout) { composePopout = false; renderReader(); }
+        closedAny = true;
+      }
       if (!closedAny && Object.keys(selectedMap).length) {
         selectedMap = {};
         renderMessagesList();
+        if (!activeMessage) renderReader();
       }
       return;
     }
@@ -2018,6 +3143,13 @@
         activeAccountId = def ? def.id : null;
         if (activeAccountId) expandedAccounts[activeAccountId] = true;
       }
+      // Preload mailboxes for any account referenced in favorites so counts & icons show right away
+      var favAccts = (prefs.favorites || []).map(function (f) { return f.account_id; });
+      favAccts.forEach(function (aid) {
+        if (!mailboxesByAccount[aid]) {
+          ensureMailboxes(aid).then(renderFavoritesList).catch(function () {});
+        }
+      });
       renderAccountsTree();
       if (mode === "unified") return selectUnifiedInbox();
       return selectAccountFolder(activeAccountId, activeMailboxId);
@@ -2027,6 +3159,13 @@
       }
     }).finally(hideBootLoader);
   }
+
+  // Silent 60s background auto-sync while visible and not composing
+  setInterval(function () {
+    if (document.visibilityState !== "visible" || composeOpen || !accounts.length) return;
+    renderAccountsSummaryOnly();
+    void loadMessages(false, { silent: true });
+  }, 60000);
 
   loadAccounts();
 })();
