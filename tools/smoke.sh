@@ -449,6 +449,8 @@ print("✔ Mercury theme reset to Mercury Teal (#17859C)")' "$MERC_RESET"
 
 MASTER_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/master/")
 [[ "$MASTER_HTML" == *"orbit-theme-btn"* ]] || fail "/master/ HTML missing orbit-theme-btn"
+[[ "$MASTER_HTML" == *"eph-clip-orbit"* ]] || fail "/master/ HTML missing eph-clip-orbit"
+[[ "$MASTER_HTML" == *"eph-clip-planet"* ]] || fail "/master/ HTML missing eph-clip-planet"
 MERCURY_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/mercury/")
 [[ "$MERCURY_HTML" == *"mercury-mark.svg"* ]] || fail "/mercury/ HTML missing mercury-mark.svg"
 [[ "$MERCURY_HTML" == *"mercury-theme-btn"* ]] || fail "/mercury/ HTML missing mercury-theme-btn"
