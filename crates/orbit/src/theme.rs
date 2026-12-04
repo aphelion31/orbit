@@ -1,7 +1,7 @@
 use axum::{
     Json, Router,
     body::to_bytes,
-    extract::{FromRequestParts, Request, State},
+    extract::{Query, Request, State},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
     routing::get,
@@ -12,9 +12,66 @@ use sqlx::Row;
 
 use crate::bridge::OrbitState;
 
-const CONFIG_NAME: &str = "ORBIT_THEME";
 const BRIDGE_JS: &str = include_str!("orbit_theme_bridge.js");
 pub const DEFAULT_PRIMARY_HEX: &str = "#2E9B78";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ThemeApp {
+    Orbit,
+    Pulsar,
+    Saturn,
+    Mercury,
+    Venus,
+}
+
+impl ThemeApp {
+    pub fn parse(raw: Option<&str>) -> Result<Self, pulsar::common::ApiError> {
+        let norm = raw.map(|s| s.trim().to_ascii_lowercase());
+        match norm.as_deref() {
+            None | Some("") | Some("orbit") => Ok(Self::Orbit),
+            Some("pulsar") => Ok(Self::Pulsar),
+            Some("saturn") => Ok(Self::Saturn),
+            Some("mercury") => Ok(Self::Mercury),
+            Some("venus") => Ok(Self::Venus),
+            Some(_) => Err(pulsar::common::ApiError::bad("Unknown app theme target")),
+        }
+    }
+
+    pub const fn config_name(self) -> &'static str {
+        match self {
+            Self::Orbit => "ORBIT_THEME",
+            Self::Pulsar => "ORBIT_THEME_PULSAR",
+            Self::Saturn => "ORBIT_THEME_SATURN",
+            Self::Mercury => "ORBIT_THEME_MERCURY",
+            Self::Venus => "ORBIT_THEME_VENUS",
+        }
+    }
+
+    pub const fn default_preset(self) -> &'static str {
+        match self {
+            Self::Orbit => "orbit-jade",
+            Self::Pulsar => "pulsar-cobalt",
+            Self::Saturn => "saturn-terracotta",
+            Self::Mercury => "mercury-teal",
+            Self::Venus => "venus-gold",
+        }
+    }
+
+    pub const fn default_primary(self) -> &'static str {
+        match self {
+            Self::Orbit => DEFAULT_PRIMARY_HEX,
+            Self::Pulsar => "#3B7AF5",
+            Self::Saturn => "#C96E32",
+            Self::Mercury => "#17859C",
+            Self::Venus => "#C89228",
+        }
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct ThemeQuery {
+    app: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OrbitTheme {
@@ -25,15 +82,21 @@ pub struct OrbitTheme {
     pub radius: String,
 }
 
-impl Default for OrbitTheme {
-    fn default() -> Self {
+impl OrbitTheme {
+    pub fn default_for(app: ThemeApp) -> Self {
         Self {
-            preset: "orbit-jade".to_string(),
+            preset: app.default_preset().to_string(),
             mode: "auto".to_string(),
-            primary: DEFAULT_PRIMARY_HEX.to_string(),
+            primary: app.default_primary().to_string(),
             surface: String::new(),
             radius: "md".to_string(),
         }
+    }
+}
+
+impl Default for OrbitTheme {
+    fn default() -> Self {
+        Self::default_for(ThemeApp::Orbit)
     }
 }
 
@@ -60,7 +123,7 @@ fn valid_radius(r: &str) -> bool {
     matches!(r, "sm" | "md" | "lg")
 }
 
-fn sanitize_preset(raw: Option<&str>, primary: &str) -> String {
+fn sanitize_preset(app: ThemeApp, raw: Option<&str>, primary: &str) -> String {
     if let Some(p) = raw.map(str::trim).filter(|s| !s.is_empty()) {
         let clean: String = p
             .chars()
@@ -71,14 +134,19 @@ fn sanitize_preset(raw: Option<&str>, primary: &str) -> String {
             return clean;
         }
     }
-    if primary == DEFAULT_PRIMARY_HEX {
-        "orbit-jade".to_string()
+    if primary == app.default_primary() {
+        app.default_preset().to_string()
     } else {
         "custom".to_string()
     }
 }
 
+#[cfg(test)]
 pub fn parse_and_validate_theme(body: &Value) -> Result<OrbitTheme, pulsar::common::ApiError> {
+    parse_and_validate_theme_for(ThemeApp::Orbit, body)
+}
+
+pub fn parse_and_validate_theme_for(app: ThemeApp, body: &Value) -> Result<OrbitTheme, pulsar::common::ApiError> {
     let obj = body
         .as_object()
         .ok_or_else(|| pulsar::common::ApiError::bad("Theme payload must be a JSON object"))?;
@@ -87,7 +155,7 @@ pub fn parse_and_validate_theme(body: &Value) -> Result<OrbitTheme, pulsar::comm
         Some(raw) if !raw.trim().is_empty() => {
             normalize_hex(raw).ok_or_else(|| pulsar::common::ApiError::bad("primary must be a #RRGGBB hex color"))?
         }
-        _ => DEFAULT_PRIMARY_HEX.to_string(),
+        _ => app.default_primary().to_string(),
     };
 
     let surface = match obj.get("surface").and_then(|v| v.as_str()) {
@@ -121,7 +189,7 @@ pub fn parse_and_validate_theme(body: &Value) -> Result<OrbitTheme, pulsar::comm
         ));
     }
 
-    let preset = sanitize_preset(obj.get("preset").and_then(|v| v.as_str()), &primary);
+    let preset = sanitize_preset(app, obj.get("preset").and_then(|v| v.as_str()), &primary);
 
     Ok(OrbitTheme {
         preset,
@@ -132,59 +200,59 @@ pub fn parse_and_validate_theme(body: &Value) -> Result<OrbitTheme, pulsar::comm
     })
 }
 
-async fn load_stored_theme(db: &sqlx::PgPool) -> Result<OrbitTheme, pulsar::common::ApiError> {
+async fn load_stored_theme(db: &sqlx::PgPool, app: ThemeApp) -> Result<OrbitTheme, pulsar::common::ApiError> {
     let row = sqlx::query(
         "SELECT serialized_value FROM installation_configs WHERE name = $1 ORDER BY created_at DESC LIMIT 1",
     )
-    .bind(CONFIG_NAME)
+    .bind(app.config_name())
     .fetch_optional(db)
     .await?;
 
     let Some(row) = row else {
-        return Ok(OrbitTheme::default());
+        return Ok(OrbitTheme::default_for(app));
     };
 
     let serialized: Value = row.try_get("serialized_value")?;
     let val = serialized.get("value").unwrap_or(&serialized);
-    Ok(parse_and_validate_theme(val).unwrap_or_default())
+    Ok(parse_and_validate_theme_for(app, val).unwrap_or_else(|_| OrbitTheme::default_for(app)))
 }
 
-async fn save_stored_theme(db: &sqlx::PgPool, theme: &OrbitTheme) -> Result<(), pulsar::common::ApiError> {
+async fn save_stored_theme(
+    db: &sqlx::PgPool,
+    app: ThemeApp,
+    theme: &OrbitTheme,
+) -> Result<(), pulsar::common::ApiError> {
     let payload = json!({ "value": theme });
     sqlx::query(
         "INSERT INTO installation_configs (name, serialized_value, locked, created_at, updated_at)
          VALUES ($1, $2, false, now(), now())
          ON CONFLICT (name) DO UPDATE SET serialized_value = EXCLUDED.serialized_value, locked = false, updated_at = now()",
     )
-    .bind(CONFIG_NAME)
+    .bind(app.config_name())
     .bind(payload)
     .execute(db)
     .await?;
     Ok(())
 }
 
-async fn get_theme(State(st): State<OrbitState>) -> pulsar::common::ApiResult {
-    let theme = load_stored_theme(&st.pulsar.db).await?;
+async fn get_theme(State(st): State<OrbitState>, Query(q): Query<ThemeQuery>) -> pulsar::common::ApiResult {
+    let app = ThemeApp::parse(q.app.as_deref())?;
+    let theme = load_stored_theme(&st.pulsar.db, app).await?;
     Ok(Json(json!(theme)))
 }
 
-async fn put_theme(State(st): State<OrbitState>, req: Request) -> Result<Response, pulsar::common::ApiError> {
+async fn put_theme(
+    State(st): State<OrbitState>,
+    Query(q): Query<ThemeQuery>,
+    req: Request,
+) -> Result<Response, pulsar::common::ApiError> {
+    let app = ThemeApp::parse(q.app.as_deref())?;
     let (mut parts, body) = req.into_parts();
 
-    let pulsar_authed =
-        <pulsar::common::CurrentUser as FromRequestParts<sqlx::PgPool>>::from_request_parts(&mut parts, &st.pulsar.db)
-            .await
-            .is_ok();
-
-    let saturn_authed = if pulsar_authed {
-        false
-    } else if let Some(key) = saturn::session::cookie(&parts.headers, saturn::session::COOKIE) {
-        saturn::session::load(&st.saturn, &key).await.ok().flatten().is_some()
-    } else {
-        false
-    };
-
-    if !pulsar_authed && !saturn_authed {
+    if crate::auth_bridge::authenticate_request(&st, &mut parts)
+        .await
+        .is_none()
+    {
         return Err(pulsar::common::ApiError::unauthorized());
     }
 
@@ -193,8 +261,8 @@ async fn put_theme(State(st): State<OrbitState>, req: Request) -> Result<Respons
         .map_err(|_| pulsar::common::ApiError::bad("Invalid theme request body"))?;
     let json_body: Value = serde_json::from_slice(&bytes)
         .map_err(|_| pulsar::common::ApiError::bad("Theme payload must be valid JSON"))?;
-    let theme = parse_and_validate_theme(&json_body)?;
-    save_stored_theme(&st.pulsar.db, &theme).await?;
+    let theme = parse_and_validate_theme_for(app, &json_body)?;
+    save_stored_theme(&st.pulsar.db, app, &theme).await?;
 
     Ok(Json(theme).into_response())
 }
@@ -225,6 +293,35 @@ mod tests {
     }
 
     #[test]
+    fn theme_app_parse_and_logo_defaults() {
+        assert_eq!(ThemeApp::parse(None).unwrap(), ThemeApp::Orbit);
+        assert_eq!(ThemeApp::parse(Some("")).unwrap(), ThemeApp::Orbit);
+        assert_eq!(ThemeApp::parse(Some("orbit")).unwrap(), ThemeApp::Orbit);
+        assert_eq!(ThemeApp::parse(Some(" PULSAR ")).unwrap(), ThemeApp::Pulsar);
+        assert_eq!(ThemeApp::parse(Some("Saturn")).unwrap(), ThemeApp::Saturn);
+        assert_eq!(ThemeApp::parse(Some("mercury")).unwrap(), ThemeApp::Mercury);
+        assert_eq!(ThemeApp::parse(Some("venus")).unwrap(), ThemeApp::Venus);
+        assert!(ThemeApp::parse(Some("pluto")).is_err());
+
+        let expected = [
+            (ThemeApp::Orbit, "ORBIT_THEME", "orbit-jade", "#2E9B78"),
+            (ThemeApp::Pulsar, "ORBIT_THEME_PULSAR", "pulsar-cobalt", "#3B7AF5"),
+            (ThemeApp::Saturn, "ORBIT_THEME_SATURN", "saturn-terracotta", "#C96E32"),
+            (ThemeApp::Mercury, "ORBIT_THEME_MERCURY", "mercury-teal", "#17859C"),
+            (ThemeApp::Venus, "ORBIT_THEME_VENUS", "venus-gold", "#C89228"),
+        ];
+        for (app, cfg, preset, hex) in expected {
+            assert_eq!(app.config_name(), cfg);
+            let t = OrbitTheme::default_for(app);
+            assert_eq!(t.preset, preset);
+            assert_eq!(t.primary, hex);
+            assert_eq!(t.mode, "auto");
+            assert_eq!(t.surface, "");
+            assert_eq!(t.radius, "md");
+        }
+    }
+
+    #[test]
     fn normalize_hex_validates_strict_six_digit_colors() {
         assert_eq!(normalize_hex("#2781f6").as_deref(), Some("#2781F6"));
         assert_eq!(normalize_hex("7c3aed").as_deref(), Some("#7C3AED"));
@@ -247,6 +344,15 @@ mod tests {
         assert_eq!(ok.mode, "dark");
         assert_eq!(ok.radius, "lg");
         assert_eq!(ok.preset, "cosmic-violet");
+
+        let pulsar_fallback = parse_and_validate_theme_for(ThemeApp::Pulsar, &json!({})).expect("fallback");
+        assert_eq!(pulsar_fallback.primary, "#3B7AF5");
+        assert_eq!(pulsar_fallback.preset, "pulsar-cobalt");
+
+        let mercury_custom =
+            parse_and_validate_theme_for(ThemeApp::Mercury, &json!({ "primary": "#7c3aed" })).expect("custom");
+        assert_eq!(mercury_custom.primary, "#7C3AED");
+        assert_eq!(mercury_custom.preset, "custom");
 
         assert!(parse_and_validate_theme(&json!({ "primary": "#XYZ123" })).is_err());
         assert!(parse_and_validate_theme(&json!({ "surface": "bad" })).is_err());

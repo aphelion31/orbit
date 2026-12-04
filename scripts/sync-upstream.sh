@@ -141,21 +141,21 @@ def reapply_saturn_web_patches() -> None:
 
     orbit_loader_css = (
         '<style id="orbit-loader-css">'
-        ':root{--orbit-loader-bg:#F7F4EE;--orbit-loader-fg:#5E554A;--orbit-loader-accent:var(--brand-default,#2E9B78);}'
+        ':root{--orbit-loader-bg:#F7F4EE;--orbit-loader-fg:#5E554A;--orbit-loader-accent:var(--brand-default,#C96E32);}'
         "html.dark,html[data-theme*='dark']{--orbit-loader-bg:#141311;--orbit-loader-fg:#9E968A;}"
         '@keyframes orbitSpin{to{transform:rotate(360deg);}}'
         '.orbit-loader{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;min-height:100dvh;width:100%;background:var(--orbit-loader-bg,#F7F4EE);color:var(--orbit-loader-fg,#5E554A);font-family:"InterVariable","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;}'
         '.orbit-loader-badge{position:relative;width:48px;height:48px;display:grid;place-items:center;}'
-        '.orbit-loader-ring{position:absolute;inset:0;border-radius:9999px;border:2px solid color-mix(in srgb,var(--orbit-loader-accent,#2E9B78) 22%,transparent);border-top-color:var(--orbit-loader-accent,#2E9B78);animation:orbitSpin .85s cubic-bezier(.45,.15,.55,.85) infinite;}'
+        '.orbit-loader-ring{position:absolute;inset:0;border-radius:9999px;border:2px solid color-mix(in srgb,var(--orbit-loader-accent,#C96E32) 22%,transparent);border-top-color:var(--orbit-loader-accent,#C96E32);animation:orbitSpin .85s cubic-bezier(.45,.15,.55,.85) infinite;}'
         '.orbit-loader-logo{width:24px;height:24px;border-radius:6px;display:block;}'
         '.orbit-loader-label{font-size:12.5px;font-weight:500;letter-spacing:-.01em;}'
         '</style>'
-        '<script id="orbit-loader-init">(function(){try{var raw=localStorage.getItem("orbit.theme.v1");var c=raw?JSON.parse(raw):null;if(c&&/^#[0-9a-fA-F]{6}$/.test(c.primary||"")){document.documentElement.style.setProperty("--orbit-loader-accent",c.primary);}}catch(e){}})();</script>'
+        '<script id="orbit-loader-init">(function(){try{var raw=localStorage.getItem("orbit.theme.v2.saturn");var c=raw?JSON.parse(raw):null;document.documentElement.style.setProperty("--orbit-loader-accent",(c&&/^#[0-9a-fA-F]{6}$/.test(c.primary||""))?c.primary:"#C96E32");}catch(e){}})();</script>'
     )
     orbit_loader_html = (
         '<div class="orbit-loader" role="status" aria-label="Loading Orbit Saturn">'
         '<div class="orbit-loader-badge"><div class="orbit-loader-ring"></div>'
-        '<img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" width="24" height="24" class="orbit-loader-logo"/>'
+        '<img src="/pulsar/brand-assets/saturn-mark.svg" alt="Saturn" width="24" height="24" class="orbit-loader-logo"/>'
         '</div><span class="orbit-loader-label">Orbit \u00b7 Saturn</span></div>'
     )
 

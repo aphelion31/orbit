@@ -67,8 +67,8 @@ export default function Shell() {
         <div className="orbit-loader-badge">
           <div className="orbit-loader-ring" />
           <img
-            src="/pulsar/brand-assets/logo_thumbnail.svg"
-            alt="Orbit"
+            src="/venus/venus-mark.svg"
+            alt="Venus"
             width={24}
             height={24}
             className="orbit-loader-logo"
@@ -218,7 +218,7 @@ export default function Shell() {
           <div className={`flex items-center ${collapsed ? "flex-col gap-1" : "justify-between"} px-1.5 pt-1`}>
             {!collapsed && (
               <div className="flex min-w-0 items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-[#14120F]">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-xs font-bold text-[var(--accent-ink,#14120F)]">
                   {user.username.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="truncate text-xs font-medium text-[var(--ink-secondary)]">{user.username}</span>

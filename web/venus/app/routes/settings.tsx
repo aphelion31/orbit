@@ -3,7 +3,18 @@ import { Key, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { apiFetch, setToken } from "~/lib/api";
 import { useAuth } from "~/lib/auth";
 import { formatDateTime } from "~/lib/format";
-import { getTheme, setTheme, type ThemeMode } from "~/lib/theme";
+import {
+  DEFAULT_VENUS_THEME,
+  VENUS_THEME_PRESETS,
+  getVenusTheme,
+  normalizeHex,
+  resetVenusTheme,
+  saveVenusThemeToServer,
+  setVenusTheme,
+  type OrbitRadius,
+  type OrbitThemeMode,
+  type VenusThemeConfig,
+} from "~/lib/theme";
 
 interface ApiKeyRow {
   id: string;
@@ -14,7 +25,10 @@ interface ApiKeyRow {
 
 export default function SettingsRoute() {
   const { user, refresh } = useAuth();
-  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [themeCfg, setThemeCfg] = useState<VenusThemeConfig>(DEFAULT_VENUS_THEME);
+  const [hexInput, setHexInput] = useState(DEFAULT_VENUS_THEME.primary);
+  const [themeMsg, setThemeMsg] = useState<string | null>(null);
+  const [savingTheme, setSavingTheme] = useState(false);
   const [currPass, setCurrPass] = useState("");
   const [newPass, setNewPass] = useState("");
   const [passMsg, setPassMsg] = useState<string | null>(null);
@@ -35,9 +49,46 @@ export default function SettingsRoute() {
   }, []);
 
   useEffect(() => {
-    setThemeState(getTheme());
+    const cur = getVenusTheme();
+    setThemeCfg(cur);
+    setHexInput(cur.primary);
     void load();
   }, [load]);
+
+  function updateThemeDraft(patch: Partial<VenusThemeConfig>) {
+    const next = setVenusTheme(patch);
+    setThemeCfg(next);
+    setHexInput(next.primary);
+    setThemeMsg(null);
+  }
+
+  async function onSaveTheme() {
+    setSavingTheme(true);
+    setThemeMsg(null);
+    try {
+      const saved = await saveVenusThemeToServer(themeCfg);
+      setThemeCfg(saved);
+      setHexInput(saved.primary);
+      setThemeMsg("Saved Venus theme");
+    } catch (err) {
+      setThemeMsg(err instanceof Error ? `Save failed: ${err.message}` : "Save failed");
+    } finally {
+      setSavingTheme(false);
+    }
+  }
+
+  async function onResetTheme() {
+    setSavingTheme(true);
+    setThemeMsg(null);
+    try {
+      const reset = await resetVenusTheme();
+      setThemeCfg(reset);
+      setHexInput(reset.primary);
+      setThemeMsg("Reset to Venus Gold (#C89228)");
+    } finally {
+      setSavingTheme(false);
+    }
+  }
 
   async function onChangePassword(e: FormEvent) {
     e.preventDefault();
@@ -77,26 +128,156 @@ export default function SettingsRoute() {
         </p>
       </div>
 
-      <div className="venus-card p-5">
-        <h2 className="mb-3 text-sm font-bold">Appearance</h2>
-        <div className="flex gap-2">
-          {(["light", "dark"] as const).map((m) => (
+      <div className="venus-card space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold">Venus Theme</h2>
+            <p className="text-xs text-[var(--ink-muted)]">
+              Default: Venus Gold (#C89228). Customize independent of other Orbit apps.
+            </p>
+          </div>
+          {themeMsg && <span className="text-xs font-medium text-[var(--ink-secondary)]">{themeMsg}</span>}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ["light", "Light"],
+              ["dark", "Dark"],
+              ["auto", "System"],
+            ] as [OrbitThemeMode, string][]
+          ).map(([m, label]) => (
             <button
               key={m}
               type="button"
-              onClick={() => {
-                setTheme(m);
-                setThemeState(m);
-              }}
-              className={`rounded-lg border px-4 py-2 text-xs font-semibold capitalize ${
-                theme === m
+              onClick={() => updateThemeDraft({ mode: m })}
+              className={`rounded-lg border px-3.5 py-1.5 text-xs font-semibold ${
+                themeCfg.mode === m
                   ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]"
                   : "border-[var(--border-subtle)] text-[var(--ink-secondary)]"
               }`}
             >
-              {m === "light" ? "Ivory & Gold (Light)" : "Obsidian & Gold (Dark)"}
+              {label}
             </button>
           ))}
+        </div>
+
+        <div>
+          <div className="mb-2 text-xs font-semibold text-[var(--ink-secondary)]">Color Presets</div>
+          <div className="flex flex-wrap gap-2">
+            {VENUS_THEME_PRESETS.map((p) => {
+              const active = themeCfg.preset === p.id && themeCfg.primary.toUpperCase() === p.primary;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => updateThemeDraft({ preset: p.id, primary: p.primary, surface: p.surface })}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                    active
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]"
+                      : "border-[var(--border-subtle)] text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  <span className="h-3 w-3 rounded-full" style={{ backgroundColor: p.primary }} />
+                  {p.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="space-y-1 text-xs">
+            <span className="font-semibold text-[var(--ink-secondary)]">Primary Hex</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={themeCfg.primary}
+                onChange={(e) =>
+                  updateThemeDraft({ preset: "custom", primary: e.target.value.toUpperCase() })
+                }
+                className="h-8 w-10 cursor-pointer rounded border border-[var(--border-subtle)] bg-transparent p-0.5"
+              />
+              <input
+                type="text"
+                value={hexInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHexInput(val);
+                  const n = normalizeHex(val);
+                  if (n) updateThemeDraft({ preset: "custom", primary: n });
+                }}
+                placeholder="#C89228"
+                className="venus-input w-full px-2.5 py-1.5 font-mono text-xs"
+              />
+            </div>
+          </label>
+
+          <label className="space-y-1 text-xs">
+            <span className="font-semibold text-[var(--ink-secondary)]">Light Surface Tint</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={themeCfg.surface || "#FAF7F1"}
+                onChange={(e) =>
+                  updateThemeDraft({ surface: e.target.value.toUpperCase() })
+                }
+                className="h-8 w-10 cursor-pointer rounded border border-[var(--border-subtle)] bg-transparent p-0.5"
+              />
+              <button
+                type="button"
+                onClick={() => updateThemeDraft({ surface: "" })}
+                className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1.5 text-xs text-[var(--ink-secondary)]"
+              >
+                {themeCfg.surface ? "Clear" : "Default"}
+              </button>
+            </div>
+          </label>
+
+          <div className="space-y-1 text-xs">
+            <span className="font-semibold text-[var(--ink-secondary)]">Corner Radius</span>
+            <div className="flex gap-1.5">
+              {(
+                [
+                  ["sm", "Sharp"],
+                  ["md", "Default"],
+                  ["lg", "Rounded"],
+                ] as [OrbitRadius, string][]
+              ).map(([r, label]) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => updateThemeDraft({ radius: r })}
+                  className={`flex-1 rounded-lg border px-2 py-1.5 text-xs font-medium ${
+                    themeCfg.radius === r
+                      ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--ink-primary)]"
+                      : "border-[var(--border-subtle)] text-[var(--ink-secondary)]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] pt-3">
+          <button
+            type="button"
+            disabled={savingTheme}
+            onClick={() => void onResetTheme()}
+            className="rounded-lg border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-muted)] disabled:opacity-50"
+          >
+            Reset to Venus Gold
+          </button>
+          <button
+            type="button"
+            disabled={savingTheme}
+            onClick={() => void onSaveTheme()}
+            className="venus-btn-primary rounded-lg px-4 py-1.5 text-xs disabled:opacity-50"
+          >
+            {savingTheme ? "Saving…" : "Save Theme"}
+          </button>
         </div>
       </div>
 

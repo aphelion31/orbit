@@ -1,28 +1,28 @@
 /* Orbit Unified Theme & Cross-App Switcher Bridge for Saturn SPAs */
 (function () {
-  var STORAGE_KEY = "orbit.theme.v1";
-  var LEGACY_PULSAR_KEY = "pulsar.theme";
+  var STORAGE_KEY = "orbit.theme.v2.saturn";
+  var API_URL = "/api/v1/orbit/theme?app=saturn";
   var SATURN_MODE_KEY = "theme";
   var STYLE_ID = "orbit-theme-override";
   var DOCK_ID = "orbit-dock";
   var POPOVER_ID = "orbit-theme-popover";
 
   var DEFAULT_THEME = {
-    preset: "orbit-jade",
+    preset: "saturn-terracotta",
     mode: "auto",
-    primary: "#2E9B78",
+    primary: "#C96E32",
     surface: "",
     radius: "md",
   };
 
   var PRESETS = [
-    { id: "orbit-jade", name: "Orbit Jade (Default)", primary: "#2E9B78" },
-    { id: "orbit-blue", name: "Orbit Blue", primary: "#2781F6" },
-    { id: "royal-indigo", name: "Royal Indigo", primary: "#4F46E5" },
+    { id: "saturn-terracotta", name: "Saturn Terracotta (Default)", primary: "#C96E32" },
+    { id: "orbit-jade", name: "Orbit Jade", primary: "#2E9B78" },
+    { id: "pulsar-cobalt", name: "Pulsar Cobalt", primary: "#3B7AF5" },
+    { id: "mercury-teal", name: "Mercury Teal", primary: "#17859C" },
+    { id: "venus-gold", name: "Venus Gold", primary: "#C89228" },
     { id: "cosmic-violet", name: "Cosmic Violet", primary: "#7C3AED" },
-    { id: "ocean-teal", name: "Ocean Teal", primary: "#0D9488" },
     { id: "crimson-rose", name: "Crimson Rose", primary: "#E11D48" },
-    { id: "sunset-amber", name: "Sunset Amber", primary: "#D97706" },
     { id: "graphite", name: "Graphite", primary: "#334155" },
   ];
 
@@ -37,7 +37,7 @@
   }
 
   function hexToRgb(hex) {
-    var h = normalizeHex(hex) || "#2E9B78";
+    var h = normalizeHex(hex) || "#C96E32";
     return [
       parseInt(h.slice(1, 3), 16),
       parseInt(h.slice(3, 5), 16),
@@ -87,7 +87,7 @@
       typeof obj.preset === "string" && obj.preset.trim()
         ? obj.preset.trim().slice(0, 32)
         : primary === DEFAULT_THEME.primary
-          ? "orbit-jade"
+          ? "saturn-terracotta"
           : "custom";
     return { preset: preset, mode: mode, primary: primary, surface: surface, radius: radius };
   }
@@ -96,10 +96,6 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (raw) return normalizeTheme(JSON.parse(raw));
-      var legacy = localStorage.getItem(LEGACY_PULSAR_KEY);
-      if (legacy === "light" || legacy === "dark" || legacy === "auto") {
-        return normalizeTheme({ mode: legacy });
-      }
     } catch (_) {}
     return normalizeTheme(DEFAULT_THEME);
   }
@@ -108,7 +104,6 @@
     var norm = normalizeTheme(cfg);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(norm));
-      localStorage.setItem(LEGACY_PULSAR_KEY, norm.mode);
       localStorage.setItem(SATURN_MODE_KEY, norm.mode === "auto" ? "system" : norm.mode);
     } catch (_) {}
     return norm;
@@ -223,6 +218,7 @@
 
   function applyTheme(cfg, syncDomMode) {
     var norm = normalizeTheme(cfg);
+    document.documentElement.style.setProperty("--orbit-loader-accent", norm.primary);
     var isDark = resolveDark(norm.mode);
     if (syncDomMode) {
       document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
@@ -305,7 +301,7 @@
   }
 
   function saveThemeToServer(cfg) {
-    return fetch("/api/v1/orbit/theme", {
+    return fetch(API_URL, {
       method: "PUT",
       credentials: "include",
       headers: { "content-type": "application/json" },
@@ -318,7 +314,7 @@
       .then(function (saved) {
         var norm = writeLocalTheme(saved);
         applyTheme(norm, false);
-        setStatus("Saved for Orbit", false);
+        setStatus("Saved for Saturn", false);
         return norm;
       })
       .catch(function () {
@@ -357,7 +353,7 @@
 
     var html =
       "<div style='display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;'>" +
-      "<strong style='font-size:12px;font-weight:600;'>Orbit Theme</strong>" +
+      "<strong style='font-size:12px;font-weight:600;'>Saturn Theme</strong>" +
       "<button id='orbit-saturn-reset-btn' type='button' style='border:1px solid rgba(148,163,184,0.4);background:transparent;color:inherit;border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;'>Reset Default</button>" +
       "</div>" +
       "<div style='display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-bottom:10px;'>" +
@@ -408,7 +404,7 @@
       "</div>" +
       "<div style='display:flex;align-items:center;justify-content:space-between;gap:8px;'>" +
       "<span id='orbit-saturn-theme-status' style='font-size:11px;min-height:14px;'></span>" +
-      "<button id='orbit-saturn-save-btn' type='button' style='padding:5px 12px;border-radius:8px;border:none;background:var(--brand-default,#2E9B78);color:var(--orbit-brand-ink,#fff);font-size:11px;font-weight:600;cursor:pointer;'>Save Theme</button>" +
+      "<button id='orbit-saturn-save-btn' type='button' style='padding:5px 12px;border-radius:8px;border:none;background:var(--brand-default,#C96E32);color:var(--orbit-brand-ink,#fff);font-size:11px;font-weight:600;cursor:pointer;'>Save Theme</button>" +
       "</div>";
 
     pop.innerHTML = html;
@@ -516,9 +512,9 @@
               "<button type='button' data-tpl-cat='" +
               c +
               "' style='padding:4px 10px;border-radius:9999px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid " +
-              (active ? "var(--brand-default,#2E9B78)" : "rgba(148,163,184,0.4)") +
+              (active ? "var(--brand-default,#C96E32)" : "rgba(148,163,184,0.4)") +
               ";background:" +
-              (active ? "var(--brand-default,#2E9B78)" : "transparent") +
+              (active ? "var(--brand-default,#C96E32)" : "transparent") +
               ";color:" +
               (active ? "#fff" : "inherit") +
               ";'>" +
@@ -555,7 +551,7 @@
               "<strong style='font-size:13px;'>" +
               item.name +
               "</strong>" +
-              "<span style='padding:2px 7px;border-radius:6px;font-size:10px;font-weight:600;background:rgba(46,155,120,0.14);color:var(--brand-default,#2E9B78);'>" +
+              "<span style='padding:2px 7px;border-radius:6px;font-size:10px;font-weight:600;background:color-mix(in srgb,var(--brand-default,#C96E32) 14%,transparent);color:var(--brand-default,#C96E32);'>" +
               item.category +
               "</span>" +
               "</div>" +
@@ -577,7 +573,7 @@
               "</div>" +
               "<button type='button' data-tpl-slug='" +
               item.id +
-              "' style='width:100%;padding:7px 10px;border-radius:8px;border:none;background:var(--brand-default,#2E9B78);color:var(--orbit-brand-ink,#fff);font-size:12px;font-weight:600;cursor:pointer;'>Use Template</button>" +
+              "' style='width:100%;padding:7px 10px;border-radius:8px;border:none;background:var(--brand-default,#C96E32);color:var(--orbit-brand-ink,#fff);font-size:12px;font-weight:600;cursor:pointer;'>Use Template</button>" +
               "</div>"
             );
           })
@@ -754,7 +750,7 @@
   }
 
   function fetchServerTheme() {
-    fetch("/api/v1/orbit/theme", { cache: "no-store" })
+    fetch(API_URL, { cache: "no-store" })
       .then(function (r) {
         return r.ok ? r.json() : null;
       })

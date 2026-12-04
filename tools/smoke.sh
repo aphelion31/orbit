@@ -377,6 +377,10 @@ grep -q "orbit-master-link" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js m
 grep -q '"/master/"' <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing /master/ hub link"
 grep -q "/pulsar/brand-assets/logo_thumbnail.svg" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Orbit logo"
 grep -q "orbit-templates-btn" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-templates-btn"
+[[ "$THEME_JS" == *"saturn-terracotta"* ]] || fail "GET /api/v1/orbit/theme.js missing saturn-terracotta"
+[[ "$THEME_JS" == *"#C96E32"* ]] || fail "GET /api/v1/orbit/theme.js missing #C96E32"
+[[ "$THEME_JS" == *"orbit.theme.v2.saturn"* ]] || fail "GET /api/v1/orbit/theme.js missing orbit.theme.v2.saturn"
+[[ "$THEME_JS" == *"?app=saturn"* ]] || fail "GET /api/v1/orbit/theme.js missing ?app=saturn"
 echo "✔ GET /api/v1/orbit/theme.js OK"
 
 UNAUTH_THEME_CODE=$(curl -s -o /dev/null -w '%{http_code}' -X PUT -H 'content-type: application/json' \
@@ -402,6 +406,53 @@ import sys, json
 r = json.loads(sys.argv[1])
 assert r == {"preset": "orbit-jade", "mode": "auto", "primary": "#2E9B78", "surface": "", "radius": "md"}, r
 print("✔ Saturn cookie PUT /api/v1/orbit/theme reset to Orbit Jade (#2E9B78)")' "$RESET_THEME"
+
+# Per-app logo theme defaults & independent customization
+python3 -c '
+import sys, json, urllib.request
+base = sys.argv[1]
+expected = {
+    "pulsar": ("pulsar-cobalt", "#3B7AF5"),
+    "saturn": ("saturn-terracotta", "#C96E32"),
+    "mercury": ("mercury-teal", "#17859C"),
+    "venus": ("venus-gold", "#C89228"),
+}
+for app, (preset, primary) in expected.items():
+    with urllib.request.urlopen(f"{base}/api/v1/orbit/theme?app={app}") as r:
+        t = json.load(r)
+    assert t["preset"] == preset and t["primary"] == primary, (app, t)
+print("✔ Per-app logo theme defaults verified (pulsar/saturn/mercury/venus)")' "$BASE"
+
+INVALID_APP_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/theme?app=invalid")
+[[ "$INVALID_APP_CODE" == "422" ]] || fail "Expected 422 for invalid ?app=invalid theme query, got $INVALID_APP_CODE"
+echo "✔ Unknown ?app=invalid theme rejected with 422"
+
+MERC_SAVED=$(curl -sf "${AUTH[@]}" -X PUT -d '{"preset":"crimson-rose","mode":"dark","primary":"#E11D48","surface":"","radius":"lg"}' "$BASE/api/v1/orbit/theme?app=mercury")
+MERC_AFTER=$(curl -sf "$BASE/api/v1/orbit/theme?app=mercury")
+PULSAR_STILL=$(curl -sf "$BASE/api/v1/orbit/theme?app=pulsar")
+ORBIT_STILL=$(curl -sf "$BASE/api/v1/orbit/theme")
+python3 -c '
+import sys, json
+ms, ma, ps, os_t = [json.loads(x) for x in sys.argv[1:5]]
+assert ms == {"preset": "crimson-rose", "mode": "dark", "primary": "#E11D48", "surface": "", "radius": "lg"}, ms
+assert ma == ms, ma
+assert ps["preset"] == "pulsar-cobalt" and ps["primary"] == "#3B7AF5", ps
+assert os_t["preset"] == "orbit-jade" and os_t["primary"] == "#2E9B78", os_t
+print("✔ Per-app Mercury theme PUT isolated from Pulsar & Orbit")' "$MERC_SAVED" "$MERC_AFTER" "$PULSAR_STILL" "$ORBIT_STILL"
+
+MERC_RESET=$(curl -sf "${AUTH[@]}" -X PUT -d '{"preset":"mercury-teal","mode":"auto","primary":"#17859C","surface":"","radius":"md"}' "$BASE/api/v1/orbit/theme?app=mercury")
+python3 -c '
+import sys, json
+r = json.loads(sys.argv[1])
+assert r == {"preset": "mercury-teal", "mode": "auto", "primary": "#17859C", "surface": "", "radius": "md"}, r
+print("✔ Mercury theme reset to Mercury Teal (#17859C)")' "$MERC_RESET"
+
+MASTER_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/master/")
+[[ "$MASTER_HTML" == *"orbit-theme-btn"* ]] || fail "/master/ HTML missing orbit-theme-btn"
+MERCURY_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/mercury/")
+[[ "$MERCURY_HTML" == *"mercury-mark.svg"* ]] || fail "/mercury/ HTML missing mercury-mark.svg"
+[[ "$MERCURY_HTML" == *"mercury-theme-btn"* ]] || fail "/mercury/ HTML missing mercury-theme-btn"
+echo "✔ /master/ and /mercury/ theme switcher & brand marks present in HTML"
 
 # Unified sign out destroys Saturn cookie session
 curl -sf -b "$SSO_JAR" -c "$SSO_JAR" -X POST "$BASE/api/v1/orbit/auth/sign_out" >/dev/null
