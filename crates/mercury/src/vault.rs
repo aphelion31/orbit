@@ -5,9 +5,10 @@ use aes_gcm::{
 use anyhow::{Context, bail};
 use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use rand::RngCore;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use std::collections::HashMap;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct AccountRow {
@@ -94,7 +95,155 @@ pub async fn ensure_schema(pool: &PgPool) -> anyhow::Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS orbit_mercury_prefs (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL DEFAULT '{}',
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )",
+    )
+    .execute(pool)
+    .await?;
     Ok(())
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct SignaturePref {
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default)]
+    pub html: String,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CategoryPref {
+    pub slug: String,
+    pub label: String,
+    pub color: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct MercuryPrefs {
+    pub signatures: HashMap<String, SignaturePref>,
+    pub categories: Vec<CategoryPref>,
+    pub conversation_view: bool,
+    pub block_remote_images: bool,
+    pub density: String,
+}
+
+pub fn default_categories() -> Vec<CategoryPref> {
+    vec![
+        CategoryPref {
+            slug: "penting".to_string(),
+            label: "Penting".to_string(),
+            color: "#D13438".to_string(),
+        },
+        CategoryPref {
+            slug: "kerja".to_string(),
+            label: "Kerja".to_string(),
+            color: "#0078D4".to_string(),
+        },
+        CategoryPref {
+            slug: "keuangan".to_string(),
+            label: "Keuangan".to_string(),
+            color: "#107C10".to_string(),
+        },
+        CategoryPref {
+            slug: "follow-up".to_string(),
+            label: "Tindak Lanjut".to_string(),
+            color: "#CA5010".to_string(),
+        },
+        CategoryPref {
+            slug: "pribadi".to_string(),
+            label: "Pribadi".to_string(),
+            color: "#8764B8".to_string(),
+        },
+    ]
+}
+
+impl Default for MercuryPrefs {
+    fn default() -> Self {
+        Self {
+            signatures: HashMap::new(),
+            categories: default_categories(),
+            conversation_view: true,
+            block_remote_images: true,
+            density: "comfortable".to_string(),
+        }
+    }
+}
+
+fn is_valid_hex_color(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 7 && b[0] == b'#' && b[1..].iter().all(|c| c.is_ascii_hexdigit())
+}
+
+pub fn sanitize_prefs(mut prefs: MercuryPrefs) -> MercuryPrefs {
+    prefs
+        .signatures
+        .retain(|k, v| !k.trim().is_empty() && k.len() <= 32 && v.html.len() <= 32_768 && v.text.len() <= 16_384);
+
+    let mut clean_cats = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for c in prefs.categories.into_iter().take(24) {
+        if let Some(slug) = crate::search::sanitize_category_slug(&c.slug)
+            && seen.insert(slug.clone())
+        {
+            let label = c.label.trim().chars().take(40).collect::<String>();
+            let label = if label.is_empty() { slug.clone() } else { label };
+            let color = if is_valid_hex_color(c.color.trim()) {
+                c.color.trim().to_string()
+            } else {
+                "#0078D4".to_string()
+            };
+            clean_cats.push(CategoryPref { slug, label, color });
+        }
+    }
+    prefs.categories = if clean_cats.is_empty() {
+        default_categories()
+    } else {
+        clean_cats
+    };
+    prefs.density = if prefs.density == "compact" {
+        "compact".to_string()
+    } else {
+        "comfortable".to_string()
+    };
+    prefs
+}
+
+const PREFS_GLOBAL_KEY: &str = "global";
+
+pub async fn get_prefs(pool: &PgPool) -> Result<MercuryPrefs, sqlx::Error> {
+    let row: Option<String> = sqlx::query_scalar("SELECT value FROM orbit_mercury_prefs WHERE key = $1")
+        .bind(PREFS_GLOBAL_KEY)
+        .fetch_optional(pool)
+        .await?;
+    let parsed = row
+        .and_then(|raw| serde_json::from_str::<MercuryPrefs>(&raw).ok())
+        .unwrap_or_default();
+    Ok(sanitize_prefs(parsed))
+}
+
+pub async fn save_prefs(pool: &PgPool, prefs: MercuryPrefs) -> anyhow::Result<MercuryPrefs> {
+    let clean = sanitize_prefs(prefs);
+    let encoded = serde_json::to_string(&clean)?;
+    if encoded.len() > 262_144 {
+        bail!("mercury preferences payload exceeds 256 KiB limit");
+    }
+    sqlx::query(
+        "INSERT INTO orbit_mercury_prefs (key, value, updated_at)
+         VALUES ($1, $2, now())
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
+    )
+    .bind(PREFS_GLOBAL_KEY)
+    .bind(&encoded)
+    .execute(pool)
+    .await?;
+    Ok(clean)
 }
 
 pub async fn list_accounts(pool: &PgPool) -> Result<Vec<StoredAccount>, sqlx::Error> {
@@ -222,5 +371,39 @@ mod tests {
         raw[last] ^= 0xff;
         let tampered = format!("v1:{}", B64.encode(raw));
         assert!(decrypt_secret(key, &tampered).is_err());
+    }
+
+    #[test]
+    fn prefs_sanitize_normalizes_categories_and_density() {
+        let mut prefs = MercuryPrefs {
+            density: "bogus".into(),
+            categories: vec![
+                CategoryPref {
+                    slug: "VIP Client!".into(),
+                    label: "  VIP Client  ".into(),
+                    color: "not-hex".into(),
+                },
+                CategoryPref {
+                    slug: "vipclient".into(),
+                    label: "Duplicate".into(),
+                    color: "#112233".into(),
+                },
+            ],
+            ..Default::default()
+        };
+        prefs.signatures.insert(
+            "1".into(),
+            SignaturePref {
+                enabled: true,
+                html: "<p>Best</p>".into(),
+                text: "Best".into(),
+            },
+        );
+        let clean = sanitize_prefs(prefs);
+        assert_eq!(clean.density, "comfortable");
+        assert_eq!(clean.categories.len(), 1);
+        assert_eq!(clean.categories[0].slug, "vipclient");
+        assert_eq!(clean.categories[0].color, "#0078D4");
+        assert_eq!(clean.signatures.get("1").map(|s| s.enabled), Some(true));
     }
 }

@@ -1,6 +1,6 @@
 [package]
 name = "mercury"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 description = "Mercury: Pure-Rust Axum + Tokio JMAP webmail client, multi-account credential vault, and Stalwart proxy"
 license = "MIT OR Apache-2.0"
