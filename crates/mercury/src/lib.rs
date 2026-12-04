@@ -143,7 +143,7 @@ async fn status_handler(State(st): State<AppState>) -> Json<serde_json::Value> {
     Json(json!({
         "service": "mercury",
         "engine": "axum+tokio",
-        "mail_server": "stalwart",
+        "mail_server": "mercury",
         "database": st.db_name,
         "db_status": db_status,
         "jmap_upstream_configured": jmap_configured,
@@ -297,6 +297,7 @@ mod tests {
         let body: serde_json::Value = res.json().await.expect("json status");
         assert_eq!(body["service"], "mercury");
         assert_eq!(body["engine"], "axum+tokio");
+        assert_eq!(body["mail_server"], "mercury");
         assert_eq!(body["db_status"], "unavailable");
         assert_eq!(body["jmap_upstream_configured"], false);
         assert_eq!(body["jmap_status"], "unconfigured");

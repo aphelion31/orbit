@@ -32,7 +32,7 @@
 > - **Orbit Hub** (`crates/orbit/src/master.html`) mounted at **`/master/`** (`/` redirects to `/master/`) — unified launcher with branded cards for Pulsar, Saturn, Mercury, SuperAdmin, God Mode, and Spaces plus a live **PostgreSQL Databases** status panel (`db_orbit_pulsar`, `db_orbit_saturn`, `db_orbit_mercury`)
 > - **Pulsar** (`crates/pulsar`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.2, Chatwoot © Chatwoot Inc.) mounted at **`/pulsar/`** (`/app/` redirects to `/pulsar/`) — includes **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with built-in anti-spam/anti-broadcast guardrails + Meta WhatsApp Cloud API with lossless in-place upgrade) and **SuperAdmin Role/Approval & 6-Digit Email OTP** (`App Configs -> Email OTP Sender`)
 > - **Saturn** (`crates/saturn`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/saturn/`** (plus `/god-mode/` admin & `/spaces/` public boards) with **ClickUp-Style Template Center** (`orbit seed-templates` + `/api/v1/orbit/templates`)
-> - **Mercury** (`crates/mercury` Axum + Tokio JMAP/status/SPA layer + `web/mercury` [MailCraft Web](https://github.com/ZIDAN44/mailcraft) Rust/WASM client + bundled `stalwartlabs/stalwart:v0.16` pure-Rust mail server backed by `db_orbit_mercury`) mounted at **`/mercury/`** — local-first JMAP webmail with JMAP/IMAP/SMTP mail backend
+> - **Mercury** (`crates/mercury` Axum + Tokio JMAP/status/SPA layer + `web/mercury` [MailCraft Web](https://github.com/ZIDAN44/mailcraft) Rust/WASM client + bundled `orbit-mercury` image [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile) powered by [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` AGPL-3.0 backed by `db_orbit_mercury`) mounted at **`/mercury/`** — local-first JMAP webmail with JMAP/IMAP/SMTP mail backend
 > - **Orbit Bridge** (`crates/orbit/`) connecting Pulsar, Saturn, and Mercury on **one port (`:3000`)**
 
 ---
@@ -67,8 +67,8 @@ docker compose up --build -d
 - **Orbit Hub:** `http://localhost:3000/master/` (`/` redirects here)
 - **Pulsar CS Desk:** `http://localhost:3000/pulsar/` (`/app/` redirects here)
 - **Saturn Project & Backlog:** `http://localhost:3000/saturn/` (`http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
-- **Mercury Mail (JMAP):** `http://localhost:3000/mercury/` (local-first MailCraft Web WASM client with Orbit Hub switcher, backed by bundled pure-Rust `stalwartlabs/stalwart:v0.16` on `db_orbit_mercury`)
-- Compose runs **`nginx` (`:3000 -> :80`) -> `axum` (`:3000`, [`docker/axum/Dockerfile`](docker/axum/Dockerfile)) + `mercury` (`stalwartlabs/stalwart:v0.16`, `:8080`) -> `postgres` (`pgvector/pgvector:pg17` with [`docker/postgres/init-dbs.sql`](docker/postgres/init-dbs.sql))**, hardened with `read_only: true`, `cap_drop: [ALL]`, and `tmpfs` mounts.
+- **Mercury Mail (JMAP):** `http://localhost:3000/mercury/` (local-first MailCraft Web WASM client with Orbit Hub switcher, backed by `orbit-mercury` pure-Rust mail server powered by Stalwart `v0.16` on `db_orbit_mercury`)
+- Compose runs **`nginx` (`:3000 -> :80`) -> `axum` (`:3000`, [`docker/axum/Dockerfile`](docker/axum/Dockerfile)) + `mercury` (`orbit-mercury`, [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile), `:8080`) -> `postgres` (`pgvector/pgvector:pg17` with [`docker/postgres/init-dbs.sql`](docker/postgres/init-dbs.sql))**, hardened with `read_only: true`, `cap_drop: [ALL]`, and `tmpfs` mounts.
 
 <details>
 <summary><strong>Local Bare-Metal Development &amp; Environment Variables</strong></summary>
