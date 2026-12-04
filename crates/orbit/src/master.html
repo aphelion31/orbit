@@ -4,7 +4,27 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Orbit · Workspace Hub</title>
-  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" type="image/svg+xml" href="/pulsar/brand-assets/logo_thumbnail.svg" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <script>
+    (function () {
+      try {
+        var r = document.documentElement;
+        var raw = localStorage.getItem("orbit.theme.v2.orbit");
+        var cfg = raw ? JSON.parse(raw) : {};
+        var m = cfg && (cfg.mode === "light" || cfg.mode === "dark")
+          ? cfg.mode
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        r.setAttribute("data-theme", m);
+        var p = cfg && /^#[0-9a-fA-F]{6}$/.test(cfg.primary || "") ? cfg.primary.toUpperCase() : "#2E9B78";
+        r.style.setProperty("--accent", p);
+        var cr = parseInt(p.slice(1, 3), 16), cg = parseInt(p.slice(3, 5), 16), cb = parseInt(p.slice(5, 7), 16);
+        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+        r.style.setProperty("--accent-fg", lum > 0.62 ? "#1F1B16" : "#FFFFFF");
+        if (cfg && (cfg.radius === "sm" || cfg.radius === "lg")) r.setAttribute("data-orbit-radius", cfg.radius);
+      } catch (e) {}
+    })();
+  </script>
   <style>
     @font-face {
       font-family: "InterVariable";
@@ -31,7 +51,11 @@
       --border-strong: rgba(31, 27, 22, 0.20);
 
       --accent: #2E9B78;
+      --accent-fg: #FFFFFF;
       --accent-ink: color-mix(in srgb, var(--accent) 78%, #0E1F18);
+      --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+      --radius-plate: 12px;
+      --radius-ctrl: 8px;
       --ok: #1E7E5C;
       --warn: #B45309;
       --err: #B91C1C;
@@ -39,7 +63,17 @@
       --pulsar: #3B7AF5;
       --saturn: #C96E32;
       --mercury: #17859C;
-      --venus: #C98A1F;
+      --venus: #C89228;
+    }
+
+    html[data-orbit-radius="sm"] {
+      --radius-plate: 6px;
+      --radius-ctrl: 4px;
+    }
+
+    html[data-orbit-radius="lg"] {
+      --radius-plate: 16px;
+      --radius-ctrl: 12px;
     }
 
     html[data-theme="dark"] {
@@ -196,7 +230,7 @@
     .ctrl-btn {
       height: 32px;
       padding: 0 12px;
-      border-radius: 8px;
+      border-radius: var(--radius-ctrl);
       border: 1px solid var(--border);
       background-color: var(--surface);
       color: var(--text);
@@ -211,7 +245,179 @@
 
     .ctrl-btn:hover {
       background-color: var(--raised);
-      border-color: var(--border-strong);
+      border-color: color-mix(in srgb, var(--accent) 45%, var(--border-strong));
+    }
+
+    .theme-wrap {
+      position: relative;
+      display: inline-flex;
+    }
+
+    .theme-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 9999px;
+      background-color: var(--accent);
+      border: 1px solid rgba(0, 0, 0, 0.18);
+      flex-shrink: 0;
+    }
+
+    .theme-popover {
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      z-index: 60;
+      width: 288px;
+      padding: 12px;
+      border-radius: var(--radius-plate);
+      border: 1px solid var(--border-strong);
+      background-color: var(--surface);
+      color: var(--text);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.16);
+      font-size: 12px;
+    }
+
+    .theme-pop-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .theme-pop-head strong {
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .theme-mini-btn {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--secondary);
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .theme-mini-btn:hover {
+      background: var(--raised);
+      color: var(--text);
+    }
+
+    .theme-seg {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin-bottom: 10px;
+    }
+
+    .theme-seg button {
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--secondary);
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+
+    .theme-seg button.active {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+      font-weight: 600;
+    }
+
+    .theme-label {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .theme-swatches {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .theme-swatch {
+      height: 28px;
+      border-radius: 7px;
+      border: 1px solid rgba(0, 0, 0, 0.14);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .theme-swatch.active {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .theme-color-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .theme-color-row input[type="color"] {
+      width: 30px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .theme-hex-input {
+      flex: 1;
+      min-width: 0;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+    }
+
+    .theme-surface-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .theme-pop-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .theme-status {
+      font-size: 11px;
+      color: var(--muted);
+      min-height: 14px;
+    }
+
+    .theme-save-btn {
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 7px;
+      border: none;
+      background-color: var(--accent);
+      color: var(--accent-fg);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
     }
 
     .ctrl-btn:active {
@@ -266,8 +472,8 @@
       margin: 0 0 8px;
       font-family: var(--font-mono);
       font-size: 12px;
-      font-weight: 400;
-      color: var(--muted);
+      font-weight: 500;
+      color: var(--accent-ink);
     }
 
     .masthead-title {
@@ -372,7 +578,7 @@
       grid-template-columns: repeat(4, minmax(0, 1fr));
       background-color: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: var(--radius-plate);
       overflow: hidden;
       transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
@@ -525,7 +731,7 @@
     .plate {
       background-color: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: var(--radius-plate);
       overflow: hidden;
       transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
@@ -883,6 +1089,45 @@
           </svg>
           <span id="theme-label">Dark mode</span>
         </button>
+        <div class="theme-wrap">
+          <button id="orbit-theme-btn" class="ctrl-btn" type="button" aria-label="Kustomisasi tema Orbit" aria-expanded="false">
+            <span id="orbit-theme-dot" class="theme-dot"></span>
+            <span>Tema</span>
+          </button>
+          <div id="orbit-theme-popover" class="theme-popover" role="dialog" aria-label="Tema Orbit" hidden>
+            <div class="theme-pop-head">
+              <strong>Tema Orbit</strong>
+              <button id="orbit-theme-reset" class="theme-mini-btn" type="button">Reset</button>
+            </div>
+            <div class="theme-seg">
+              <button type="button" data-orbit-mode="light">Light</button>
+              <button type="button" data-orbit-mode="dark">Dark</button>
+              <button type="button" data-orbit-mode="auto">System</button>
+            </div>
+            <div class="theme-label">Preset Warna</div>
+            <div id="orbit-theme-swatches" class="theme-swatches"></div>
+            <div class="theme-color-row">
+              <input id="orbit-theme-color" type="color" value="#2E9B78" aria-label="Pilih warna aksen Orbit" />
+              <input id="orbit-theme-hex" class="theme-hex-input" type="text" maxlength="7" value="#2E9B78" aria-label="Kode hex warna Orbit" />
+            </div>
+            <div class="theme-surface-row">
+              <span class="theme-label" style="margin:0;">Surface Tint</span>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <input id="orbit-theme-surface" type="color" value="#FFFFFF" aria-label="Pilih warna latar" style="width:26px;height:22px;padding:0;border:none;background:transparent;cursor:pointer;" />
+                <button id="orbit-theme-surface-clear" class="theme-mini-btn" type="button">Clear</button>
+              </div>
+            </div>
+            <div class="theme-seg">
+              <button type="button" data-orbit-radius="sm">Sharp</button>
+              <button type="button" data-orbit-radius="md">Default</button>
+              <button type="button" data-orbit-radius="lg">Round</button>
+            </div>
+            <div class="theme-pop-foot">
+              <span id="orbit-theme-status" class="theme-status"></span>
+              <button id="orbit-theme-save" class="theme-save-btn" type="button">Simpan</button>
+            </div>
+          </div>
+        </div>
         <button id="orbit-signout" class="ctrl-btn" type="button" aria-label="Keluar dari sesi Orbit">
           <svg class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
             <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
@@ -1262,10 +1507,34 @@
 
   <script>
     (function () {
-      var KEY = "orbit_theme_v1";
+      var KEY = "orbit.theme.v2.orbit";
+      var API = "/api/v1/orbit/theme?app=orbit";
+      var DEFAULT_CFG = { preset: "orbit-jade", mode: "auto", primary: "#2E9B78", surface: "", radius: "md" };
+      var PRESETS = [
+        { id: "orbit-jade", name: "Orbit Jade (Default)", primary: "#2E9B78" },
+        { id: "pulsar-cobalt", name: "Pulsar Cobalt", primary: "#3B7AF5" },
+        { id: "saturn-terracotta", name: "Saturn Terracotta", primary: "#C96E32" },
+        { id: "mercury-teal", name: "Mercury Teal", primary: "#17859C" },
+        { id: "venus-gold", name: "Venus Gold", primary: "#C89228" },
+        { id: "cosmic-violet", name: "Cosmic Violet", primary: "#7C3AED" },
+        { id: "crimson-rose", name: "Crimson Rose", primary: "#E11D48" },
+        { id: "graphite", name: "Graphite", primary: "#334155" }
+      ];
+
       var btn = document.getElementById("theme-toggle");
       var themeLabel = document.getElementById("theme-label");
       var themeIcon = document.getElementById("theme-icon");
+      var themeBtn = document.getElementById("orbit-theme-btn");
+      var themePop = document.getElementById("orbit-theme-popover");
+      var themeDot = document.getElementById("orbit-theme-dot");
+      var swatchWrap = document.getElementById("orbit-theme-swatches");
+      var colorIn = document.getElementById("orbit-theme-color");
+      var hexIn = document.getElementById("orbit-theme-hex");
+      var surfIn = document.getElementById("orbit-theme-surface");
+      var surfClear = document.getElementById("orbit-theme-surface-clear");
+      var resetBtn = document.getElementById("orbit-theme-reset");
+      var saveBtn = document.getElementById("orbit-theme-save");
+      var statusEl = document.getElementById("orbit-theme-status");
 
       var SVG_NS = "http://www.w3.org/2000/svg";
       var SUN_PATHS = [
@@ -1278,6 +1547,35 @@
         "M6.34 17.66l-1.41 1.41",
         "M19.07 4.93l-1.41 1.41"
       ];
+
+      function normalizeHex(raw) {
+        if (typeof raw !== "string") return null;
+        var s = raw.trim().replace(/^#/, "");
+        if (/^[0-9a-fA-F]{3}$/.test(s)) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+        return /^[0-9a-fA-F]{6}$/.test(s) ? "#" + s.toUpperCase() : null;
+      }
+
+      function normalizeCfg(raw) {
+        var o = raw && typeof raw === "object" ? raw : {};
+        var primary = normalizeHex(o.primary) || DEFAULT_CFG.primary;
+        var surface = o.surface ? normalizeHex(o.surface) || "" : "";
+        var mode = o.mode === "light" || o.mode === "dark" || o.mode === "auto" ? o.mode : "auto";
+        var radius = o.radius === "sm" || o.radius === "lg" || o.radius === "md" ? o.radius : "md";
+        var preset = typeof o.preset === "string" && o.preset.trim()
+          ? o.preset.trim().slice(0, 32)
+          : (primary === DEFAULT_CFG.primary ? DEFAULT_CFG.preset : "custom");
+        return { preset: preset, mode: mode, primary: primary, surface: surface, radius: radius };
+      }
+
+      function mixHex(aHex, bHex, t) {
+        var ar = parseInt(aHex.slice(1, 3), 16), ag = parseInt(aHex.slice(3, 5), 16), ab = parseInt(aHex.slice(5, 7), 16);
+        var br = parseInt(bHex.slice(1, 3), 16), bg = parseInt(bHex.slice(3, 5), 16), bb = parseInt(bHex.slice(5, 7), 16);
+        var ch = function (x, y) {
+          var v = Math.max(0, Math.min(255, Math.round(x + (y - x) * t)));
+          return (v < 16 ? "0" : "") + v.toString(16);
+        };
+        return "#" + ch(ar, br) + ch(ag, bg) + ch(ab, bb);
+      }
 
       function setThemeIcon(mode) {
         if (!themeIcon) return;
@@ -1302,47 +1600,231 @@
 
       function resolveMode(mode) {
         if (mode === "light" || mode === "dark") return mode;
-        return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
 
       function apply(cfg) {
-        var c = cfg || {};
-        if (c.primary && /^#[0-9a-fA-F]{6}$/.test(c.primary)) {
-          document.documentElement.style.setProperty("--accent", c.primary);
+        var c = normalizeCfg(cfg);
+        var root = document.documentElement;
+        var m = resolveMode(c.mode);
+        root.setAttribute("data-theme", m);
+        root.style.setProperty("--accent", c.primary);
+        var pr = parseInt(c.primary.slice(1, 3), 16), pg = parseInt(c.primary.slice(3, 5), 16), pb = parseInt(c.primary.slice(5, 7), 16);
+        var lum = (0.2126 * pr + 0.7152 * pg + 0.0722 * pb) / 255;
+        root.style.setProperty("--accent-fg", lum > 0.62 ? "#1F1B16" : "#FFFFFF");
+
+        if (c.surface) {
+          if (m === "dark") {
+            root.style.setProperty("--bg", mixHex("#141311", c.surface, 0.12));
+            root.style.setProperty("--surface", mixHex("#1B1917", c.surface, 0.10));
+            root.style.setProperty("--raised", mixHex("#24211E", c.surface, 0.14));
+          } else {
+            root.style.setProperty("--bg", mixHex("#F7F4EE", c.surface, 0.12));
+            root.style.setProperty("--surface", mixHex("#FDFBF7", c.surface, 0.08));
+            root.style.setProperty("--raised", mixHex("#EFE9DF", c.surface, 0.14));
+          }
+        } else {
+          root.style.removeProperty("--bg");
+          root.style.removeProperty("--surface");
+          root.style.removeProperty("--raised");
         }
-        var m = resolveMode(c.mode || "auto");
-        document.documentElement.setAttribute("data-theme", m);
+
+        if (c.radius === "sm" || c.radius === "lg") root.setAttribute("data-orbit-radius", c.radius);
+        else root.removeAttribute("data-orbit-radius");
+
         if (themeLabel) themeLabel.textContent = m === "dark" ? "Light mode" : "Dark mode";
+        if (themeDot) themeDot.style.backgroundColor = c.primary;
         setThemeIcon(m);
+        syncPop(c);
+        return c;
+      }
+
+      function syncPop(c) {
+        if (!themePop) return;
+        themePop.querySelectorAll("[data-orbit-mode]").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-orbit-mode") === c.mode);
+        });
+        themePop.querySelectorAll("[data-orbit-radius]").forEach(function (b) {
+          b.classList.toggle("active", b.getAttribute("data-orbit-radius") === c.radius);
+        });
+        themePop.querySelectorAll("[data-orbit-preset]").forEach(function (b) {
+          var match = b.getAttribute("data-orbit-preset") === c.preset && b.getAttribute("data-orbit-hex") === c.primary;
+          b.classList.toggle("active", match);
+        });
+        if (colorIn && document.activeElement !== colorIn) colorIn.value = c.primary;
+        if (hexIn && document.activeElement !== hexIn) hexIn.value = c.primary;
+        if (surfIn && document.activeElement !== surfIn) surfIn.value = c.surface || "#FFFFFF";
       }
 
       function readLocal() {
         try {
           var raw = localStorage.getItem(KEY);
-          return raw ? JSON.parse(raw) : { mode: "auto", primary: "#2E9B78" };
+          return raw ? normalizeCfg(JSON.parse(raw)) : normalizeCfg(DEFAULT_CFG);
         } catch (e) {
-          return { mode: "auto", primary: "#2E9B78" };
+          return normalizeCfg(DEFAULT_CFG);
         }
+      }
+
+      function writeLocal(cfg) {
+        var n = normalizeCfg(cfg);
+        try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) {}
+        return n;
+      }
+
+      function saveServer(cfg) {
+        var n = writeLocal(cfg);
+        if (statusEl) statusEl.textContent = "Menyimpan…";
+        return fetch(API, {
+          method: "PUT",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(n)
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (saved) {
+            var norm = writeLocal(saved);
+            apply(norm);
+            if (statusEl) statusEl.textContent = "Tersimpan";
+            return norm;
+          })
+          .catch(function () {
+            if (statusEl) statusEl.textContent = "Disimpan lokal";
+            return n;
+          });
+      }
+
+      if (swatchWrap) {
+        PRESETS.forEach(function (p) {
+          var s = document.createElement("button");
+          s.type = "button";
+          s.className = "theme-swatch";
+          s.title = p.name;
+          s.style.backgroundColor = p.primary;
+          s.setAttribute("data-orbit-preset", p.id);
+          s.setAttribute("data-orbit-hex", p.primary);
+          s.setAttribute("aria-label", p.name);
+          swatchWrap.appendChild(s);
+        });
       }
 
       apply(readLocal());
 
-      fetch("/api/v1/orbit/theme", { cache: "no-store" })
+      fetch(API, { cache: "no-store" })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (srv) {
           if (!srv) return;
-          try { localStorage.setItem(KEY, JSON.stringify(srv)); } catch (e) {}
-          apply(srv);
+          apply(writeLocal(srv));
         })
         .catch(function () {});
 
       if (btn) {
         btn.addEventListener("click", function () {
           var cur = readLocal();
-          var currentResolved = resolveMode(cur.mode || "auto");
-          cur.mode = currentResolved === "dark" ? "light" : "dark";
-          try { localStorage.setItem(KEY, JSON.stringify(cur)); } catch (e) {}
-          apply(cur);
+          cur.mode = resolveMode(cur.mode) === "dark" ? "light" : "dark";
+          apply(writeLocal(cur));
+          void saveServer(cur);
+        });
+      }
+
+      if (themeBtn && themePop) {
+        themeBtn.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var open = !themePop.hidden;
+          themePop.hidden = open;
+          themeBtn.setAttribute("aria-expanded", String(!open));
+          if (!open) syncPop(readLocal());
+        });
+
+        themePop.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          var t = ev.target;
+          if (!(t instanceof HTMLElement)) return;
+          var targetBtn = t.closest("[data-orbit-preset], [data-orbit-mode], [data-orbit-radius]");
+          if (!targetBtn) return;
+          var preset = targetBtn.getAttribute("data-orbit-preset");
+          var hex = targetBtn.getAttribute("data-orbit-hex");
+          var cur = readLocal();
+          if (preset && hex) {
+            cur.preset = preset;
+            cur.primary = hex;
+            apply(writeLocal(cur));
+            if (statusEl) statusEl.textContent = "Preview — klik Simpan";
+            return;
+          }
+          var m = targetBtn.getAttribute("data-orbit-mode");
+          if (m) {
+            cur.mode = m;
+            apply(writeLocal(cur));
+            return;
+          }
+          var rad = targetBtn.getAttribute("data-orbit-radius");
+          if (rad) {
+            cur.radius = rad;
+            apply(writeLocal(cur));
+          }
+        });
+
+        document.addEventListener("click", function (ev) {
+          if (!themePop.hidden && !themePop.contains(ev.target) && ev.target !== themeBtn && !themeBtn.contains(ev.target)) {
+            themePop.hidden = true;
+            themeBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+        document.addEventListener("keydown", function (ev) {
+          if (ev.key === "Escape" && !themePop.hidden) {
+            themePop.hidden = true;
+            themeBtn.setAttribute("aria-expanded", "false");
+          }
+        });
+      }
+
+      if (colorIn) {
+        colorIn.addEventListener("input", function () {
+          var cur = readLocal();
+          cur.preset = "custom";
+          cur.primary = colorIn.value;
+          apply(writeLocal(cur));
+          if (statusEl) statusEl.textContent = "Preview — klik Simpan";
+        });
+      }
+      if (hexIn) {
+        hexIn.addEventListener("input", function () {
+          var nh = normalizeHex(hexIn.value);
+          if (!nh) return;
+          var cur = readLocal();
+          cur.preset = "custom";
+          cur.primary = nh;
+          apply(writeLocal(cur));
+          if (statusEl) statusEl.textContent = "Preview — klik Simpan";
+        });
+      }
+      if (surfIn) {
+        surfIn.addEventListener("input", function () {
+          var cur = readLocal();
+          cur.surface = surfIn.value;
+          apply(writeLocal(cur));
+        });
+      }
+      if (surfClear) {
+        surfClear.addEventListener("click", function () {
+          var cur = readLocal();
+          cur.surface = "";
+          apply(writeLocal(cur));
+        });
+      }
+      if (resetBtn) {
+        resetBtn.addEventListener("click", function () {
+          var next = writeLocal(DEFAULT_CFG);
+          apply(next);
+          void saveServer(next);
+        });
+      }
+      if (saveBtn) {
+        saveBtn.addEventListener("click", function () {
+          void saveServer(readLocal());
         });
       }
 

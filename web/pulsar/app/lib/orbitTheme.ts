@@ -18,26 +18,26 @@ export type OrbitThemePreset = {
   description: string;
 };
 
-export const ORBIT_THEME_STORAGE_KEY = "orbit.theme.v1";
+export const ORBIT_THEME_STORAGE_KEY = "orbit.theme.v2.pulsar";
+export const ORBIT_THEME_API_URL = "/api/v1/orbit/theme?app=pulsar";
 export const LEGACY_PULSAR_THEME_KEY = "pulsar.theme";
-export const SATURN_THEME_MODE_KEY = "theme";
 
 export const DEFAULT_ORBIT_THEME: OrbitThemeConfig = {
-  preset: "orbit-jade",
+  preset: "pulsar-cobalt",
   mode: "auto",
-  primary: "#2E9B78",
+  primary: "#3B7AF5",
   surface: "",
   radius: "md",
 };
 
 export const ORBIT_THEME_PRESETS: OrbitThemePreset[] = [
-  { id: "orbit-jade", name: "Orbit Jade (Default)", primary: "#2E9B78", description: "Signature Orbit engraved jade" },
-  { id: "orbit-blue", name: "Orbit Blue", primary: "#2781F6", description: "Classic Pulsar & Orbit blue" },
-  { id: "royal-indigo", name: "Royal Indigo", primary: "#4F46E5", description: "Deep indigo editorial accent" },
+  { id: "pulsar-cobalt", name: "Pulsar Cobalt (Default)", primary: "#3B7AF5", description: "Signature Pulsar logo cobalt blue" },
+  { id: "orbit-jade", name: "Orbit Jade", primary: "#2E9B78", description: "Signature Orbit engraved jade" },
+  { id: "saturn-terracotta", name: "Saturn Terracotta", primary: "#C96E32", description: "Saturn backlog terracotta accent" },
+  { id: "mercury-teal", name: "Mercury Teal", primary: "#17859C", description: "Mercury mail ocean teal" },
+  { id: "venus-gold", name: "Venus Gold", primary: "#C89228", description: "Venus analytics antique gold" },
   { id: "cosmic-violet", name: "Cosmic Violet", primary: "#7C3AED", description: "Vibrant violet studio tone" },
-  { id: "ocean-teal", name: "Ocean Teal", primary: "#0D9488", description: "Balanced teal contrast" },
   { id: "crimson-rose", name: "Crimson Rose", primary: "#E11D48", description: "High-visibility rose" },
-  { id: "sunset-amber", name: "Sunset Amber", primary: "#D97706", description: "Warm amber accent" },
   { id: "graphite", name: "Graphite", primary: "#334155", description: "Minimal slate monochrome" },
 ];
 
@@ -130,43 +130,43 @@ export function computeBrandPalette(hex: string, isDark: boolean): Record<string
   if (norm === DEFAULT_ORBIT_THEME.primary) {
     return isDark
       ? {
-          "--blue-1": "11 23 19",
-          "--blue-2": "15 31 26",
-          "--blue-3": "18 48 39",
-          "--blue-4": "21 63 50",
-          "--blue-5": "25 79 62",
-          "--blue-6": "31 98 77",
-          "--blue-7": "37 118 92",
-          "--blue-8": "42 138 107",
-          "--blue-9": "46 155 120",
-          "--blue-10": "59 175 137",
-          "--blue-11": "116 214 182",
-          "--blue-12": "204 244 231",
-          "--solid-blue": "18 58 46",
-          "--solid-blue-2": "24 31 29",
-          "--text-blue": "204 244 231",
-          "--border-blue-strong": "176 227 210",
-          "--border-blue": "46, 155, 120, 0.5",
+          "--blue-1": "12 18 32",
+          "--blue-2": "16 25 46",
+          "--blue-3": "20 38 74",
+          "--blue-4": "25 51 102",
+          "--blue-5": "31 65 130",
+          "--blue-6": "38 82 163",
+          "--blue-7": "46 100 199",
+          "--blue-8": "53 112 224",
+          "--blue-9": "59 122 245",
+          "--blue-10": "86 141 247",
+          "--blue-11": "138 178 250",
+          "--blue-12": "214 230 255",
+          "--solid-blue": "20 38 74",
+          "--solid-blue-2": "22 27 38",
+          "--text-blue": "214 230 255",
+          "--border-blue-strong": "138 178 250",
+          "--border-blue": "59, 122, 245, 0.5",
           "--orbit-brand-ink": "#FFFFFF",
         }
       : {
-          "--blue-1": "249 254 252",
-          "--blue-2": "241 251 247",
-          "--blue-3": "226 246 239",
-          "--blue-4": "204 238 226",
-          "--blue-5": "176 227 210",
-          "--blue-6": "142 212 190",
-          "--blue-7": "102 194 166",
-          "--blue-8": "66 173 139",
-          "--blue-9": "46 155 120",
-          "--blue-10": "37 134 103",
-          "--blue-11": "28 112 86",
-          "--blue-12": "15 61 47",
-          "--solid-blue": "204 238 226",
-          "--solid-blue-2": "249 254 252",
-          "--text-blue": "11 46 35",
-          "--border-blue-strong": "24 94 72",
-          "--border-blue": "46, 155, 120, 0.5",
+          "--blue-1": "249 251 255",
+          "--blue-2": "241 246 255",
+          "--blue-3": "225 235 255",
+          "--blue-4": "202 221 255",
+          "--blue-5": "173 201 254",
+          "--blue-6": "138 178 252",
+          "--blue-7": "102 153 250",
+          "--blue-8": "74 134 247",
+          "--blue-9": "59 122 245",
+          "--blue-10": "45 106 230",
+          "--blue-11": "33 88 204",
+          "--blue-12": "17 44 107",
+          "--solid-blue": "202 221 255",
+          "--solid-blue-2": "249 251 255",
+          "--text-blue": "17 44 107",
+          "--border-blue-strong": "33 88 204",
+          "--border-blue": "59, 122, 245, 0.5",
           "--orbit-brand-ink": "#FFFFFF",
         };
   }
@@ -269,7 +269,7 @@ export function normalizeOrbitTheme(raw: unknown): OrbitThemeConfig {
   const mode: ThemeMode = obj.mode === "light" || obj.mode === "dark" || obj.mode === "auto" ? obj.mode : "auto";
   const radius: ThemeRadius = obj.radius === "sm" || obj.radius === "lg" || obj.radius === "md" ? obj.radius : "md";
   const rawPreset = typeof obj.preset === "string" ? obj.preset.trim().slice(0, 32) : "";
-  const preset = rawPreset || (primary === DEFAULT_ORBIT_THEME.primary ? "orbit-jade" : "custom");
+  const preset = rawPreset || (primary === DEFAULT_ORBIT_THEME.primary ? "pulsar-cobalt" : "custom");
   return { preset, mode, primary, surface, radius };
 }
 
@@ -300,7 +300,6 @@ function writeLocalOrbitTheme(cfg: OrbitThemeConfig): void {
   try {
     localStorage.setItem(ORBIT_THEME_STORAGE_KEY, JSON.stringify(cfg));
     localStorage.setItem(LEGACY_PULSAR_THEME_KEY, cfg.mode);
-    localStorage.setItem(SATURN_THEME_MODE_KEY, cfg.mode === "auto" ? "system" : cfg.mode);
   } catch {
     // ignore storage quota errors
   }
@@ -362,7 +361,7 @@ export function setOrbitTheme(
 
 export async function saveOrbitThemeToServer(cfg: OrbitThemeConfig = getOrbitTheme()): Promise<OrbitThemeConfig> {
   const norm = normalizeOrbitTheme(cfg);
-  const saved = await api<OrbitThemeConfig>("/api/v1/orbit/theme", {
+  const saved = await api<OrbitThemeConfig>(ORBIT_THEME_API_URL, {
     method: "PUT",
     json: norm,
   });
@@ -379,7 +378,7 @@ export async function saveOrbitThemeToServer(cfg: OrbitThemeConfig = getOrbitThe
 export async function syncOrbitThemeFromServer(): Promise<OrbitThemeConfig | null> {
   if (typeof window === "undefined") return null;
   try {
-    const res = await fetch("/api/v1/orbit/theme", { cache: "no-store" });
+    const res = await fetch(ORBIT_THEME_API_URL, { cache: "no-store" });
     if (!res.ok) return null;
     const raw = await res.json();
     const serverCfg = normalizeOrbitTheme(raw);
