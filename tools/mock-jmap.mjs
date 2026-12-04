@@ -525,6 +525,12 @@ const server = http.createServer(async (req, res) => {
           };
         });
         methodResponses.push(["Mailbox/get", { accountId: acctId, list }, callId]);
+      } else if (name === "Identity/get") {
+        methodResponses.push([
+          "Identity/get",
+          { accountId: acctId, list: [{ id: `id_${acctId}`, email: acct.email, name: acct.email }] },
+          callId,
+        ]);
       } else if (name === "Mailbox/set") {
         const created = {};
         if (args.create) {
