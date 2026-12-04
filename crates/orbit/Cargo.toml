@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "1.20.0"
+version = "1.21.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
