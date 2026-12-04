@@ -154,6 +154,28 @@ async function seedDemoConversation() {
     }),
   });
 
+  // Seed second customer conversation so CS queue shows multi-ticket triage
+  const contact2Res = await fetch(`${BASE}/api/v1/accounts/1/contacts`, {
+    method: "POST",
+    headers: { ...hdrs, "content-type": "application/json" },
+    body: JSON.stringify({ name: "Budi Santoso", email: "budi@majujaya.co.id" }),
+  });
+  const contact2Id = (await contact2Res.json()).payload.contact.id;
+  const conv2Res = await fetch(`${BASE}/api/v1/accounts/1/conversations`, {
+    method: "POST",
+    headers: { ...hdrs, "content-type": "application/json" },
+    body: JSON.stringify({ inbox_id: inboxId, contact_id: contact2Id }),
+  });
+  const conv2Id = (await conv2Res.json()).id;
+  await fetch(`${BASE}/api/v1/accounts/1/conversations/${conv2Id}/messages`, {
+    method: "POST",
+    headers: { ...hdrs, "content-type": "application/json" },
+    body: JSON.stringify({
+      content: "Halo tim, kami mau aktifkan channel WhatsApp QR + webhook untuk 12 agent CS.",
+      message_type: "incoming",
+    }),
+  });
+
   return convId;
 }
 
@@ -256,10 +278,10 @@ async function snap() {
   pushFrame(buf, false);
 }
 
-// Calm real-time pause: stamps boundary screenshots so static states NEVER compress or skip
+// Brisk real-time pause: stamps boundary screenshots so static states never stall or drag
 async function hold(ms) {
   await snap();
-  const step = 450;
+  const step = 260;
   let remaining = ms;
   while (remaining > step) {
     await page.waitForTimeout(step);
@@ -297,7 +319,7 @@ async function setBanner(badge, title, accentHex = currentAccent) {
   await snap();
 }
 
-async function showTitleCard(slug, cratePath, title, subtitle, accentHex, durationMs = 1500) {
+async function showTitleCard(slug, cratePath, title, subtitle, accentHex, durationMs = 700) {
   currentAccent = accentHex;
   const logoUri = LOGOS[slug];
   await page.evaluate(
@@ -337,7 +359,7 @@ async function moveAndClick(locator, options = {}) {
   if (box) {
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    await page.mouse.move(cx, cy, { steps: 24 });
+    await page.mouse.move(cx, cy, { steps: 10 });
     const ringHex = currentAccent;
     await page.evaluate(
       ({ cx, cy, ringHex }) => {
@@ -345,30 +367,30 @@ async function moveAndClick(locator, options = {}) {
         ring.style.cssText =
           `position:fixed;left:${cx - 16}px;top:${cy - 16}px;width:32px;height:32px;border-radius:9999px;` +
           `border:2.5px solid ${ringHex};background:${ringHex}33;z-index:99998;pointer-events:none;` +
-          "transition:transform 280ms ease-out,opacity 280ms ease-out;";
+          "transition:transform 220ms ease-out,opacity 220ms ease-out;";
         document.body.appendChild(ring);
         requestAnimationFrame(() => {
           ring.style.transform = "scale(1.65)";
           ring.style.opacity = "0";
         });
-        setTimeout(() => ring.remove(), 320);
+        setTimeout(() => ring.remove(), 250);
       },
       { cx, cy, ringHex }
     );
-    await page.waitForTimeout(320);
+    await page.waitForTimeout(130);
   }
   await locator.click(options);
-  await page.waitForTimeout(380);
+  await page.waitForTimeout(180);
 }
 
-async function slowType(locator, text, delayMs = 55) {
+async function slowType(locator, text, delayMs = 18) {
   await locator.click();
-  await page.waitForTimeout(180);
+  await page.waitForTimeout(80);
   await locator.fill("");
   await page.keyboard.type(text, { delay: delayMs });
 }
 
-async function smoothScroll(selectorOrNull, deltaY, steps = 14, stepMs = 70) {
+async function smoothScroll(selectorOrNull, deltaY, steps = 7, stepMs = 35) {
   const perStep = Math.round(deltaY / steps);
   for (let i = 0; i < steps; i++) {
     await page.evaluate(
@@ -508,9 +530,9 @@ function writeConcat(frameList, outFile) {
     const dur =
       i < frameList.length - 1
         ? crossChapter
-          ? 0.5
-          : Math.max(0.03, Math.min(2.5, frameList[i + 1].ts - frameList[i].ts))
-        : 0.9;
+          ? 0.30
+          : Math.max(0.025, Math.min(0.85, (frameList[i + 1].ts - frameList[i].ts) * 0.62))
+        : 0.45;
     lines.push(`file '${frameList[i].file}'`);
     lines.push(`duration ${dur.toFixed(4)}`);
   }
@@ -526,23 +548,23 @@ try {
   await ensureScreencast();
 
   // =========================================================================
-  // CRATE 1: crates/orbit (#2E9B78) — Unified Hub, Ephemeris, 4 DBs, Theme
+  // CRATE 1: crates/orbit (#2E9B78) — 1x SSO, Animated Ephemeris, Live 4 DBs
   // =========================================================================
   activeChapter = "orbit";
   await showTitleCard(
     "orbit",
     "crates/orbit",
     "Orbit Workspace Hub",
-    "1x Unified SSO · 4-Logo Ephemeris · Live Postgres Health · Per-App Theme API",
+    "1x Unified SSO · Animated 4-App Ephemeris · Live Postgres Health Ledger",
     "#2E9B78",
-    1500
+    700
   );
   await setBanner("crates/orbit · 1/5", "1x Unified SSO Login Guard (/master/ -> /pulsar/login)", "#2E9B78");
-  await hold(1400);
+  await hold(550);
 
   allowUnauthExchangeProbe = false;
-  await slowType(page.locator('input[name="email"]'), EMAIL, 55);
-  await slowType(page.locator('input[name="password"]'), PASSWORD, 55);
+  await slowType(page.locator('input[name="email"]'), EMAIL, 18);
+  await slowType(page.locator('input[name="password"]'), PASSWORD, 18);
   await moveAndClick(page.locator('button[type="submit"]'));
 
   await page.waitForURL(/\/master\/?$/, { timeout: 15000 });
@@ -552,31 +574,23 @@ try {
   await page.waitForFunction(() => document.querySelectorAll("#orbit-ephemeris-svg image").length >= 5, null, {
     timeout: 10000,
   });
-  await setBanner("crates/orbit · 1/5", "Orbit Hub · Animated Brand-Logo Ephemeris & 4 Postgres DBs", "#2E9B78");
-  await hold(2800);
+  await setBanner("crates/orbit · 1/5", "Orbit Hub · Animated 4-Brand Ephemeris & App Switcher (:3000)", "#2E9B78");
+  await hold(950);
 
-  await smoothScroll(null, 460, 14, 70);
-  await hold(1800);
-  await smoothScroll(null, -460, 14, 65);
-  await hold(900);
-
-  await moveAndClick(page.locator("#orbit-theme-btn"));
-  await page.locator("#orbit-theme-popover").waitFor({ state: "visible" });
-  await setBanner("crates/orbit · 1/5", "Live Hub Theme · Dark Mode Preview & Orbit Jade (#2E9B78)", "#2E9B78");
-  await hold(1000);
-  await moveAndClick(page.locator('#orbit-theme-popover [data-orbit-mode="dark"]'));
-  await hold(1400);
-  await moveAndClick(page.locator("#orbit-theme-reset"));
-  await hold(1200);
-  await moveAndClick(page.locator("#orbit-theme-btn"));
-  await hold(1000);
+  await smoothScroll(null, 460, 7, 35);
+  await setBanner("crates/orbit · 1/5", "PostgreSQL Databases · Live 4-DB Health Refresh", "#2E9B78");
+  await hold(650);
+  await moveAndClick(page.locator("#db-refresh"));
+  await hold(850);
+  await smoothScroll(null, -460, 7, 35);
+  await hold(500);
 
   // Seed Mercury & Venus data while paused between chapters
   activeChapter = null;
   const { mainSite } = await seedMercuryAccountsAndVenus();
 
   // =========================================================================
-  // CRATE 2: crates/pulsar (#3B7AF5) — CS Desk, Right-Click CS->Backlog, Theme
+  // CRATE 2: crates/pulsar (#3B7AF5) — Multi-Ticket CS, CS->Backlog, Reports
   // =========================================================================
   await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
   const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
@@ -588,22 +602,22 @@ try {
     "pulsar",
     "crates/pulsar",
     "Pulsar CS Desk",
-    "Rust Omnichannel Support · Right-Click Chat -> Saturn Backlog with Attachments",
+    "Omnichannel Queue · Right-Click CS -> Saturn Backlog · Contacts & Reports",
     "#3B7AF5",
-    1500
+    700
   );
-  await setBanner("crates/pulsar · 2/5", "Pulsar CS Desk (#3B7AF5) · Incoming Error Screenshot", "#3B7AF5");
-  await hold(2000);
+  await setBanner("crates/pulsar · 2/5", "Pulsar CS Desk · Multi-Ticket Inbox & HTTP 500 Screenshot", "#3B7AF5");
+  await hold(750);
 
   await moveAndClick(bugBubbleText, { button: "right" });
   await page.locator('div[role="menu"]', { hasText: "Masukin Backlog (Orbit)" }).waitFor({ state: "visible" });
-  await setBanner("crates/pulsar · 2/5", "Right-Click Conversation Bubble -> Masukin Backlog (Orbit)", "#3B7AF5");
-  await hold(1700);
+  await setBanner("crates/pulsar · 2/5", "Right-Click Chat Bubble -> Masukin Backlog (Orbit)", "#3B7AF5");
+  await hold(650);
 
   await moveAndClick(page.locator('div[role="menu"] button', { hasText: "Masukin Backlog (Orbit)" }));
   await page.locator("h2", { hasText: "Push Bug to Orbit Backlog" }).waitFor({ state: "visible" });
   await page.locator("text=Carry over 1 attachment to Saturn issue").waitFor({ state: "visible", timeout: 10000 });
-  await hold(2200);
+  await hold(850);
 
   const createResPromise = page.waitForResponse(
     (res) => res.url().includes("/api/v1/orbit/accounts/1/issues") && res.request().method() === "POST"
@@ -613,20 +627,27 @@ try {
   if (createRes.status() !== 201) throw new Error(`Create issue failed: ${createRes.status()}`);
   const createdIssue = await createRes.json();
   await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", timeout: 10000 });
-  await setBanner("crates/pulsar · 2/5", `Created Linked Issue ${createdIssue.identifier} + Copied Attachment`, "#3B7AF5");
-  await hold(2000);
+  await setBanner("crates/pulsar · 2/5", `Escalated ${createdIssue.identifier} to Saturn + Copied Attachment`, "#3B7AF5");
+  await hold(800);
+
+  await page.goto(`${BASE}/pulsar/accounts/1/contacts`, { waitUntil: "networkidle" });
+  await setBanner("crates/pulsar · 2/5", "Contacts CRM · Customer Profiles & Linked Conversations", "#3B7AF5");
+  await hold(800);
+
+  await page.goto(`${BASE}/pulsar/accounts/1/reports`, { waitUntil: "networkidle" });
+  await setBanner("crates/pulsar · 2/5", "CS Overview Reports · Resolution & Volume Metrics", "#3B7AF5");
+  await hold(800);
+
+  await page.goto(`${BASE}/pulsar/accounts/1/settings/inboxes`, { waitUntil: "networkidle" });
+  await setBanner("crates/pulsar · 2/5", "Omnichannel Inboxes · Dual WhatsApp, Web Widget & Email", "#3B7AF5");
+  await hold(800);
 
   await page.goto(`${BASE}/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
-  await page.locator("#orbit-theme-card").waitFor({ state: "visible", timeout: 10000 });
-  await setBanner("crates/pulsar · 2/5", "Orbit Destination Settings & Pulsar Custom Theme Studio", "#3B7AF5");
-  await hold(1400);
-  await moveAndClick(page.locator('[data-orbit-theme-preset="cosmic-violet"]'));
-  await hold(1200);
-  await moveAndClick(page.locator('#orbit-theme-card button', { hasText: "Reset to Pulsar Cobalt" }));
-  await hold(1400);
+  await setBanner("crates/pulsar · 2/5", "Orbit Bridge Integration · Workspace & Project Mapping", "#3B7AF5");
+  await hold(800);
 
   // =========================================================================
-  // CRATE 3: crates/saturn (#C96E32) — Backlog, 1x SSO, Templates, Theme Dock
+  // CRATE 3: crates/saturn (#C96E32) — Linked CS Issue + Template Provisioning
   // =========================================================================
   activeChapter = null;
   await page.goto(`${BASE}${createdIssue.url}`, { waitUntil: "networkidle" });
@@ -641,40 +662,43 @@ try {
     "saturn",
     "crates/saturn",
     "Saturn Project & Backlog",
-    "1x SSO · Linked CS Attachment · ClickUp-Style Templates · Terracotta Default",
+    "1x SSO · Linked CS Error Attachment · ClickUp-Style Template Provisioning",
     "#C96E32",
-    1500
+    700
   );
-  await setBanner("crates/saturn · 3/5", `1x SSO Issue ${createdIssue.identifier} · Saturn Terracotta (#C96E32)`, "#C96E32");
-  await hold(2400);
+  await setBanner("crates/saturn · 3/5", `1x SSO Issue ${createdIssue.identifier} · Screenshot & Pulsar Backlink`, "#C96E32");
+  await hold(900);
 
   const saturnBoardUrl = createdIssue.url.replace(/\/issues\/[^/]+\/?$/, "/issues/");
   await page.goto(`${BASE}${saturnBoardUrl}`, { waitUntil: "networkidle" });
   await page.locator("#orbit-templates-btn").waitFor({ state: "visible", timeout: 15000 });
-  await setBanner("crates/saturn · 3/5", "Project Issues Board · ClickUp-Style Template Center", "#C96E32");
-  await hold(1600);
+  await setBanner("crates/saturn · 3/5", "Project Issues Board · Sprints, Priorities & States", "#C96E32");
+  await hold(750);
 
   await moveAndClick(page.locator("#orbit-templates-btn"));
   await page.locator("#orbit-templates-modal").waitFor({ state: "visible", timeout: 10000 });
-  await hold(2300);
-  await moveAndClick(page.locator("#orbit-tpl-close"));
-  await hold(900);
+  await page.locator("#orbit-tpl-grid button[data-tpl-slug]").first().waitFor({ state: "visible", timeout: 10000 });
+  await setBanner("crates/saturn · 3/5", "ClickUp-Style Template Center · Filter & Scaffold Project", "#C96E32");
+  await hold(750);
 
-  await moveAndClick(page.locator("#orbit-theme-btn"));
-  await page.locator("#orbit-theme-popover").waitFor({ state: "visible" });
-  await setBanner("crates/saturn · 3/5", "Floating Theme Dock · Independent Live Customization", "#C96E32");
-  await hold(1000);
-  await moveAndClick(page.locator('#orbit-theme-popover [data-orbit-preset="orbit-jade"]'));
-  await hold(1100);
-  await moveAndClick(page.locator('#orbit-theme-popover [data-orbit-preset="cosmic-violet"]'));
-  await hold(1100);
-  await moveAndClick(page.locator("#orbit-saturn-reset-btn"));
-  await hold(1300);
-  await moveAndClick(page.locator("#orbit-theme-btn"));
-  await hold(1000);
+  const productCatBtn = page.locator('#orbit-tpl-cats button[data-tpl-cat="Product"]');
+  if ((await productCatBtn.count()) > 0) {
+    await moveAndClick(productCatBtn);
+    await hold(550);
+  }
+  await moveAndClick(page.locator("#orbit-tpl-close"));
+  await hold(350);
+
+  await page.goto(`${BASE}${saturnBoardUrl.replace(/\/issues\/$/, "/cycles/")}`, { waitUntil: "networkidle" });
+  await setBanner("crates/saturn · 3/5", "Sprint Cycles · Active & Upcoming Iterations", "#C96E32");
+  await hold(750);
+
+  await page.goto(`${BASE}${saturnBoardUrl.replace(/\/issues\/$/, "/modules/")}`, { waitUntil: "networkidle" });
+  await setBanner("crates/saturn · 3/5", "Project Modules · Workstream Progress & Roadmaps", "#C96E32");
+  await hold(750);
 
   // =========================================================================
-  // CRATE 4: crates/mercury (#17859C) — Pure-Rust JMAP & MailCraft Fluent-2 UI
+  // CRATE 4: crates/mercury (#17859C) — JMAP Search, Reader, Ribbon & Send
   // =========================================================================
   activeChapter = null;
   await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
@@ -688,12 +712,19 @@ try {
     "mercury",
     "crates/mercury",
     "Mercury JMAP Webmail",
-    "Pure-Rust Axum + MailCraft Fluent-2 UI · AES-256-GCM Vault · Full-Height Reader",
+    "Multi-Account JMAP · Live Search · Full-Height Reader · Inline Reply Send",
     "#17859C",
-    1500
+    700
   );
-  await setBanner("crates/mercury · 4/5", "Mercury Teal (#17859C) · Multi-Account JMAP + Unified Inbox", "#17859C");
-  await hold(2000);
+  await setBanner("crates/mercury · 4/5", "Unified Inbox · Multi-Account JMAP Vault & Live Search", "#17859C");
+  await hold(700);
+
+  await slowType(page.locator("#search-input"), "Release", 18);
+  await page.locator("#search-input").press("Enter");
+  await page.waitForSelector("#search-clear:not([hidden])", { timeout: 10000 });
+  await hold(750);
+  await moveAndClick(page.locator("#search-clear"));
+  await hold(550);
 
   const releaseRow = page.locator("#messages-list .msg-row", { hasText: "Orbit v1.18.0 Release Notes" }).first();
   await moveAndClick(releaseRow);
@@ -707,37 +738,29 @@ try {
     { timeout: 10000 }
   );
   await setBanner("crates/mercury · 4/5", "Full-Height Auto-Sizing Sandboxed Reader (Zero Clipping)", "#17859C");
-  await hold(1900);
+  await hold(750);
 
-  await smoothScroll("#reader-content", 260, 12, 70);
-  await hold(1200);
-  await smoothScroll("#reader-content", -260, 12, 65);
-  await hold(800);
+  await smoothScroll("#reader-content", 260, 7, 35);
+  await smoothScroll("#reader-content", -260, 7, 35);
+  await moveAndClick(page.locator("#rib-star-btn"));
+  await moveAndClick(page.locator("#rib-pin-btn"));
+  await hold(500);
 
-  await setBanner("crates/mercury · 4/5", "Inline Reading-Pane Composer · Rich Text Reply", "#17859C");
+  await setBanner("crates/mercury · 4/5", "Inline Reply Composer · JMAP EmailSubmission/set", "#17859C");
   await moveAndClick(page.locator("#rib-reply-btn"));
   await page.locator("#inline-compose").waitFor({ state: "visible", timeout: 10000 });
-  await hold(900);
   await slowType(
     page.locator("#cmp-editor"),
     "Tim engineering sudah tracking issue checkout di Saturn, fix sedang rollout.",
-    42
+    16
   );
-  await hold(1700);
-  await moveAndClick(page.locator("#compose-cancel"));
-  await hold(900);
-
-  await moveAndClick(page.locator("#mercury-theme-btn"));
-  await page.locator("#mercury-theme-popover").waitFor({ state: "visible" });
-  await moveAndClick(page.locator('#mercury-theme-popover [data-mercury-mode="dark"]'));
-  await hold(1300);
-  await moveAndClick(page.locator("#mercury-theme-reset"));
-  await hold(1200);
-  await moveAndClick(page.locator("#mercury-theme-btn"));
-  await hold(900);
+  await hold(650);
+  await moveAndClick(page.locator("#compose-submit"));
+  await page.locator("#inline-compose").waitFor({ state: "hidden", timeout: 10000 });
+  await hold(650);
 
   // =========================================================================
-  // CRATE 5: crates/venus (#C89228) — Rust Analytics (Umami Parity) + 1x SSO
+  // CRATE 5: crates/venus (#C89228) — Overview, Events, Sessions, Realtime, Snippet
   // =========================================================================
   activeChapter = null;
   await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
@@ -750,12 +773,12 @@ try {
     "venus",
     "crates/venus",
     "Venus Web Analytics",
-    "1x SSO · Umami-Compatible Rust Engine · Real-Time Charts & Copperplate Gold UI",
+    "Overview KPIs · Custom Events · Sessions · Realtime · Cookie-Free Script",
     "#C89228",
-    1500
+    700
   );
-  await setBanner("crates/venus · 5/5", "Venus Analytics (#C89228) · Portfolio Dashboard via 1x SSO", "#C89228");
-  await hold(2000);
+  await setBanner("crates/venus · 5/5", "Portfolio Dashboard · 1x SSO Multi-Site Monitoring", "#C89228");
+  await hold(750);
 
   await moveAndClick(siteLink);
   await page.waitForURL(new RegExp(`/venus/websites/${mainSite.id}`), { timeout: 15000 });
@@ -767,25 +790,32 @@ try {
     null,
     { timeout: 15000 }
   );
-  await setBanner("crates/venus · 5/5", "Website Overview · KPIs, Views Chart & Breakdowns", "#C89228");
-  await hold(2300);
+  await setBanner("crates/venus · 5/5", "Website Overview · KPIs, Views Chart & Traffic Breakdowns", "#C89228");
+  await hold(850);
 
-  await smoothScroll(null, 520, 14, 70);
-  await hold(1900);
-  await smoothScroll(null, -520, 14, 65);
-  await hold(800);
+  await smoothScroll(null, 520, 7, 35);
+  await hold(650);
+  await smoothScroll(null, -520, 7, 35);
 
-  const realtimeLink = page.locator(`a[href*="/websites/${mainSite.id}/realtime"]`).first();
-  await moveAndClick(realtimeLink);
+  await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/events"]`).first());
+  await page.waitForURL(/\/events/, { timeout: 10000 });
+  await setBanner("crates/venus · 5/5", "Custom Events · Timeline & Conversion Properties", "#C89228");
+  await hold(850);
+
+  await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/sessions"]`).first());
+  await page.waitForURL(/\/sessions/, { timeout: 10000 });
+  await setBanner("crates/venus · 5/5", "Sessions · Visitor Browser, OS, Country & City Footprints", "#C89228");
+  await hold(850);
+
+  await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/realtime"]`).first());
   await page.waitForURL(/\/realtime/, { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Live Visitor Stream · Realtime Monitoring", "#C89228");
-  await hold(2200);
+  await setBanner("crates/venus · 5/5", "Realtime Stream · Live Active Visitors & Page Hits", "#C89228");
+  await hold(850);
 
-  const settingsLink = page.locator('a[href="/venus/settings"]').first();
-  await moveAndClick(settingsLink);
-  await page.waitForSelector('h2:has-text("Venus Theme")', { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Profile & Settings · Venus Copperplate Gold (#C89228) Theme", "#C89228");
-  await hold(2200);
+  await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/settings"]`).first());
+  await page.waitForURL(/\/settings/, { timeout: 10000 });
+  await setBanner("crates/venus · 5/5", "Cookie-Free Tracking Script · Deployable Snippet & Share ID", "#C89228");
+  await hold(900);
 
   activeChapter = null;
   await stopScreencast();
