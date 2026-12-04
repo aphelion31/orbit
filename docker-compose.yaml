@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:1.9.0
+    image: orbit-axum:1.9.1
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -72,7 +72,11 @@ services:
       start_period: 10s
 
   mercury:
-    image: stalwartlabs/stalwart:v0.16
+    build:
+      context: .
+      dockerfile: docker/mercury/Dockerfile
+    image: orbit-mercury:1.9.1
+    pull_policy: build
     restart: unless-stopped
     init: true
     security_opt:
@@ -80,9 +84,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    entrypoint: ["/bin/sh", "/usr/local/bin/mercury-entrypoint.sh"]
     volumes:
-      - ./docker/mercury/entrypoint.sh:/usr/local/bin/mercury-entrypoint.sh:ro
       - mercury_data:/var/lib/stalwart
     environment:
       TZ: ${TZ:-UTC}
@@ -106,7 +108,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:1.9.0
+    image: orbit-nginx:1.9.1
     pull_policy: build
     restart: unless-stopped
     init: true
