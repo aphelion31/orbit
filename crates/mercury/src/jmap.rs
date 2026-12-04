@@ -56,6 +56,14 @@ pub struct AttachmentItem {
     pub size: u64,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InlineCidPart {
+    pub cid: String,
+    pub blob_id: String,
+    pub mime_type: String,
+    pub name: String,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct MessageDetail {
     pub id: String,
@@ -79,6 +87,8 @@ pub struct MessageDetail {
     pub html_body: Option<String>,
     pub text_body: Option<String>,
     pub attachments: Vec<AttachmentItem>,
+    #[serde(skip_serializing)]
+    pub inline_cids: Vec<InlineCidPart>,
     pub headers: Vec<(String, String)>,
 }
 
@@ -580,14 +590,23 @@ pub struct ListMessagesOpts<'a> {
 pub fn jmap_sort_clause(sort: Option<&str>) -> Value {
     match sort.unwrap_or("received_desc") {
         "received_asc" => json!([{ "property": "receivedAt", "isAscending": true }]),
-        "from" => {
+        "from" | "from_asc" => {
             json!([{ "property": "from", "isAscending": true }, { "property": "receivedAt", "isAscending": false }])
         }
-        "subject" => {
+        "from_desc" => {
+            json!([{ "property": "from", "isAscending": false }, { "property": "receivedAt", "isAscending": false }])
+        }
+        "subject" | "subject_asc" => {
             json!([{ "property": "subject", "isAscending": true }, { "property": "receivedAt", "isAscending": false }])
         }
-        "size" => {
+        "subject_desc" => {
+            json!([{ "property": "subject", "isAscending": false }, { "property": "receivedAt", "isAscending": false }])
+        }
+        "size" | "size_desc" => {
             json!([{ "property": "size", "isAscending": false }, { "property": "receivedAt", "isAscending": false }])
+        }
+        "size_asc" => {
+            json!([{ "property": "size", "isAscending": true }, { "property": "receivedAt", "isAscending": false }])
         }
         _ => json!([{ "property": "receivedAt", "isAscending": false }]),
     }
@@ -721,7 +740,8 @@ async fn run_email_query_batch(
         }
     }
 
-    let ordered: Vec<MessageSummary> = ids.into_iter().filter_map(|id| by_id.remove(&id)).collect();
+    let mut ordered: Vec<MessageSummary> = ids.into_iter().filter_map(|id| by_id.remove(&id)).collect();
+    ordered.sort_by_key(|m| !m.pinned);
     Ok((total, ordered))
 }
 
@@ -771,10 +791,11 @@ pub async fn list_messages(
             opts.collapse_threads,
         )
         .await?;
-        let filtered: Vec<MessageSummary> = candidates
+        let mut filtered: Vec<MessageSummary> = candidates
             .into_iter()
             .filter(|m| crate::search::matches_text_fallback(m, needle))
             .collect();
+        filtered.sort_by_key(|m| !m.pinned);
         let fb_total = filtered.len() as u64;
         let page: Vec<MessageSummary> = filtered.into_iter().take(capped_limit as usize).collect();
         return Ok((fb_total, 0, page));
@@ -783,7 +804,7 @@ pub async fn list_messages(
     Ok((total, opts.position, ordered))
 }
 
-const DETAIL_PROPERTIES: [&str; 19] = [
+const DETAIL_PROPERTIES: [&str; 20] = [
     "id",
     "threadId",
     "mailboxIds",
@@ -801,9 +822,87 @@ const DETAIL_PROPERTIES: [&str; 19] = [
     "textBody",
     "htmlBody",
     "bodyValues",
+    "bodyStructure",
     "attachments",
     "headers",
 ];
+
+fn clean_cid(raw: &str) -> String {
+    raw.trim()
+        .trim_start_matches('<')
+        .trim_end_matches('>')
+        .trim()
+        .to_string()
+}
+
+pub fn collect_inline_cids(node: &Value, out: &mut Vec<InlineCidPart>) {
+    if let Some(cid_raw) = node.get("cid").and_then(Value::as_str)
+        && let Some(blob_id) = node.get("blobId").and_then(Value::as_str).filter(|s| !s.is_empty())
+    {
+        let cid = clean_cid(cid_raw);
+        if !cid.is_empty() && !out.iter().any(|p| p.cid.eq_ignore_ascii_case(&cid)) {
+            let mime_type = node
+                .get("type")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("application/octet-stream")
+                .to_string();
+            let name = node
+                .get("name")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("inline")
+                .to_string();
+            out.push(InlineCidPart {
+                cid,
+                blob_id: blob_id.to_string(),
+                mime_type,
+                name,
+            });
+        }
+    }
+    if let Some(subs) = node.get("subParts").and_then(Value::as_array) {
+        for sub in subs {
+            collect_inline_cids(sub, out);
+        }
+    }
+}
+
+pub fn rewrite_cid_urls(html: &str, account_id: i64, cids: &[InlineCidPart]) -> String {
+    if cids.is_empty() || html.is_empty() {
+        return html.to_string();
+    }
+    let lower = html.to_ascii_lowercase();
+    if !lower.contains("cid:") {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len() + 64);
+    let mut cursor = 0usize;
+    while let Some(rel) = lower[cursor..].find("cid:") {
+        let start = cursor + rel;
+        out.push_str(&html[cursor..start]);
+        let after_scheme = start + 4;
+        let rest = &html[after_scheme..];
+        let end_rel = rest
+            .find(|c: char| matches!(c, '"' | '\'' | ')' | '>' | ' ' | '\t' | '\r' | '\n'))
+            .unwrap_or(rest.len());
+        let raw_token = &rest[..end_rel];
+        let lookup = clean_cid(raw_token);
+        if let Some(part) = cids.iter().find(|p| p.cid.eq_ignore_ascii_case(&lookup)) {
+            out.push_str(&format!(
+                "/api/v1/mercury/accounts/{account_id}/blobs/{}?inline=1&name={}&type={}",
+                percent_encode(&part.blob_id),
+                percent_encode(&part.name),
+                percent_encode(&part.mime_type)
+            ));
+        } else {
+            out.push_str(&html[start..after_scheme + end_rel]);
+        }
+        cursor = after_scheme + end_rel;
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
 
 fn extract_raw_headers(item: &Value) -> Vec<(String, String)> {
     const KEEP: [&str; 11] = [
@@ -888,6 +987,11 @@ fn parse_message_detail(item: &Value) -> MessageDetail {
         })
         .unwrap_or_default();
 
+    let mut inline_cids = Vec::new();
+    if let Some(bs) = item.get("bodyStructure") {
+        collect_inline_cids(bs, &mut inline_cids);
+    }
+
     MessageDetail {
         id: item.get("id").and_then(Value::as_str).unwrap_or("").to_string(),
         thread_id: item.get("threadId").and_then(Value::as_str).unwrap_or("").to_string(),
@@ -915,6 +1019,7 @@ fn parse_message_detail(item: &Value) -> MessageDetail {
         html_body: extract_parts("htmlBody"),
         text_body: extract_parts("textBody"),
         attachments,
+        inline_cids,
         headers: extract_raw_headers(item),
     }
 }
@@ -941,7 +1046,7 @@ pub async fn get_message_detail(
                 "properties": DETAIL_PROPERTIES,
                 "fetchTextBodyValues": true,
                 "fetchHTMLBodyValues": true,
-                "maxBodyValueBytes": 524288
+                "maxBodyValueBytes": 2_097_152
             },
             "e0"
         ]]),
@@ -993,7 +1098,7 @@ pub async fn get_thread(
                     "properties": DETAIL_PROPERTIES,
                     "fetchTextBodyValues": true,
                     "fetchHTMLBodyValues": true,
-                    "maxBodyValueBytes": 524288
+                    "maxBodyValueBytes": 2_097_152
                 },
                 "e0"
             ]
@@ -1965,5 +2070,34 @@ mod tests {
         assert_eq!(pin_patch["keywords/$pinned"], true);
         let cat_patch = build_static_keyword_patch("categorize", Some("Keuangan")).unwrap();
         assert_eq!(cat_patch["keywords/$cat:keuangan"], true);
+    }
+
+    #[test]
+    fn extracts_inline_cids_and_rewrites_html_and_sort_clauses() {
+        let detail_json = json!({
+            "id": "m1",
+            "threadId": "t1",
+            "subject": "Logo",
+            "bodyStructure": {
+                "type": "multipart/related",
+                "subParts": [
+                    { "type": "text/html", "partId": "p1" },
+                    { "type": "image/png", "blobId": "blob+1", "cid": "<logo@circleit.dev>", "name": "logo.png" }
+                ]
+            }
+        });
+        let detail = parse_message_detail(&detail_json);
+        assert_eq!(detail.inline_cids.len(), 1);
+        assert_eq!(detail.inline_cids[0].cid, "logo@circleit.dev");
+
+        let rewritten = rewrite_cid_urls(r#"<img src="CID:logo@circleit.dev" alt="x">"#, 7, &detail.inline_cids);
+        assert_eq!(
+            rewritten,
+            r#"<img src="/api/v1/mercury/accounts/7/blobs/blob%2B1?inline=1&name=logo.png&type=image%2Fpng" alt="x">"#
+        );
+
+        assert_eq!(jmap_sort_clause(Some("size_asc"))[0]["isAscending"], true);
+        assert_eq!(jmap_sort_clause(Some("subject_desc"))[0]["isAscending"], false);
+        assert_eq!(jmap_sort_clause(Some("from_desc"))[0]["isAscending"], false);
     }
 }
