@@ -122,19 +122,19 @@ render_pair() {
       "$gif_out" >/dev/null 2>&1
   }
 
-  encode_gif 8 880
+  encode_gif 12 880
   local sz
   sz=$(stat -f%z "$gif_out" 2>/dev/null || stat -c%s "$gif_out")
   if (( sz > max_gif_bytes )); then
-    encode_gif 6 800
+    encode_gif 10 800
     sz=$(stat -f%z "$gif_out" 2>/dev/null || stat -c%s "$gif_out")
   fi
   if (( sz > max_gif_bytes )); then
-    encode_gif 5 720
+    encode_gif 8 720
     sz=$(stat -f%z "$gif_out" 2>/dev/null || stat -c%s "$gif_out")
   fi
   if (( sz > 4950000 )); then
-    encode_gif 4 640
+    encode_gif 6 640
     sz=$(stat -f%z "$gif_out" 2>/dev/null || stat -c%s "$gif_out")
   fi
 

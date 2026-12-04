@@ -21,10 +21,10 @@
 <div align="center">
 
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.gif" alt="Orbit 5-crate end-to-end walkthrough at 1x calm pace: Orbit Hub, Pulsar CS Desk, Saturn Backlog, Mercury JMAP Webmail, and Venus Web Analytics" width="900">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.gif" alt="Orbit 5-crate feature walkthrough (~1m13s): Orbit Hub 1x SSO and 4 Postgres DBs, Pulsar CS-to-Backlog and CRM/Reports/Inboxes, Saturn Sprint Cycles/Modules/Templates, Mercury JMAP Search/Reader/Send, and Venus Overview/Events/Sessions/Realtime" width="900">
   </a>
 
-  <p><em>Complete 5-crate walkthrough (1x calm pace, ~3m10s: Orbit Hub · Pulsar · Saturn · Mercury · Venus) — click preview for 1280×800 MP4, or open individual per-crate demos below</em></p>
+  <p><em>Complete 5-crate feature walkthrough (~1m13s: Orbit Hub · Pulsar · Saturn · Mercury · Venus) — click preview for 1280×800 MP4, or open individual per-crate demos below</em></p>
 
 </div>
 
@@ -57,71 +57,71 @@
 
 ## Workspace Crates &amp; Per-Crate Demos
 
-Every workspace crate has its own calm, 1x-speed walkthrough video recorded headlessly via [`tools/record-demo.sh`](tools/record-demo.sh). Click any expandable demo below to watch that crate in isolation, or click the GIF inside to open the full `1280×800` MP4.
+Every workspace crate has its own fast, feature-focused walkthrough video recorded headlessly via [`tools/record-demo.sh`](tools/record-demo.sh). Click any expandable demo below to watch that crate in isolation, or click the GIF inside to open the full `1280×800` MP4.
 
 | Crate | App / Role | Mount | Default Logo Theme | Rust Source | Unit Tests | Standalone Demo |
 | --- | --- | --- | --- | --- | --- | --- |
-| [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `6` `.rs` · `4,782` LOC | `12` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (68s) |
-| [`crates/pulsar`](crates/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `72` `.rs` · `59,279` LOC | `76` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (29s) |
-| [`crates/saturn`](crates/saturn) | Saturn Project &amp; Backlog + Templates | `/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,394` LOC | `59` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (33s) |
-| [`crates/mercury`](crates/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,256` LOC | `12` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (40s) |
-| [`crates/venus`](crates/venus) | Venus Web &amp; Product Analytics | `/venus/` | `Venus Gold` (`#C89228`) | `21` `.rs` · `15,224` LOC | `26` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (27s) |
-| **Total Workspace** | **5 Unified Crates on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`142` `.rs` · `121,935` LOC** | **`185` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (191s) |
+| [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `6` `.rs` · `4,782` LOC | `12` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (20s) |
+| [`crates/pulsar`](crates/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `72` `.rs` · `59,279` LOC | `76` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (14s) |
+| [`crates/saturn`](crates/saturn) | Saturn Project &amp; Backlog + Templates | `/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,394` LOC | `59` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (14s) |
+| [`crates/mercury`](crates/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,256` LOC | `12` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (15s) |
+| [`crates/venus`](crates/venus) | Venus Web &amp; Product Analytics | `/venus/` | `Venus Gold` (`#C89228`) | `21` `.rs` · `15,224` LOC | `26` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (13s) |
+| **Total Workspace** | **5 Unified Crates on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`142` `.rs` · `121,935` LOC** | **`185` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (73s) |
 
 </div>
 
 <details>
-<summary><img src="docs/brand/orbit-mark.svg" width="18" align="absmiddle"> <strong>1. <code>crates/orbit</code> — Orbit Hub, 1x Unified SSO, Animated Ephemeris &amp; 4 Live DBs (68s)</strong></summary>
+<summary><img src="docs/brand/orbit-mark.svg" width="18" align="absmiddle"> <strong>1. <code>crates/orbit</code> — Orbit Hub, 1x Unified SSO, Animated Ephemeris &amp; Live 4-DB Ledger (20s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.gif" alt="crates/orbit walkthrough: 1x SSO login guard, animated 4-logo ephemeris, 4 live db_orbit_* databases, and live Hub theme studio" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.gif" alt="crates/orbit walkthrough: 1x SSO login guard, animated 4-logo ephemeris, and live 4-database Postgres health refresh" width="840">
   </a>
-  <p><em>Shows unauthenticated guard redirect (<code>/master/</code> → <code>/pulsar/login</code>), 1x login, animated 4-brand-logo ephemeris, live health ledger for all four <code>db_orbit_*</code> Postgres databases, and live Orbit Jade theme toggle.</em></p>
+  <p><em>Shows unauthenticated guard redirect (<code>/master/</code> → <code>/pulsar/login</code>), 1x SSO login, animated 4-brand-logo ephemeris &amp; app launcher on <code>:3000</code>, and live health/latency refresh across all four <code>db_orbit_*</code> Postgres databases.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/pulsar-mark.svg" width="18" align="absmiddle"> <strong>2. <code>crates/pulsar</code> — Pulsar CS Desk, Right-Click CS→Backlog Bridge &amp; Cobalt Theme (29s)</strong></summary>
+<summary><img src="docs/brand/pulsar-mark.svg" width="18" align="absmiddle"> <strong>2. <code>crates/pulsar</code> — Multi-Ticket CS Queue, CS→Backlog Bridge, CRM, Reports &amp; Inboxes (14s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.gif" alt="crates/pulsar walkthrough: Pulsar Cobalt UI, right-click chat bubble to Masukin Backlog Orbit with screenshot carry-over, and Orbit Destination Settings" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.gif" alt="crates/pulsar walkthrough: multi-ticket CS queue, right-click chat bubble to Masukin Backlog Orbit with screenshot carry-over, Contacts CRM, Reports, Inboxes, and Orbit Bridge" width="840">
   </a>
-  <p><em>Shows customer checkout HTTP 500 conversation in Pulsar Cobalt (<code>#3B7AF5</code>), right-clicking the chat bubble → <code>Masukin Backlog (Orbit)</code>, automatic attachment carry-over into Saturn, and Orbit Destination &amp; Theme Studio.</em></p>
+  <p><em>Shows multi-ticket CS inbox triage, right-clicking an HTTP 500 error screenshot → <code>Masukin Backlog (Orbit)</code> with automatic attachment carry-over into Saturn, plus Contacts CRM, Reports, Omnichannel Inboxes, and Orbit Bridge destination mapping.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/saturn-mark.svg" width="18" align="absmiddle"> <strong>3. <code>crates/saturn</code> — Saturn Backlog via 1x SSO, Template Center &amp; Terracotta Dock (33s)</strong></summary>
+<summary><img src="docs/brand/saturn-mark.svg" width="18" align="absmiddle"> <strong>3. <code>crates/saturn</code> — 1x SSO Issue, ClickUp-Style Template Center, Sprint Cycles &amp; Modules (14s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.gif" alt="crates/saturn walkthrough: 1x SSO to linked CS issue GS-1 in Saturn Terracotta, ClickUp-style Template Center modal, and floating Theme dock" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.gif" alt="crates/saturn walkthrough: 1x SSO into linked CS issue GS-1, Issues board, ClickUp-style Template Center filter, Sprint Cycles, and Project Modules" width="840">
   </a>
-  <p><em>Shows 0-click SSO entry into the escalated Saturn issue (with carried-over error screenshot &amp; CS link) styled in Saturn Terracotta (<code>#C96E32</code>), browsing the ClickUp-style Template Center, and independent live dock customization.</em></p>
+  <p><em>Shows 0-click 1x SSO entry into escalated issue <code>GS-1</code> (with carried-over error screenshot &amp; Pulsar backlink), Issues Kanban board, browsing ClickUp-style templates by category, Sprint Cycles, and Project Modules.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/mercury-mark.svg" width="18" align="absmiddle"> <strong>4. <code>crates/mercury</code> — Mercury JMAP Webmail, Full-Height Reader &amp; Inline Composer (40s)</strong></summary>
+<summary><img src="docs/brand/mercury-mark.svg" width="18" align="absmiddle"> <strong>4. <code>crates/mercury</code> — Multi-Account JMAP Search, Full-Height Reader &amp; Inline Reply Send (15s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.gif" alt="crates/mercury walkthrough: MailCraft Fluent-2 UI in Mercury Teal, multi-account Unified Inbox, full-height auto-sizing HTML reader, inline reply composer, and theme popover" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.gif" alt="crates/mercury walkthrough: multi-account JMAP inbox, live search, full-height auto-sizing HTML reader, star/pin ribbon actions, and live inline reply send" width="840">
   </a>
-  <p><em>Shows multi-account JMAP Unified Inbox in Mercury Teal (<code>#17859C</code>), opening rich HTML mail inside the full-height auto-sizing sandboxed iframe (zero clipping), replying in the inline reading-pane composer, and live dark/teal switching.</em></p>
+  <p><em>Shows multi-account JMAP Unified Inbox, live header/body search, full-height auto-sizing sandboxed HTML reader (zero clipping), Star &amp; Pin Fluent-2 ribbon actions, and composing + sending an inline reply via JMAP <code>EmailSubmission/set</code>.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/venus-mark.svg" width="18" align="absmiddle"> <strong>5. <code>crates/venus</code> — Venus Web Analytics, Live Overview, Realtime &amp; Gold Settings (27s)</strong></summary>
+<summary><img src="docs/brand/venus-mark.svg" width="18" align="absmiddle"> <strong>5. <code>crates/venus</code> — Portfolio Overview, Custom Events, Sessions, Realtime &amp; Tracking Script (13s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.gif" alt="crates/venus walkthrough: 1x SSO into Copperplate Gold portfolio dashboard, website overview KPIs and multi-day charts, realtime stream, and Venus Theme settings" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.gif" alt="crates/venus walkthrough: 1x SSO portfolio dashboard, website KPIs and breakdowns, Custom Events, Visitor Sessions, Realtime stream, and tracking script settings" width="840">
   </a>
-  <p><em>Shows 1x SSO directly into Copperplate Antique Gold (<code>#C89228</code>) analytics: portfolio KPIs, 12-day traffic chart, Top Pages / Referrers / Environment / Country breakdowns, Realtime live visitor stream, and standalone Venus Theme controls.</em></p>
+  <p><em>Shows 1x SSO into portfolio analytics: website KPIs &amp; Top Pages/Referrers/Environment/Country breakdowns, Custom Events timeline, Visitor Sessions footprints, Realtime active visitor stream, and deployable cookie-free <code>/venus/script.js</code> snippet.</em></p>
 </div>
 </details>
 
