@@ -290,6 +290,11 @@ async fn main() -> anyhow::Result<()> {
         frontend_url: frontend_url.clone(),
     };
 
+    let live_server_secret_key = std::env::var("LIVE_SERVER_SECRET_KEY")
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
+
     let saturn_cfg = saturn::common::Config {
         cookie_secure: frontend_url.starts_with("https://"),
         web_url: frontend_url.clone(),
@@ -297,6 +302,7 @@ async fn main() -> anyhow::Result<()> {
         web_dir: env("SATURN_WEB_DIR", "web/saturn").into(),
         storage_dir: saturn_storage_dir.into(),
         file_size_limit: env("FILE_SIZE_LIMIT", "5242880").parse()?,
+        live_server_secret_key,
     };
     let saturn_state = saturn::common::AppState {
         db: saturn_db.clone(),
@@ -448,6 +454,7 @@ mod tests {
                 web_dir: "web/saturn".into(),
                 storage_dir: "storage/saturn".into(),
                 file_size_limit: 5_242_880,
+                live_server_secret_key: None,
             }),
         };
         let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/mercury".into(), None);

@@ -92,6 +92,8 @@ def map_pulsar(rel: str) -> str | None:
         return "web/pulsar/app/" + rel[len("web/app/"):]
     if rel.startswith("web/public/i18n/"):
         return "web/pulsar/public/i18n/" + rel[len("web/public/i18n/"):]
+    if rel.startswith("web/public/downloads/"):
+        return "web/pulsar/public/downloads/" + rel[len("web/public/downloads/"):]
     if rel in (
         "web/package.json",
         "web/bun.lock",
