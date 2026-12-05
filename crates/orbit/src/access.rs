@@ -46,13 +46,13 @@ impl AppAccess {
 
     pub fn default_path(&self) -> &'static str {
         if self.pulsar {
-            "/pulsar/"
+            "/apps/pulsar/"
         } else if self.saturn {
-            "/saturn/"
+            "/apps/saturn/"
         } else if self.mercury {
-            "/mercury/"
+            "/apps/mercury/"
         } else if self.venus {
-            "/venus/"
+            "/apps/venus/"
         } else {
             "/master/"
         }
@@ -69,6 +69,8 @@ pub struct ImpersonationClaims {
 pub fn routes() -> Router<OrbitState> {
     Router::new()
         .route("/session-bar.js", get(session_bar_js))
+        .route("/tools/veyra-mark.svg", get(tool_veyra_mark))
+        .route("/tools/polaris-mark.svg", get(tool_polaris_mark))
         .route("/admin/meta", get(admin_meta))
         .route("/admin/users", get(list_users).post(create_user))
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
@@ -353,7 +355,7 @@ pub fn forbidden_page(app_name: &str, email: &str) -> Response {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>403 Forbidden · {safe_app} · Orbit</title>
-  <link rel="icon" type="image/svg+xml" href="/pulsar/brand-assets/logo_thumbnail.svg" />
+  <link rel="icon" type="image/svg+xml" href="/apps/pulsar/brand-assets/logo_thumbnail.svg" />
   <style>
     :root {{ color-scheme: light dark; --bg: #F6F5F0; --surface: #FFFFFF; --ink: #131312; --muted: #5F5E58; --line: #E2DFD5; --accent: #2E9B78; --err: #C93A3A; }}
     @media (prefers-color-scheme: dark) {{ :root {{ --bg: #101211; --surface: #181B19; --ink: #F2F0E8; --muted: #A2A096; --line: #2B2F2C; --accent: #45B993; --err: #E46868; }} }}
@@ -386,7 +388,7 @@ pub fn forbidden_page(app_name: &str, email: &str) -> Response {
       try {{ localStorage.removeItem("pulsar.session"); localStorage.removeItem("venus.token"); }} catch (e) {{}}
       fetch("/api/v1/orbit/auth/sign_out", {{ method: "POST", credentials: "include" }})
         .catch(function () {{}})
-        .finally(function () {{ window.location.assign("/pulsar/login"); }});
+        .finally(function () {{ window.location.assign("/apps/pulsar/login"); }});
     }});
   </script>
 </body>
@@ -400,12 +402,50 @@ pub fn forbidden_page(app_name: &str, email: &str) -> Response {
     res
 }
 
+async fn tool_veyra_mark() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=2592000"),
+        ],
+        include_str!("../../../web/tools/veyra-mark.svg"),
+    )
+}
+
+async fn tool_polaris_mark() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=2592000"),
+        ],
+        include_str!("../../../web/tools/polaris-mark.svg"),
+    )
+}
+
 async fn session_bar_js() -> Response {
     const JS: &str = r#"(function () {
   if (window.__orbitSessionBarLoaded) return;
   window.__orbitSessionBarLoaded = true;
 
+  function appendBackPill() {
+    if (!window.location.pathname.startsWith("/tools/")) return;
+    if (document.getElementById("orbit-tool-back-pill")) return;
+    var link = document.createElement("a");
+    link.id = "orbit-tool-back-pill";
+    link.href = "/master/#tools";
+    link.textContent = "← Orbit Tools";
+    link.style.cssText =
+      "position:fixed;right:14px;bottom:14px;z-index:2147482900;" +
+      "display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;" +
+      "background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid rgba(255,255,255,0.22);" +
+      "text-decoration:none;font:600 12px/1 system-ui,-apple-system,sans-serif;" +
+      "box-shadow:0 8px 20px rgba(15,23,42,0.24);backdrop-filter:blur(8px);";
+    if (document.body) document.body.appendChild(link);
+    else document.addEventListener("DOMContentLoaded", function () { document.body.appendChild(link); });
+  }
+
   function renderBanner(me) {
+    appendBackPill();
     if (!me || !me.impersonation || !me.impersonation.active) return;
     if (document.getElementById("orbit-impersonation-bar")) return;
 

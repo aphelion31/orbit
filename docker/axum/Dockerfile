@@ -1,17 +1,17 @@
 # Multi-stage production build for Orbit Axum server (Pulsar CS Desk + Saturn Backlog)
 
 FROM oven/bun:1.4.4-slim AS web-builder
-WORKDIR /app/web/pulsar
-COPY web/pulsar/package.json web/pulsar/bun.lock ./
+WORKDIR /app/web/apps/pulsar
+COPY web/apps/pulsar/package.json web/apps/pulsar/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY web/pulsar .
+COPY web/apps/pulsar .
 RUN bun run typecheck && bun run build
 
 FROM oven/bun:1.4.4-slim AS venus-web-builder
-WORKDIR /app/web/venus
-COPY web/venus/package.json web/venus/bun.lock ./
+WORKDIR /app/web/apps/venus
+COPY web/apps/venus/package.json web/apps/venus/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY web/venus .
+COPY web/apps/venus .
 RUN bun run typecheck && bun run build
 
 FROM rust:1-bookworm AS builder
@@ -22,6 +22,7 @@ WORKDIR /app
 ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
+COPY web/tools web/tools
 RUN --mount=type=cache,target=/usr/local/cargo/registry,id=orbit-cargo-registry \
     --mount=type=cache,target=/usr/local/cargo/git,id=orbit-cargo-git \
     --mount=type=cache,target=/app/target,id=orbit-cargo-target \
@@ -40,18 +41,18 @@ RUN apt-get update \
 
 WORKDIR /srv/orbit
 COPY --from=builder /usr/local/bin/orbit-built /usr/local/bin/orbit
-COPY --from=web-builder /app/web/pulsar/build/client /srv/orbit/web/pulsar/build/client
-COPY --from=venus-web-builder /app/web/venus/build/client /srv/orbit/web/venus/build/client
-COPY web/saturn /srv/orbit/web/saturn
+COPY --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
+COPY --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
+COPY web/apps/saturn /srv/orbit/web/apps/saturn
 RUN install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn \
     && chown -R circleit:circleit /srv/orbit
 
 USER circleit
 ENV HOME=/home/circleit \
     BIND=0.0.0.0:3000 \
-    PULSAR_WEB_DIR=/srv/orbit/web/pulsar/build/client \
-    SATURN_WEB_DIR=/srv/orbit/web/saturn \
-    VENUS_WEB_DIR=/srv/orbit/web/venus/build/client \
+    PULSAR_WEB_DIR=/srv/orbit/web/apps/pulsar/build/client \
+    SATURN_WEB_DIR=/srv/orbit/web/apps/saturn \
+    VENUS_WEB_DIR=/srv/orbit/web/apps/venus/build/client \
     PULSAR_STORAGE_DIR=/data/storage/pulsar \
     SATURN_STORAGE_DIR=/data/storage/saturn \
     RUST_LOG=info,tower_http=warn

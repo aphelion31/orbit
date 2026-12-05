@@ -1629,7 +1629,7 @@ async fn instantiate_template(
         "name": project_name,
         "identifier": identifier,
         "template_id": tpl.id,
-        "url": format!("/saturn/{workspace_slug}/projects/{project_id}/issues"),
+        "url": format!("/apps/saturn/{workspace_slug}/projects/{project_id}/issues"),
         "counts": {
             "states": tpl.states.len(),
             "labels": tpl.labels.len(),

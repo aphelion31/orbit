@@ -444,7 +444,7 @@
       "display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:9999px;" +
       "background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.2);backdrop-filter:blur(8px);text-decoration:none;";
     hubLink.innerHTML =
-      "<img src='/pulsar/brand-assets/logo_thumbnail.svg' alt='Orbit Hub' style='width:24px;height:24px;border-radius:6px;display:block;' />";
+      "<img src='/apps/pulsar/brand-assets/logo_thumbnail.svg' alt='Orbit Hub' style='width:24px;height:24px;border-radius:6px;display:block;' />";
     row.appendChild(templatesBtn);
     row.appendChild(themeBtn);
     row.appendChild(hubLink);
@@ -455,7 +455,7 @@
     var templatesCache = null;
 
     function detectWorkspaceSlug() {
-      var m = window.location.pathname.match(/^\/saturn\/([^/]+)/);
+      var m = window.location.pathname.match(/^\/(?:apps\/)?saturn\/([^/]+)/);
       if (!m) return "";
       var seg = m[1];
       var reserved = { "god-mode": 1, spaces: 1, auth: 1, invitations: 1, profile: 1, onboarding: 1 };
