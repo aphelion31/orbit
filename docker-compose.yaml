@@ -3,6 +3,10 @@ services:
     image: pgvector/pgvector:pg17
     command: ["postgres", "-c", "shared_preload_libraries=pg_stat_statements"]
     restart: unless-stopped
+    init: true
+    mem_limit: 512m
+    security_opt:
+      - no-new-privileges:true
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-orbit}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
@@ -17,12 +21,17 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   axum:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:1.22.1
+    image: orbit-axum:1.22.2
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -76,15 +85,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   mercury:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:1.22.1
+    image: orbit-mercury:1.22.2
     pull_policy: build
     restart: unless-stopped
     init: true
+    mem_limit: 512m
     security_opt:
       - no-new-privileges:true
     depends_on:
@@ -109,12 +124,17 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   nginx:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:1.22.1
+    image: orbit-nginx:1.22.2
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -139,6 +159,11 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pgdata:
