@@ -493,7 +493,7 @@ async fn user_login(
         .append_pair("sso_auth_token", &sso)
         .finish();
     Ok(Json(json!({
-        "url": format!("{}/app/login?{qs}", st.frontend_url.trim_end_matches('/')),
+        "url": format!("{}/master/auth/login?{qs}", st.frontend_url.trim_end_matches('/')),
     })))
 }
 async fn user_token(

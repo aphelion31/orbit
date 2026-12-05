@@ -141,7 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     setUser(null);
     void Promise.all(reqs).finally(() => {
-      window.location.assign("/pulsar/login");
+      window.location.assign("/master/auth/login");
     });
   }, []);
 

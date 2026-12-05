@@ -112,9 +112,12 @@ for p_enc in "master/:%2Fmaster%2F" "apps/mercury/:%2Fapps%2Fmercury%2F" "apps/s
   p="${p_enc%%:*}"
   enc="${p_enc#*:}"
   ANON_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/$p")
-  [[ "$ANON_LOC" =~ ^30[237]\ (${BASE}/apps/pulsar/login\?next=${enc}|/apps/pulsar/login\?next=${enc})$ ]] || fail "Expected 30x -> /apps/pulsar/login?next=$enc on anon GET /$p, got: $ANON_LOC"
+  [[ "$ANON_LOC" =~ ^30[237]\ (${BASE}/master/auth/login\?next=${enc}|/master/auth/login\?next=${enc})$ ]] || fail "Expected 30x -> /master/auth/login?next=$enc on anon GET /$p, got: $ANON_LOC"
   curl -sI "$BASE/$p" | grep -qi "^cache-control:.*no-store" || fail "GET /$p missing Cache-Control: no-store"
 done
+curl -sf "$BASE/master/auth/login" | grep -q "Unified Workspace SSO" || fail "GET /master/auth/login missing Orbit SSO HTML"
+LEGACY_LOGIN_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/apps/pulsar/login?next=%2Fmaster%2F")
+[[ "$LEGACY_LOGIN_LOC" =~ ^30[237]\ (${BASE}/master/auth/login\?next=%2Fmaster%2F|/master/auth/login\?next=%2Fmaster%2F)$ ]] || fail "Expected /apps/pulsar/login redirect to /master/auth/login, got: $LEGACY_LOGIN_LOC"
 for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
   ANON_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE$api_p")
   [[ "$ANON_CODE" == "401" ]] || fail "Expected 401 on anon GET $api_p, got: $ANON_CODE"

@@ -1684,7 +1684,7 @@ pub async fn google_omniauth_start(State(st): State<AppState>) -> Response {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     else {
-        return Redirect::to(&format!("{base}/app/login?error=omniauth_not_configured"))
+        return Redirect::to(&format!("{base}/master/auth/login?error=omniauth_not_configured"))
             .into_response();
     };
     let auth_url = std::env::var("GOOGLE_OAUTH_AUTH_URL")
@@ -1713,7 +1713,7 @@ pub async fn google_omniauth_callback(
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
-    let fail = |code: &str| Redirect::to(&format!("{base}/app/login?error={code}")).into_response();
+    let fail = |code: &str| Redirect::to(&format!("{base}/master/auth/login?error={code}")).into_response();
 
     if params.contains_key("error") {
         return fail("omniauth_denied");
@@ -1820,7 +1820,7 @@ pub async fn google_omniauth_callback(
         .append_pair("email", &email)
         .append_pair("sso_auth_token", &sso)
         .finish();
-    Redirect::to(&format!("{base}/apps/pulsar/login?{qs}")).into_response()
+    Redirect::to(&format!("{base}/master/auth/login?{qs}")).into_response()
 }
 
 #[cfg(test)]

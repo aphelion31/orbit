@@ -81,9 +81,13 @@ async fn master_hub(State(st): State<OrbitState>, headers: axum::http::HeaderMap
     let res = if auth_bridge::authenticate_browser_session(&st, &headers).await.is_some() {
         axum::response::Html(include_str!("master.html")).into_response()
     } else {
-        axum::response::Redirect::to("/apps/pulsar/login?next=%2Fmaster%2F").into_response()
+        axum::response::Redirect::to("/master/auth/login?next=%2Fmaster%2F").into_response()
     };
     no_store_private(res)
+}
+
+async fn master_auth() -> Response {
+    no_store_private(axum::response::Html(include_str!("auth.html")).into_response())
 }
 
 async fn require_orbit_auth(
@@ -101,10 +105,40 @@ async fn require_orbit_auth(
     let login_redirect = |next_target: &str| {
         let encoded = mercury::jmap::percent_encode(next_target);
         no_store_private(
-            axum::response::Redirect::to(&format!("/apps/pulsar/login?next={encoded}")).into_response(),
+            axum::response::Redirect::to(&format!("/master/auth/login?next={encoded}")).into_response(),
         )
     };
     let forbidden_json = || no_store_private(pulsar::common::ApiError::forbidden().into_response());
+
+    if path == "/master/auth" || path.starts_with("/master/auth/") {
+        return next.run(req).await;
+    }
+
+    if matches!(
+        path.as_str(),
+        "/apps/pulsar/login" | "/apps/pulsar/login/" | "/pulsar/login" | "/pulsar/login/"
+    ) {
+        let mut target = "/master/auth/login".to_string();
+        if let Some(q) = req.uri().query() {
+            target.push('?');
+            target.push_str(q);
+        }
+        return no_store_private(axum::response::Redirect::to(&target).into_response());
+    }
+    if matches!(
+        path.as_str(),
+        "/apps/pulsar/login/sso"
+            | "/apps/pulsar/login/sso/"
+            | "/pulsar/login/sso"
+            | "/pulsar/login/sso/"
+    ) {
+        let mut target = "/master/auth/sso".to_string();
+        if let Some(q) = req.uri().query() {
+            target.push('?');
+            target.push_str(q);
+        }
+        return no_store_private(axum::response::Redirect::to(&target).into_response());
+    }
 
     let is_veyra_tool = path == "/tools/veyra" || path.starts_with("/tools/veyra/");
     if is_veyra_tool {
@@ -434,6 +468,12 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/", get(|| async { axum::response::Redirect::temporary("/master/") }))
         .route("/master", get(|| async { axum::response::Redirect::to("/master/") }))
         .route("/master/", get(master_hub))
+        .route(
+            "/master/auth",
+            get(|| async { axum::response::Redirect::to("/master/auth/login") }),
+        )
+        .route("/master/auth/", get(master_auth))
+        .route("/master/auth/{*rest}", get(master_auth))
         .route("/health", get(health))
         .route("/ready", get(health))
         .route("/favicon.ico", get(favicon_ico))
@@ -855,7 +895,7 @@ mod tests {
             res.headers()
                 .get(axum::http::header::LOCATION)
                 .and_then(|v| v.to_str().ok()),
-            Some("/apps/pulsar/login?next=%2Fmaster%2F")
+            Some("/master/auth/login?next=%2Fmaster%2F")
         );
         assert_eq!(
             res.headers()
@@ -893,17 +933,18 @@ mod tests {
         });
 
         for (path, expected_loc) in [
-            ("/master/", "location: /apps/pulsar/login?next=%2fmaster%2f"),
-            ("/apps/mercury/", "location: /apps/pulsar/login?next=%2fapps%2fmercury%2f"),
-            ("/apps/saturn/", "location: /apps/pulsar/login?next=%2fapps%2fsaturn%2f"),
+            ("/master/", "location: /master/auth/login?next=%2fmaster%2f"),
+            ("/apps/mercury/", "location: /master/auth/login?next=%2fapps%2fmercury%2f"),
+            ("/apps/saturn/", "location: /master/auth/login?next=%2fapps%2fsaturn%2f"),
             (
                 "/apps/saturn/orbitco/projects/",
-                "location: /apps/pulsar/login?next=%2fapps%2fsaturn%2forbitco%2fprojects%2f",
+                "location: /master/auth/login?next=%2fapps%2fsaturn%2forbitco%2fprojects%2f",
             ),
-            ("/apps/venus/", "location: /apps/pulsar/login?next=%2fapps%2fvenus%2f"),
-            ("/apps/venus/dashboard", "location: /apps/pulsar/login?next=%2fapps%2fvenus%2fdashboard"),
-            ("/tools/veyra/", "location: /apps/pulsar/login?next=%2ftools%2fveyra%2f"),
-            ("/tools/polaris/", "location: /apps/pulsar/login?next=%2ftools%2fpolaris%2f"),
+            ("/apps/venus/", "location: /master/auth/login?next=%2fapps%2fvenus%2f"),
+            ("/apps/venus/dashboard", "location: /master/auth/login?next=%2fapps%2fvenus%2fdashboard"),
+            ("/tools/veyra/", "location: /master/auth/login?next=%2ftools%2fveyra%2f"),
+            ("/tools/polaris/", "location: /master/auth/login?next=%2ftools%2fpolaris%2f"),
+            ("/apps/pulsar/login?next=%2Fmaster%2F", "location: /master/auth/login?next=%2fmaster%2f"),
         ] {
             let resp = raw_http_get(addr, path).await;
             let lower = resp.to_ascii_lowercase();
@@ -926,6 +967,10 @@ mod tests {
             let resp = raw_http_get(addr, api_path).await;
             assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
         }
+
+        let auth_resp = raw_http_get(addr, "/master/auth/login").await;
+        assert!(auth_resp.starts_with("HTTP/1.1 200 "), "resp={auth_resp}");
+        assert!(auth_resp.contains("Unified Workspace SSO"));
 
         for s_path in ["/apps/venus/script.js", "/venus/script.js"] {
             let script_resp = raw_http_get(addr, s_path).await;

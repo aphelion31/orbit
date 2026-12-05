@@ -57,7 +57,7 @@ export default function Shell() {
 
   useEffect(() => {
     if (!loading && !user) {
-      window.location.assign("/pulsar/login?next=%2Fvenus%2F");
+      window.location.assign("/master/auth/login?next=%2Fapps%2Fvenus%2F");
     }
   }, [loading, user]);
 
