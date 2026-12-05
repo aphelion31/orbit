@@ -1,3 +1,4 @@
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -11,7 +12,7 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use hmac::{Hmac, Mac};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::Sha256;
 use tokio::sync::RwLock;
@@ -37,9 +38,34 @@ struct OrbitSsoTicket<'a> {
     nonce: String,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct VeyraIpIntel {
+    pub ip: String,
+    pub country: Option<String>,
+    pub country_code: Option<String>,
+    pub city: Option<String>,
+    pub subdivision: Option<String>,
+    pub latitude: Option<f64>,
+    pub longitude: Option<f64>,
+    pub time_zone: Option<String>,
+    pub asn: Option<String>,
+    pub asn_org: Option<String>,
+    pub asn_type: Option<String>,
+    pub is_vpn: bool,
+    pub is_proxy: bool,
+    pub is_tor: bool,
+    pub is_hosting: bool,
+    pub is_abuser: bool,
+    pub is_icloud_relay: bool,
+    pub is_satellite: bool,
+    pub is_bogon: bool,
+    pub source: Option<String>,
+}
+
 pub struct VeyraConfig {
     pub base_url: Option<String>,
     pub sso_secret: Option<String>,
+    pub api_key: Option<String>,
     pub fallback_version: String,
     http: reqwest::Client,
     version_cache: RwLock<Option<(Instant, String)>>,
@@ -49,6 +75,7 @@ impl VeyraConfig {
     pub fn from_env() -> Self {
         let base_url = opt_env("VEYRA_BASE_URL").map(|s| s.trim_end_matches('/').to_string());
         let sso_secret = opt_env("VEYRA_SSO_SECRET").or_else(|| opt_env("ORBIT_SSO_SECRET"));
+        let api_key = opt_env("VEYRA_API_KEY");
         let fallback_version =
             opt_env("VEYRA_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let http = reqwest::Client::builder()
@@ -59,6 +86,7 @@ impl VeyraConfig {
         Self {
             base_url,
             sso_secret,
+            api_key,
             fallback_version,
             http,
             version_cache: RwLock::new(None),
@@ -100,6 +128,234 @@ impl VeyraConfig {
     pub fn mint_superadmin_ticket(&self, email: &str, name: &str) -> Option<String> {
         let secret = self.sso_secret.as_deref()?;
         mint_ticket_with_secret(secret, email, name, chrono::Utc::now().timestamp() + 60)
+    }
+
+    pub async fn lookup_ip(&self, ip_raw: &str) -> Option<VeyraIpIntel> {
+        let addr: IpAddr = ip_raw.trim().parse().ok()?;
+        let canonical = addr.to_string();
+        if is_local_or_private_ip(addr) {
+            return Some(VeyraIpIntel {
+                ip: canonical,
+                is_bogon: true,
+                source: Some("local".to_string()),
+                ..Default::default()
+            });
+        }
+        let base = self.base_url.as_deref()?;
+        let url = format!("{base}/api/lookup/{canonical}");
+        let mut req = self
+            .http
+            .get(&url)
+            .header("x-veyra-proxy", proxy_header_value(true));
+        if let Some(ticket) = self.mint_superadmin_ticket("orbit-audit@internal", "Orbit Audit") {
+            req = req.header("x-orbit-superadmin", ticket);
+        }
+        if let Some(key) = self.api_key.as_deref() {
+            req = req.header("x-api-key", key);
+        }
+
+        match tokio::time::timeout(Duration::from_millis(1800), req.send()).await {
+            Ok(Ok(resp)) if resp.status().is_success() => {
+                let source = resp
+                    .headers()
+                    .get("x-veyra-source")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_string);
+                let bytes = resp.bytes().await.ok()?;
+                let val = serde_json::from_slice::<Value>(&bytes).ok()?;
+                Some(parse_lookup_response(&val, &canonical, source))
+            }
+            Ok(Ok(resp)) => {
+                tracing::debug!(status = %resp.status(), ip = %canonical, "veyra lookup non-2xx");
+                None
+            }
+            Ok(Err(err)) => {
+                tracing::debug!(error = %err, ip = %canonical, "veyra lookup error");
+                None
+            }
+            Err(_) => {
+                tracing::debug!(ip = %canonical, "veyra lookup timed out");
+                None
+            }
+        }
+    }
+
+    pub async fn probe_db_status(&self) -> Value {
+        let db_name = opt_env("VEYRA_DB_NAME").unwrap_or_else(|| "db_veyra".to_string());
+        let Some(base) = self.base_url.as_deref() else {
+            return json!({
+                "key": "veyra",
+                "name": db_name,
+                "app": "Veyra · GeoIP",
+                "engine": "PostgreSQL + MMDB",
+                "status": "unavailable",
+                "size_bytes": Value::Null,
+                "size_pretty": Value::Null,
+                "tables": 3,
+                "extensions": ["mmdb", "sqlite-cache"],
+                "detail": "VEYRA_BASE_URL not configured",
+                "latency_ms": Value::Null,
+            });
+        };
+
+        let started = Instant::now();
+        let mut stats_req = self
+            .http
+            .get(format!("{base}/stats"))
+            .header("x-veyra-proxy", proxy_header_value(true));
+        if let Some(ticket) = self.mint_superadmin_ticket("orbit-hub@internal", "Orbit Hub") {
+            stats_req = stats_req.header("x-orbit-superadmin", ticket);
+        }
+
+        if let Ok(Ok(resp)) =
+            tokio::time::timeout(Duration::from_millis(1500), stats_req.send()).await
+            && resp.status().is_success()
+            && let Ok(bytes) = resp.bytes().await
+            && let Ok(val) = serde_json::from_slice::<Value>(&bytes)
+        {
+            let elapsed = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+            let dbs = &val["dbs"];
+            let mmdb_keys = [
+                "city_loaded",
+                "ip2location_bin_loaded",
+                "fallback_city_loaded",
+                "country_loaded",
+                "asn_loaded",
+                "openasn_loaded",
+            ];
+            let loaded_mmdb = mmdb_keys
+                .iter()
+                .filter(|k| dbs.get(**k).and_then(Value::as_bool).unwrap_or(false))
+                .count();
+            let cache_entries = val
+                .get("cache_entries")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            return json!({
+                "key": "veyra",
+                "name": db_name,
+                "app": "Veyra · GeoIP",
+                "engine": "PostgreSQL + MMDB",
+                "status": "ok",
+                "size_bytes": Value::Null,
+                "size_pretty": format!("{loaded_mmdb}/6 MMDB"),
+                "tables": 3,
+                "extensions": ["mmdb", "sqlite-cache"],
+                "detail": format!("auth/tokens PG · {loaded_mmdb}/6 MMDB · {cache_entries} cache"),
+                "latency_ms": elapsed,
+            });
+        }
+
+        let health_started = Instant::now();
+        let health_ok = matches!(
+            tokio::time::timeout(
+                Duration::from_millis(1200),
+                self.http.get(format!("{base}/health")).send(),
+            )
+            .await,
+            Ok(Ok(resp)) if resp.status().is_success()
+        );
+        let elapsed = health_started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        if health_ok {
+            json!({
+                "key": "veyra",
+                "name": db_name,
+                "app": "Veyra · GeoIP",
+                "engine": "PostgreSQL + MMDB",
+                "status": "ok",
+                "size_bytes": Value::Null,
+                "size_pretty": "PostgreSQL",
+                "tables": 3,
+                "extensions": ["mmdb", "sqlite-cache"],
+                "detail": "auth/tokens PG · /health OK",
+                "latency_ms": elapsed,
+            })
+        } else {
+            json!({
+                "key": "veyra",
+                "name": db_name,
+                "app": "Veyra · GeoIP",
+                "engine": "PostgreSQL + MMDB",
+                "status": "unavailable",
+                "size_bytes": Value::Null,
+                "size_pretty": Value::Null,
+                "tables": 3,
+                "extensions": ["mmdb", "sqlite-cache"],
+                "detail": "veyra upstream unreachable",
+                "latency_ms": Value::Null,
+            })
+        }
+    }
+}
+
+pub fn is_local_or_private_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => {
+            let octets = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || v4.is_broadcast()
+                || v4.is_documentation()
+                || v4.is_unspecified()
+                || (octets[0] == 100 && (octets[1] & 0b1100_0000) == 64)
+        }
+        IpAddr::V6(v6) => {
+            let seg0 = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (seg0 & 0xfe00) == 0xfc00
+                || (seg0 & 0xffc0) == 0xfe80
+                || v6.to_ipv4_mapped()
+                    .is_some_and(|v4| is_local_or_private_ip(IpAddr::V4(v4)))
+        }
+    }
+}
+
+fn non_empty_str(val: &Value) -> Option<String> {
+    val.as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+}
+
+pub fn parse_lookup_response(val: &Value, fallback_ip: &str, source: Option<String>) -> VeyraIpIntel {
+    let ip = non_empty_str(&val["ip"]).unwrap_or_else(|| fallback_ip.to_string());
+    let privacy = &val["privacy"];
+    let asn_obj = &val["asn"];
+    let company_obj = &val["company"];
+
+    VeyraIpIntel {
+        ip,
+        country: non_empty_str(&val["country"]),
+        country_code: non_empty_str(&val["country_code"]),
+        city: non_empty_str(&val["city"]),
+        subdivision: non_empty_str(&val["subdivision"]),
+        latitude: val["latitude"].as_f64(),
+        longitude: val["longitude"].as_f64(),
+        time_zone: non_empty_str(&val["time_zone"]),
+        asn: non_empty_str(&asn_obj["asn"]),
+        asn_org: non_empty_str(&asn_obj["name"]).or_else(|| non_empty_str(&company_obj["name"])),
+        asn_type: non_empty_str(&asn_obj["type"]).or_else(|| non_empty_str(&company_obj["type"])),
+        is_vpn: privacy["is_vpn"].as_bool().unwrap_or(false),
+        is_proxy: privacy["is_proxy"].as_bool().unwrap_or(false),
+        is_tor: privacy["is_tor"].as_bool().unwrap_or(false),
+        is_hosting: privacy["is_hosting"].as_bool().unwrap_or(false),
+        is_abuser: privacy["is_abuser"].as_bool().unwrap_or(false),
+        is_icloud_relay: privacy["is_icloud_relay"].as_bool().unwrap_or(false),
+        is_satellite: val["is_satellite"].as_bool().unwrap_or(false),
+        is_bogon: privacy["is_bogon"].as_bool().unwrap_or(false),
+        source,
+    }
+}
+
+pub fn proxy_header_value(is_orbit_superadmin: bool) -> &'static str {
+    if is_orbit_superadmin {
+        "orbit"
+    } else {
+        "external"
     }
 }
 
@@ -219,7 +475,11 @@ async fn proxy_path(
     Path(rest): Path<String>,
     req: Request,
 ) -> Response {
-    let target_path = if rest.trim_matches('/').is_empty() {
+    let trimmed = rest.trim_matches('/');
+    if actor.is_some() && trimmed == "login" {
+        return Redirect::to("/tools/veyra/").into_response();
+    }
+    let target_path = if trimmed.is_empty() {
         "/ui".to_string()
     } else {
         format!("/{rest}")
@@ -263,7 +523,7 @@ async fn forward(
     req_builder = copy_request_headers(&parts.headers, req_builder);
     req_builder = req_builder
         .header("accept-encoding", "identity")
-        .header("x-veyra-proxy", "external");
+        .header("x-veyra-proxy", proxy_header_value(is_orbit_superadmin));
 
     if let Some(a) = actor
         && let Some(ticket) = cfg.mint_superadmin_ticket(&a.email, &a.name)
@@ -482,11 +742,77 @@ mod tests {
             None,
             &HeaderMap::new()
         ));
+        assert_eq!(proxy_header_value(true), "orbit");
+        assert_eq!(proxy_header_value(false), "external");
         assert!(!is_external_api_or_auth_request(
             &axum::http::Method::GET,
             "/tools/veyra/",
             None,
             &HeaderMap::new()
         ));
+    }
+
+    #[test]
+    fn parses_veyra_lookup_and_classifies_local_ips() {
+        assert!(is_local_or_private_ip("127.0.0.1".parse().unwrap()));
+        assert!(is_local_or_private_ip("10.0.1.5".parse().unwrap()));
+        assert!(is_local_or_private_ip("172.18.0.4".parse().unwrap()));
+        assert!(is_local_or_private_ip("192.168.1.1".parse().unwrap()));
+        assert!(is_local_or_private_ip("100.64.12.1".parse().unwrap()));
+        assert!(is_local_or_private_ip("::1".parse().unwrap()));
+        assert!(is_local_or_private_ip("fd00::1".parse().unwrap()));
+        assert!(is_local_or_private_ip("fe80::1".parse().unwrap()));
+        assert!(is_local_or_private_ip("::ffff:10.10.0.1".parse().unwrap()));
+        assert!(!is_local_or_private_ip("8.8.8.8".parse().unwrap()));
+        assert!(!is_local_or_private_ip("2606:4700:4700::1111".parse().unwrap()));
+
+        let full = json!({
+            "ip": "8.8.8.8",
+            "country": "United States",
+            "country_code": "US",
+            "city": "Mountain View",
+            "subdivision": "California",
+            "latitude": 37.386,
+            "longitude": -122.0838,
+            "time_zone": "America/Los_Angeles",
+            "is_satellite": false,
+            "asn": {
+                "asn": "AS15169",
+                "name": "Google LLC",
+                "type": "hosting"
+            },
+            "privacy": {
+                "is_vpn": false,
+                "is_proxy": false,
+                "is_tor": false,
+                "is_hosting": true,
+                "is_abuser": false,
+                "is_icloud_relay": false,
+                "is_bogon": false
+            }
+        });
+        let intel = parse_lookup_response(&full, "8.8.8.8", Some("cache".to_string()));
+        assert_eq!(intel.country_code.as_deref(), Some("US"));
+        assert_eq!(intel.city.as_deref(), Some("Mountain View"));
+        assert_eq!(intel.asn.as_deref(), Some("AS15169"));
+        assert_eq!(intel.asn_org.as_deref(), Some("Google LLC"));
+        assert_eq!(intel.asn_type.as_deref(), Some("hosting"));
+        assert!(intel.is_hosting);
+        assert!(!intel.is_vpn);
+        assert_eq!(intel.source.as_deref(), Some("cache"));
+
+        let fallback = json!({
+            "country": "Indonesia",
+            "country_code": "ID",
+            "company": {
+                "name": "PT Telkom Indonesia",
+                "type": "isp"
+            }
+        });
+        let intel_fb = parse_lookup_response(&fallback, "36.80.1.2", Some("mmdb".to_string()));
+        assert_eq!(intel_fb.ip, "36.80.1.2");
+        assert_eq!(intel_fb.asn_org.as_deref(), Some("PT Telkom Indonesia"));
+        assert_eq!(intel_fb.asn_type.as_deref(), Some("isp"));
+        assert_eq!(intel_fb.source.as_deref(), Some("mmdb"));
     }
 }

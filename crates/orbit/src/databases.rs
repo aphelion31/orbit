@@ -328,12 +328,37 @@ pub(crate) async fn get_databases(
 
     let size_map: HashMap<String, (i64, String)> = rows.into_iter().map(|(n, b, p)| (n, (b, p))).collect();
 
-    let (p_probe, s_probe, m_probe, v_probe) = tokio::join!(
+    let veyra_fut = async {
+        if st.veyra.is_configured() {
+            Some(st.veyra.probe_db_status().await)
+        } else {
+            None
+        }
+    };
+    let polaris_fut = async {
+        if st.polaris.is_configured() {
+            Some(st.polaris.probe_db_status().await)
+        } else {
+            None
+        }
+    };
+
+    let (p_probe, s_probe, m_probe, v_probe, veyra_db, polaris_db) = tokio::join!(
         probe_pool(Some(&st.pulsar.db), size_map.contains_key(&st.db_meta.pulsar_name)),
         probe_pool(Some(&st.saturn.db), size_map.contains_key(&st.db_meta.saturn_name)),
         probe_pool(st.mercury.db.as_ref(), size_map.contains_key(&st.db_meta.mercury_name)),
         probe_pool(Some(&st.venus.db), size_map.contains_key(&st.db_meta.venus_name)),
+        veyra_fut,
+        polaris_fut,
     );
+
+    let mut tool_databases = Vec::new();
+    if let Some(v) = veyra_db {
+        tool_databases.push(v);
+    }
+    if let Some(p) = polaris_db {
+        tool_databases.push(p);
+    }
 
     let entries = [
         ("pulsar", "Pulsar · CS Desk", &st.db_meta.pulsar_name, p_probe),
@@ -357,6 +382,7 @@ pub(crate) async fn get_databases(
             "key": key,
             "name": db_name,
             "app": app,
+            "engine": "PostgreSQL",
             "status": probe.status,
             "size_bytes": size_bytes,
             "size_pretty": size_pretty,
@@ -377,6 +403,7 @@ pub(crate) async fn get_databases(
             "name": user.name,
         },
         "databases": databases,
+        "tool_databases": tool_databases,
     }))
     .into_response();
     let hdrs = res.headers_mut();

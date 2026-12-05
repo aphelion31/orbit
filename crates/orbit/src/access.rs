@@ -523,7 +523,7 @@ async fn session_bar_js() -> Response {
     res
 }
 
-async fn require_superadmin(
+pub(crate) async fn require_superadmin(
     st: &OrbitState,
     parts: &mut Parts,
 ) -> Result<auth_bridge::OrbitSessionUser, pulsar::common::ApiError> {
@@ -1143,6 +1143,24 @@ async fn impersonate_user(
     if let Some(imp_val) = set_impersonator_cookie(&st, &claims) {
         headers.append(header::SET_COOKIE, imp_val);
     }
+
+    crate::login_logs::spawn_record(
+        st.clone(),
+        crate::login_logs::LoginLogInput {
+            email: actor.email.clone(),
+            user_name: Some(actor.name.clone()),
+            event: "impersonate",
+            method: "impersonate",
+            status_code: 200,
+            reason: None,
+            ip_address: crate::login_logs::extract_client_ip(&parts.headers),
+            user_agent: crate::login_logs::extract_user_agent(&parts.headers),
+            meta: json!({
+                "target_email": target_email.to_ascii_lowercase(),
+                "target_id": id,
+            }),
+        },
+    );
 
     Ok((
         headers,
