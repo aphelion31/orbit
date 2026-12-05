@@ -802,11 +802,13 @@ pub async fn provision_and_issue_sso_token(
     state: &AppState,
     email: &str,
     display_name: &str,
+    role: &str,
 ) -> Result<(String, AuthUser), ApiError> {
     let username = email.trim().to_lowercase();
     if username.is_empty() {
         return Err(ApiError::bad_request("User email is required for SSO"));
     }
+    let effective_role = if is_valid_user_role(role) { role } else { ROLE_USER };
 
     let existing = sqlx::query_as::<_, DbUserAuthRow>(
         r#"
@@ -821,7 +823,17 @@ pub async fn provision_and_issue_sso_token(
     .await?;
 
     let row = match existing {
-        Some(r) => r,
+        Some(mut r) => {
+            if r.role != effective_role {
+                sqlx::query(r#"UPDATE "user" SET "role" = $1, "updated_at" = now() WHERE user_id = $2"#)
+                    .bind(effective_role)
+                    .bind(r.user_id)
+                    .execute(&state.db)
+                    .await?;
+                r.role = effective_role.to_string();
+            }
+            r
+        }
         None => {
             let random_pw = format!("{}Aa1!", Uuid::new_v4().simple());
             let hash = crypto::hash_password(&random_pw).map_err(|e| ApiError::server_error(e.to_string()))?;
@@ -830,9 +842,10 @@ pub async fn provision_and_issue_sso_token(
             sqlx::query_as::<_, DbUserAuthRow>(
                 r#"
                 INSERT INTO "user" ("user_id", "username", "password", "role", "display_name")
-                VALUES ($1, $2, $3, 'admin', $4)
+                VALUES ($1, $2, $3, $4, $5)
                 ON CONFLICT ("username") DO UPDATE
                 SET "deleted_at" = NULL,
+                    "role" = EXCLUDED."role",
                     "display_name" = COALESCE(EXCLUDED."display_name", "user"."display_name"),
                     "updated_at" = now()
                 RETURNING user_id, username, password, role, logo_url, display_name, two_factor_required, created_at
@@ -841,6 +854,7 @@ pub async fn provision_and_issue_sso_token(
             .bind(new_id)
             .bind(&username)
             .bind(&hash)
+            .bind(effective_role)
             .bind(disp)
             .fetch_one(&state.db)
             .await?

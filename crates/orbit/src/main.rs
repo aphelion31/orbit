@@ -1,3 +1,4 @@
+mod access;
 mod auth_bridge;
 mod bridge;
 mod databases;
@@ -91,11 +92,25 @@ async fn require_orbit_auth(
     next: middleware::Next,
 ) -> Response {
     let path = req.uri().path().to_owned();
+    let method = req.method().clone();
+    let full_next = req
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_owned())
+        .unwrap_or_else(|| path.clone());
+    let login_redirect = |next_target: &str| {
+        let encoded = mercury::jmap::percent_encode(next_target);
+        no_store_private(axum::response::Redirect::to(&format!("/pulsar/login?next={encoded}")).into_response())
+    };
+    let forbidden_json = || no_store_private(pulsar::common::ApiError::forbidden().into_response());
+
     let is_mercury_spa = path == "/mercury" || path.starts_with("/mercury/");
     let is_saturn_spa = (path == "/saturn" || path.starts_with("/saturn/"))
         && !path.starts_with("/saturn/assets/")
         && !path.starts_with("/saturn/icons/")
         && !path.starts_with("/saturn/favicon/");
+    let is_god_mode_spa = (path == "/god-mode" || path.starts_with("/god-mode/"))
+        && !path.starts_with("/god-mode/assets/");
     let is_venus_spa = (path == "/venus" || path.starts_with("/venus/"))
         && !path.starts_with("/venus/assets/")
         && !path.starts_with("/venus/api/")
@@ -115,27 +130,127 @@ async fn require_orbit_auth(
                 | "/venus/ready"
         );
 
-    if is_mercury_spa || is_saturn_spa || is_venus_spa {
-        if auth_bridge::authenticate_browser_session(&st, req.headers())
-            .await
-            .is_none()
-        {
-            let full_next = req.uri().path_and_query().map(|pq| pq.as_str()).unwrap_or(&path);
-            let encoded = mercury::jmap::percent_encode(full_next);
-            return no_store_private(
-                axum::response::Redirect::to(&format!("/pulsar/login?next={encoded}")).into_response(),
-            );
+    if is_mercury_spa || is_saturn_spa || is_god_mode_spa || is_venus_spa {
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        if is_mercury_spa && !acc.mercury {
+            return access::forbidden_page("Mercury", &user.email);
+        }
+        if is_saturn_spa && !acc.saturn {
+            return access::forbidden_page("Saturn", &user.email);
+        }
+        if is_god_mode_spa && !acc.is_superadmin {
+            return access::forbidden_page("Saturn God Mode", &user.email);
+        }
+        if is_venus_spa && !acc.venus {
+            return access::forbidden_page("Venus", &user.email);
         }
         return no_store_private(next.run(req).await);
     }
 
-    if path.starts_with("/api/v1/mercury/") {
-        let (mut parts, body) = req.into_parts();
-        if auth_bridge::authenticate_request(&st, &mut parts).await.is_none() {
-            return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+    let is_pulsar_super_admin_page = (path == "/pulsar/super_admin" || path.starts_with("/pulsar/super_admin/"))
+        && !path.starts_with("/pulsar/super_admin/sign_in");
+    let is_pulsar_spa = (path == "/pulsar" || path.starts_with("/pulsar/"))
+        && !is_pulsar_super_admin_page
+        && !path.starts_with("/pulsar/super_admin")
+        && !path.starts_with("/pulsar/login")
+        && !path.starts_with("/pulsar/auth/")
+        && !path.starts_with("/pulsar/assets/")
+        && !path.starts_with("/pulsar/brand-assets/")
+        && !path.starts_with("/pulsar/fonts/")
+        && !path.starts_with("/pulsar/i18n/")
+        && !path.starts_with("/pulsar/widget")
+        && !path.starts_with("/pulsar/hc/")
+        && !path.starts_with("/pulsar/survey/")
+        && !path.starts_with("/pulsar/installation/")
+        && !matches!(
+            path.as_str(),
+            "/pulsar/favicon.ico"
+                | "/pulsar/favicon-32x32.png"
+                | "/pulsar/apple-touch-icon.png"
+                | "/pulsar/favicon.svg"
+                | "/pulsar/sdk.js"
+        );
+
+    if is_pulsar_super_admin_page || is_pulsar_spa {
+        if let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if is_pulsar_super_admin_page && !acc.is_superadmin {
+                return access::forbidden_page("Pulsar SuperAdmin", &user.email);
+            }
+            if is_pulsar_spa && !acc.pulsar {
+                return access::forbidden_page("Pulsar", &user.email);
+            }
         }
+        return next.run(req).await;
+    }
+
+    if path.starts_with("/api/v1/mercury/") || path == "/.well-known/jmap" || path.starts_with("/jmap/") {
+        let (mut parts, body) = req.into_parts();
+        let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await else {
+            return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        if !acc.mercury {
+            return forbidden_json();
+        }
+        parts.extensions.insert(mercury::MercuryOwner {
+            email: user.email.to_ascii_lowercase(),
+            is_superadmin: acc.is_superadmin,
+        });
         let req = axum::http::Request::from_parts(parts, body);
         return no_store_private(next.run(req).await);
+    }
+
+    let is_saturn_api = (path.starts_with("/api/workspaces/") && !path.starts_with("/api/public/"))
+        || path.starts_with("/api/users/")
+        || path == "/api/v1/orbit/templates/apply";
+    if is_saturn_api {
+        let (parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_browser_session(&st, &parts.headers).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.saturn {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
+    }
+
+    let is_pulsar_api = ((path.starts_with("/api/v1/accounts/") || path.starts_with("/api/v2/accounts/"))
+        && !(method == axum::http::Method::POST && matches!(path.as_str(), "/api/v1/accounts" | "/api/v2/accounts")))
+        || path.starts_with("/api/v1/orbit/accounts/");
+    if is_pulsar_api {
+        let (mut parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.pulsar {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
+    }
+
+    let is_venus_api = path.starts_with("/venus/api/")
+        && !matches!(
+            path.as_str(),
+            "/venus/api/send" | "/venus/api/config" | "/venus/api/heartbeat"
+        )
+        && !path.starts_with("/venus/api/auth/")
+        && !path.starts_with("/venus/api/share/");
+    if is_venus_api {
+        let (mut parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.venus {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
     }
 
     next.run(req).await
@@ -191,7 +306,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
         .nest("/api/v1/orbit/templates", templates::routes())
-        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()))
+        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()).merge(access::routes()))
         .with_state(state.clone());
 
     let venus_router = Router::new()
@@ -289,6 +404,7 @@ async fn main() -> anyhow::Result<()> {
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
     mercury::ensure_vault_schema(&pulsar_db).await?;
+    access::ensure_schema(&pulsar_db).await?;
     venus::migrate(&venus_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
@@ -385,10 +501,19 @@ async fn main() -> anyhow::Result<()> {
         Some("seed") => {
             let seed_args = &args[2..];
             pulsar::seed::run(&pulsar_db, seed_args).await?;
+            let seed_email = seed_args.first().map(String::as_str).unwrap_or("admin@orbit.local");
+            sqlx::query(
+                "UPDATE users SET \"type\" = 'SuperAdmin', approval_status = 'approved', confirmed_at = COALESCE(confirmed_at, now())
+                 WHERE lower(email) = lower($1) AND provider = 'email'",
+            )
+            .bind(seed_email)
+            .execute(&pulsar_db)
+            .await?;
+            access::ensure_schema(&pulsar_db).await?;
             saturn::users::seed(&saturn_state, seed_args).await?;
             venus::seed_admin(
                 &venus_db,
-                seed_args.first().map(String::as_str).unwrap_or("admin@orbit.local"),
+                seed_email,
                 seed_args.get(1).map(String::as_str).unwrap_or("OrbitPass123!"),
             )
             .await?;
@@ -404,16 +529,28 @@ async fn main() -> anyhow::Result<()> {
         Some("mercury-add") => {
             use std::io::Read;
             let email = args.get(2).map(String::as_str).ok_or_else(|| {
-                anyhow::anyhow!("Usage: orbit mercury-add <email> --password-stdin [--default] [display_name]")
+                anyhow::anyhow!(
+                    "Usage: orbit mercury-add <email> --password-stdin [--owner <email>] [--default] [display_name]"
+                )
             })?;
             let rest = &args[3..];
             let is_default = rest.iter().any(|a| a == "--default");
             let from_stdin = rest.iter().any(|a| a == "--password-stdin");
-            let positional: Vec<&str> = rest
-                .iter()
-                .map(String::as_str)
-                .filter(|a| *a != "--default" && *a != "--password-stdin")
-                .collect();
+            let mut owner_override: Option<&str> = None;
+            let mut positional: Vec<&str> = Vec::new();
+            let mut idx = 0;
+            while idx < rest.len() {
+                let cur = rest[idx].as_str();
+                if cur == "--owner" {
+                    owner_override = rest.get(idx + 1).map(String::as_str);
+                    idx += 2;
+                    continue;
+                }
+                if cur != "--default" && cur != "--password-stdin" {
+                    positional.push(cur);
+                }
+                idx += 1;
+            }
             let password = if from_stdin {
                 let mut buf = String::new();
                 std::io::stdin().read_to_string(&mut buf)?;
@@ -430,13 +567,26 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 positional.get(1).copied()
             };
+            let owner_email = match owner_override {
+                Some(o) if !o.trim().is_empty() => o.trim().to_ascii_lowercase(),
+                _ => sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT COALESCE(
+                        (SELECT lower(email) FROM users WHERE \"type\" = 'SuperAdmin' ORDER BY id ASC LIMIT 1),
+                        (SELECT lower(email) FROM users ORDER BY id ASC LIMIT 1),
+                        'admin@circleit.dev'
+                     )",
+                )
+                .fetch_one(&pulsar_db)
+                .await?
+                .unwrap_or_else(|| "admin@circleit.dev".to_string()),
+            };
             let acct = mercury_state
-                .upsert_account_verified(email, &password, display_name, None, is_default)
+                .upsert_account_verified(&owner_email, email, &password, display_name, None, is_default)
                 .await
                 .map_err(|(code, msg)| anyhow::anyhow!("mercury-add failed ({code}): {msg}"))?;
             println!(
-                "Added Mercury account id={} email={} default={}",
-                acct.id, acct.email, acct.is_default
+                "Added Mercury account id={} owner={} email={} default={}",
+                acct.id, owner_email, acct.email, acct.is_default
             );
             return Ok(());
         }

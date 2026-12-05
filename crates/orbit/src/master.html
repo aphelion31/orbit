@@ -1008,6 +1008,241 @@
       color: var(--text);
     }
 
+    /* Master Hub Tabs & Access Control Console */
+    .hub-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .hub-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 34px;
+      padding: 0 14px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--secondary);
+      font: 500 13px/1 var(--font-sans);
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+
+    .hub-tab:hover {
+      color: var(--text);
+      background: var(--raised);
+    }
+
+    .hub-tab.is-active {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-strong);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+    }
+
+    .role-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      color: var(--secondary);
+      background: var(--surface);
+    }
+
+    .role-badge.is-sa {
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+    }
+
+    .ac-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .ac-table-wrap {
+      overflow-x: auto;
+    }
+
+    .ac-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .ac-table th {
+      text-align: left;
+      padding: 11px 14px;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    .ac-table td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+
+    .ac-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .ac-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ac-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--muted);
+      font: 500 11.5px/1 var(--font-sans);
+      cursor: pointer;
+    }
+
+    .ac-toggle.on {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+      color: var(--accent-ink);
+    }
+
+    .ac-toggle:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    .ac-meta-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 11.5px;
+      color: var(--secondary);
+    }
+
+    .ac-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ctrl-btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-fg);
+    }
+
+    .ctrl-btn.danger {
+      color: var(--err);
+    }
+
+    .empty-apps {
+      padding: 28px 20px;
+      text-align: center;
+      color: var(--secondary);
+      font-size: 13.5px;
+    }
+
+    .ac-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 14, 12, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .ac-modal-backdrop[hidden] {
+      display: none !important;
+    }
+
+    .ac-modal {
+      width: min(560px, 100%);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-plate);
+      padding: 22px;
+      box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
+    }
+
+    .ac-field {
+      display: grid;
+      gap: 5px;
+      margin-bottom: 12px;
+    }
+
+    .ac-field label, .ac-field-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary);
+    }
+
+    .ac-input, .ac-select {
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font: 400 13px/1.2 var(--font-sans);
+    }
+
+    .ac-check-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .ac-check-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+
+    .ac-subbox {
+      padding: 10px 12px;
+      border-radius: var(--radius-ctrl);
+      border: 1px dashed var(--border-strong);
+      background: color-mix(in srgb, var(--raised) 50%, transparent);
+      margin-bottom: 10px;
+      font-size: 12px;
+    }
+
     /* Responsive Breakpoints */
     @media (max-width: 1080px) {
       .apps-plate {
@@ -1095,10 +1330,11 @@
         </div>
       </div>
       <div class="topbar-right">
-        <span class="live-summary" aria-live="polite">
+        <span class="live-summary" id="orbit-live-summary" aria-live="polite" hidden>
           <span class="status-dot" id="orbit-live-dot"></span>
           <span id="orbit-live-text">Memeriksa database</span>
         </span>
+        <span class="role-badge" id="orbit-role-badge" hidden></span>
         <span class="user-ident" id="orbit-user-email" hidden></span>
         <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Ganti tema tampilan">
           <svg id="theme-icon" class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
@@ -1158,6 +1394,12 @@
   </header>
 
   <main class="shell">
+    <nav class="hub-tabs" aria-label="Navigasi Orbit Hub">
+      <button id="tab-hub-btn" class="hub-tab is-active" type="button" data-hub-tab="hub">Hub Aplikasi</button>
+      <button id="tab-access-btn" class="hub-tab" type="button" data-hub-tab="access" hidden>Access Control</button>
+    </nav>
+
+    <div id="panel-hub">
     <section class="masthead" aria-label="Ringkasan platform">
       <div>
         <p class="eyebrow">Single-binary workspace · 1x SSO · PostgreSQL</p>
@@ -1189,6 +1431,7 @@
           <text class="eph-path" x="10" y="14">Orbit · pusat gravitasi</text>
 
           <!-- Clickable right-side callout legends with brand marks -->
+          <g data-eph-app="mercury">
           <polyline class="eph-guide" fill="none" points="158,66 214,24 274,24" />
           <circle cx="158" cy="66" r="2.2" fill="var(--bg)" stroke="var(--mercury)" stroke-width="1.3" />
           <a class="eph-link" href="/mercury/" aria-label="Buka Mercury">
@@ -1199,7 +1442,9 @@
             <text class="eph-label" x="306" y="22">Mercury</text>
             <text class="eph-path" x="306" y="33">/mercury/</text>
           </a>
+          </g>
 
+          <g data-eph-app="venus">
           <polyline class="eph-guide" fill="none" points="186,62 224,60 274,60" />
           <circle cx="186" cy="62" r="2.2" fill="var(--bg)" stroke="var(--venus)" stroke-width="1.3" />
           <a class="eph-link" href="/venus/" aria-label="Buka Venus">
@@ -1210,7 +1455,9 @@
             <text class="eph-label" x="306" y="58">Venus</text>
             <text class="eph-path" x="306" y="69">/venus/</text>
           </a>
+          </g>
 
+          <g data-eph-app="pulsar">
           <polyline class="eph-guide" fill="none" points="214,94 240,96 274,96" />
           <circle cx="214" cy="94" r="2.2" fill="var(--bg)" stroke="var(--pulsar)" stroke-width="1.3" />
           <a class="eph-link" href="/pulsar/" aria-label="Buka Pulsar">
@@ -1221,7 +1468,9 @@
             <text class="eph-label" x="306" y="94">Pulsar</text>
             <text class="eph-path" x="306" y="105">/pulsar/</text>
           </a>
+          </g>
 
+          <g data-eph-app="saturn">
           <polyline class="eph-guide" fill="none" points="198,121 234,132 274,132" />
           <circle cx="198" cy="121" r="2.2" fill="var(--bg)" stroke="var(--saturn)" stroke-width="1.3" />
           <a class="eph-link" href="/saturn/" aria-label="Buka Saturn">
@@ -1232,27 +1481,28 @@
             <text class="eph-label" x="306" y="130">Saturn</text>
             <text class="eph-path" x="306" y="141">/saturn/</text>
           </a>
+          </g>
 
           <!-- 4 orbiting app brand-logo medallions -->
-          <g class="eph-medallion">
+          <g class="eph-medallion" data-eph-app="mercury">
             <circle cx="0" cy="0" r="11.5" fill="var(--mercury)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--mercury)" stroke-width="1.2" />
             <image href="/pulsar/brand-assets/mercury-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
             <animateMotion dur="12s" begin="-10.2s" repeatCount="indefinite" path="M 170 78 A 38 16 0 1 1 94 78 A 38 16 0 1 1 170 78 Z" />
           </g>
-          <g class="eph-medallion">
+          <g class="eph-medallion" data-eph-app="venus">
             <circle cx="0" cy="0" r="11.5" fill="var(--venus)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--venus)" stroke-width="1.2" />
             <image href="/pulsar/brand-assets/venus-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
             <animateMotion dur="18s" begin="-15.5s" repeatCount="indefinite" path="M 196 78 A 64 27 0 1 1 68 78 A 64 27 0 1 1 196 78 Z" />
           </g>
-          <g class="eph-medallion">
+          <g class="eph-medallion" data-eph-app="pulsar">
             <circle cx="0" cy="0" r="11.5" fill="var(--pulsar)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--pulsar)" stroke-width="1.2" />
             <image href="/pulsar/brand-assets/pulsar-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
             <animateMotion dur="25s" begin="-2.2s" repeatCount="indefinite" path="M 224 78 A 92 39 0 1 1 40 78 A 92 39 0 1 1 224 78 Z" />
           </g>
-          <g class="eph-medallion">
+          <g class="eph-medallion" data-eph-app="saturn">
             <circle cx="0" cy="0" r="11.5" fill="var(--saturn)" opacity="0.16" />
             <ellipse cx="0" cy="0" rx="15" ry="4.5" transform="rotate(-18)" fill="none" stroke="var(--saturn)" stroke-width="1.15" opacity="0.68" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--saturn)" stroke-width="1.2" />
@@ -1266,11 +1516,11 @@
     <section class="sec" aria-label="Core Apps">
       <div class="sec-head">
         <h3 class="sec-title">Aplikasi inti</h3>
-        <span class="sec-meta">4 aplikasi · sesi SSO terhubung</span>
+        <span class="sec-meta" id="apps-count-meta">4 aplikasi · sesi SSO terhubung</span>
       </div>
 
-      <div class="apps-plate">
-        <a class="app-cell is-pulsar" href="/pulsar/">
+      <div class="apps-plate" id="apps-plate">
+        <a class="app-cell is-pulsar" data-app="pulsar" href="/pulsar/">
           <div>
             <div class="app-head">
               <div class="app-ident">
@@ -1295,7 +1545,7 @@
           </div>
         </a>
 
-        <a class="app-cell is-saturn" href="/saturn/">
+        <a class="app-cell is-saturn" data-app="saturn" href="/saturn/">
           <div>
             <div class="app-head">
               <div class="app-ident">
@@ -1320,7 +1570,7 @@
           </div>
         </a>
 
-        <a class="app-cell is-mercury" href="/mercury/">
+        <a class="app-cell is-mercury" data-app="mercury" href="/mercury/">
           <div>
             <div class="app-head">
               <div class="app-ident">
@@ -1345,7 +1595,7 @@
           </div>
         </a>
 
-        <a class="app-cell is-venus" href="/venus/">
+        <a class="app-cell is-venus" data-app="venus" href="/venus/">
           <div>
             <div class="app-head">
               <div class="app-ident">
@@ -1370,9 +1620,12 @@
           </div>
         </a>
       </div>
+      <div id="apps-empty-state" class="plate empty-apps" hidden>
+        Akun ini belum diberi izin ke aplikasi mana pun. Hubungi SuperAdmin Orbit untuk membuka akses aplikasi Anda.
+      </div>
     </section>
 
-    <div class="ops-split">
+    <div class="ops-split" id="ops-split-admin" hidden>
       <section aria-label="PostgreSQL Databases">
         <div class="sec-head">
           <h3 class="sec-title">Database PostgreSQL</h3>
@@ -1549,12 +1802,139 @@
         </div>
       </section>
     </div>
+    </div>
+
+    <div id="panel-access" hidden>
+      <div class="ac-bar">
+        <div>
+          <h3 class="sec-title" style="margin:0;">Access Control &amp; Multi-User Orbit</h3>
+          <p class="masthead-desc" style="margin:4px 0 0;">
+            Buat user SSO terpusat, atur izin per aplikasi (Pulsar, Saturn, Mercury, Venus), isolasi mailbox Mercury, atau impersonate sebagai user.
+          </p>
+        </div>
+        <button id="ac-create-btn" class="ctrl-btn primary" type="button">+ Buat User</button>
+      </div>
+
+      <div id="ac-status" style="font-size:12.5px;min-height:18px;margin-bottom:10px;color:var(--secondary);"></div>
+
+      <div class="plate ac-table-wrap">
+        <table class="ac-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Izin Aplikasi</th>
+              <th>Tenant &amp; Isolasi</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="ac-users-body">
+            <tr><td colspan="5" style="padding:18px;color:var(--muted);">Memuat daftar user...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="ac-modal-backdrop" class="ac-modal-backdrop" hidden>
+      <div class="ac-modal" role="dialog" aria-modal="true" aria-labelledby="ac-modal-title">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+          <h3 id="ac-modal-title" style="margin:0;font-size:16px;">Buat User Orbit</h3>
+          <button id="ac-modal-close" class="ctrl-btn compact" type="button">Tutup</button>
+        </div>
+        <form id="ac-user-form">
+          <div class="ac-field">
+            <label for="ac-f-name">Nama Lengkap</label>
+            <input id="ac-f-name" class="ac-input" type="text" required placeholder="Misal: Budi Support" />
+          </div>
+          <div class="ac-field">
+            <label for="ac-f-email">Email SSO Orbit</label>
+            <input id="ac-f-email" class="ac-input" type="email" required placeholder="budi@circleit.dev" />
+          </div>
+          <div class="ac-field">
+            <label id="ac-pw-label" for="ac-f-password">Password</label>
+            <input id="ac-f-password" class="ac-input" type="password" minlength="6" placeholder="Minimal 6 karakter" />
+          </div>
+          <label class="ac-check-item" style="margin-bottom:12px;">
+            <input id="ac-f-sa" type="checkbox" />
+            <span><strong>SuperAdmin Orbit</strong> (akses penuh semua app, panel admin, &amp; Access Control)</span>
+          </label>
+          <div class="ac-field-label" style="margin-bottom:6px;">Izin Per Aplikasi</div>
+          <div class="ac-check-grid">
+            <label class="ac-check-item"><input id="ac-f-pulsar" type="checkbox" /> <span>Pulsar (CS Desk)</span></label>
+            <label class="ac-check-item"><input id="ac-f-saturn" type="checkbox" /> <span>Saturn (Project)</span></label>
+            <label class="ac-check-item"><input id="ac-f-mercury" type="checkbox" /> <span>Mercury (Email)</span></label>
+            <label class="ac-check-item"><input id="ac-f-venus" type="checkbox" /> <span>Venus (Analytics)</span></label>
+          </div>
+
+          <div id="ac-pulsar-box" class="ac-subbox" hidden>
+            <div class="ac-field" style="margin-bottom:8px;">
+              <label for="ac-f-pulsar-mode">Tenant Chatwoot (Pulsar)</label>
+              <select id="ac-f-pulsar-mode" class="ac-select">
+                <option value="none">Biarkan / belum dimasukkan ke Account</option>
+                <option value="new_account">Buat Account Chatwoot baru khusus user ini</option>
+                <option value="existing">Masukkan ke Account Chatwoot yang ada</option>
+              </select>
+            </div>
+            <div id="ac-pulsar-new-wrap" class="ac-field" style="margin-bottom:0;" hidden>
+              <label for="ac-f-pulsar-acct-name">Nama Account Baru</label>
+              <input id="ac-f-pulsar-acct-name" class="ac-input" type="text" placeholder="Contoh: Client Support B" />
+            </div>
+            <div id="ac-pulsar-existing-wrap" style="display:grid;grid-template-columns:1fr 130px;gap:8px;" hidden>
+              <select id="ac-f-pulsar-acct-id" class="ac-select"></select>
+              <select id="ac-f-pulsar-role" class="ac-select">
+                <option value="agent">Agent</option>
+                <option value="administrator">Admin</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="ac-saturn-box" class="ac-subbox" hidden>
+            <div style="display:grid;grid-template-columns:1fr 130px;gap:8px;">
+              <div class="ac-field" style="margin:0;">
+                <label for="ac-f-saturn-ws">Workspace Saturn (ClickUp-style)</label>
+                <select id="ac-f-saturn-ws" class="ac-select">
+                  <option value="">Jangan masukkan otomatis</option>
+                </select>
+              </div>
+              <div class="ac-field" style="margin:0;">
+                <label for="ac-f-saturn-role">Role</label>
+                <select id="ac-f-saturn-role" class="ac-select">
+                  <option value="15">Member (15)</option>
+                  <option value="20">Admin (20)</option>
+                  <option value="5">Guest (5)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div id="ac-venus-box" class="ac-subbox" hidden>
+            <div class="ac-field" style="margin:0;">
+              <label for="ac-f-venus-role">Role Venus Analytics</label>
+              <select id="ac-f-venus-role" class="ac-select">
+                <option value="user">User (bisa kelola website milik sendiri/tim)</option>
+                <option value="view-only">View Only</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="ac-mercury-box" class="ac-subbox" hidden>
+            Vault Mercury terisolasi per user: akun ini tidak melihat mailbox SuperAdmin (`billing@`, `it@`, `support@`, dll) dan dapat login / menambah email miliknya sendiri.
+          </div>
+
+          <div id="ac-modal-err" style="color:var(--err);font-size:12px;min-height:16px;margin:8px 0;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px;">
+            <button id="ac-modal-cancel" class="ctrl-btn" type="button">Batal</button>
+            <button id="ac-modal-submit" class="ctrl-btn primary" type="submit">Simpan User</button>
+          </div>
+        </form>
+      </div>
+    </div>
 
     <footer>
       <span>Orbit · Single-binary Rust workspace platform</span>
       <nav class="foot-links" aria-label="Endpoint diagnostik">
         <a href="/health">/health</a>
-        <a href="/api/v1/orbit/databases">/api/v1/orbit/databases</a>
+        <a id="foot-db-link" href="/api/v1/orbit/databases" hidden>/api/v1/orbit/databases</a>
       </nav>
     </footer>
   </main>
@@ -1887,10 +2267,57 @@
       var dbStandardPill = document.getElementById("db-standard-pill");
       var dbAutoPill = document.getElementById("db-autocreate-pill");
       var dbRefreshBtn = document.getElementById("db-refresh");
+      var liveSummary = document.getElementById("orbit-live-summary");
       var liveDot = document.getElementById("orbit-live-dot");
       var liveText = document.getElementById("orbit-live-text");
+      var roleBadge = document.getElementById("orbit-role-badge");
       var userEmailEl = document.getElementById("orbit-user-email");
       var signOutBtn = document.getElementById("orbit-signout");
+      var opsSplitAdmin = document.getElementById("ops-split-admin");
+      var footDbLink = document.getElementById("foot-db-link");
+      var appsPlate = document.getElementById("apps-plate");
+      var appsCountMeta = document.getElementById("apps-count-meta");
+      var appsEmptyState = document.getElementById("apps-empty-state");
+      var tabHubBtn = document.getElementById("tab-hub-btn");
+      var tabAccessBtn = document.getElementById("tab-access-btn");
+      var panelHub = document.getElementById("panel-hub");
+      var panelAccess = document.getElementById("panel-access");
+      var acUsersBody = document.getElementById("ac-users-body");
+      var acStatusEl = document.getElementById("ac-status");
+      var acCreateBtn = document.getElementById("ac-create-btn");
+      var acModalBackdrop = document.getElementById("ac-modal-backdrop");
+      var acModalTitle = document.getElementById("ac-modal-title");
+      var acModalClose = document.getElementById("ac-modal-close");
+      var acModalCancel = document.getElementById("ac-modal-cancel");
+      var acForm = document.getElementById("ac-user-form");
+      var acFName = document.getElementById("ac-f-name");
+      var acFEmail = document.getElementById("ac-f-email");
+      var acFPw = document.getElementById("ac-f-password");
+      var acPwLabel = document.getElementById("ac-pw-label");
+      var acFSa = document.getElementById("ac-f-sa");
+      var acFPulsar = document.getElementById("ac-f-pulsar");
+      var acFSaturn = document.getElementById("ac-f-saturn");
+      var acFMercury = document.getElementById("ac-f-mercury");
+      var acFVenus = document.getElementById("ac-f-venus");
+      var acPulsarBox = document.getElementById("ac-pulsar-box");
+      var acPulsarMode = document.getElementById("ac-f-pulsar-mode");
+      var acPulsarNewWrap = document.getElementById("ac-pulsar-new-wrap");
+      var acPulsarAcctName = document.getElementById("ac-f-pulsar-acct-name");
+      var acPulsarExistingWrap = document.getElementById("ac-pulsar-existing-wrap");
+      var acPulsarAcctId = document.getElementById("ac-f-pulsar-acct-id");
+      var acPulsarRole = document.getElementById("ac-f-pulsar-role");
+      var acSaturnBox = document.getElementById("ac-saturn-box");
+      var acSaturnWs = document.getElementById("ac-f-saturn-ws");
+      var acSaturnRole = document.getElementById("ac-f-saturn-role");
+      var acVenusBox = document.getElementById("ac-venus-box");
+      var acVenusRole = document.getElementById("ac-f-venus-role");
+      var acMercuryBox = document.getElementById("ac-mercury-box");
+      var acModalErr = document.getElementById("ac-modal-err");
+      var acModalSubmit = document.getElementById("ac-modal-submit");
+      var currentMe = null;
+      var adminMeta = { pulsar_accounts: [], saturn_workspaces: [] };
+      var adminUsers = [];
+      var editingUserId = null;
 
       function el(tag, cls, text) {
         var node = document.createElement(tag);
@@ -2031,7 +2458,415 @@
         });
       }
 
-      loadDatabases();
+      function switchTab(name) {
+        var allowAccess = Boolean(currentMe && currentMe.is_superadmin);
+        var next = name === "access" && allowAccess ? "access" : "hub";
+        if (tabHubBtn) tabHubBtn.classList.toggle("is-active", next === "hub");
+        if (tabAccessBtn) tabAccessBtn.classList.toggle("is-active", next === "access");
+        if (panelHub) panelHub.hidden = next !== "hub";
+        if (panelAccess) panelAccess.hidden = next !== "access";
+        if (next === "access") {
+          loadAdminData();
+        }
+      }
+
+      if (tabHubBtn) tabHubBtn.addEventListener("click", function () {
+        if (window.location.hash === "#access") history.replaceState(null, "", "/master/");
+        switchTab("hub");
+      });
+      if (tabAccessBtn) tabAccessBtn.addEventListener("click", function () {
+        history.replaceState(null, "", "/master/#access");
+        switchTab("access");
+      });
+
+      function applyAppVisibility(me) {
+        var apps = (me && me.apps) || { pulsar: true, saturn: true, mercury: true, venus: true };
+        var visibleCount = 0;
+        document.querySelectorAll(".app-cell[data-app]").forEach(function (card) {
+          var key = card.getAttribute("data-app");
+          var allowed = Boolean(apps[key]);
+          card.hidden = !allowed;
+          card.style.display = allowed ? "" : "none";
+          if (allowed) visibleCount += 1;
+        });
+        document.querySelectorAll("[data-eph-app]").forEach(function (node) {
+          var key = node.getAttribute("data-eph-app");
+          var allowed = Boolean(apps[key]);
+          node.style.display = allowed ? "" : "none";
+        });
+        if (appsPlate) appsPlate.hidden = visibleCount === 0;
+        if (appsEmptyState) appsEmptyState.hidden = visibleCount > 0;
+        if (appsCountMeta) {
+          appsCountMeta.textContent = visibleCount + " aplikasi · akses Anda";
+        }
+      }
+
+      function syncModalSubboxes() {
+        var sa = Boolean(acFSa && acFSa.checked);
+        [acFPulsar, acFSaturn, acFMercury, acFVenus].forEach(function (cb) {
+          if (!cb) return;
+          if (sa) cb.checked = true;
+          cb.disabled = sa;
+        });
+        if (acPulsarBox) acPulsarBox.hidden = !(acFPulsar && acFPulsar.checked);
+        var pm = acPulsarMode ? acPulsarMode.value : "none";
+        if (acPulsarNewWrap) acPulsarNewWrap.hidden = pm !== "new_account";
+        if (acPulsarExistingWrap) acPulsarExistingWrap.hidden = pm !== "existing";
+        if (acSaturnBox) acSaturnBox.hidden = !(acFSaturn && acFSaturn.checked);
+        if (acVenusBox) acVenusBox.hidden = !(acFVenus && acFVenus.checked);
+        if (acMercuryBox) acMercuryBox.hidden = !(acFMercury && acFMercury.checked);
+      }
+
+      [acFSa, acFPulsar, acFSaturn, acFMercury, acFVenus].forEach(function (node) {
+        if (node) node.addEventListener("change", syncModalSubboxes);
+      });
+      if (acPulsarMode) acPulsarMode.addEventListener("change", syncModalSubboxes);
+
+      function populateAdminSelects() {
+        if (acPulsarAcctId) {
+          acPulsarAcctId.replaceChildren();
+          (adminMeta.pulsar_accounts || []).forEach(function (a) {
+            var opt = document.createElement("option");
+            opt.value = String(a.id);
+            opt.textContent = a.name + " (#" + a.id + ")";
+            acPulsarAcctId.appendChild(opt);
+          });
+        }
+        if (acSaturnWs) {
+          acSaturnWs.replaceChildren();
+          var noneOpt = document.createElement("option");
+          noneOpt.value = "";
+          noneOpt.textContent = "Jangan masukkan otomatis";
+          acSaturnWs.appendChild(noneOpt);
+          (adminMeta.saturn_workspaces || []).forEach(function (w) {
+            var opt = document.createElement("option");
+            opt.value = w.id;
+            opt.textContent = w.name + " (/" + w.slug + ")";
+            acSaturnWs.appendChild(opt);
+          });
+        }
+      }
+
+      function openUserModal(user) {
+        editingUserId = user ? user.id : null;
+        if (acModalErr) acModalErr.textContent = "";
+        if (acModalTitle) acModalTitle.textContent = user ? ("Edit User · " + user.email) : "Buat User Orbit";
+        if (acModalSubmit) acModalSubmit.textContent = user ? "Simpan Perubahan" : "Buat User";
+        if (acFName) acFName.value = user ? (user.name || "") : "";
+        if (acFEmail) {
+          acFEmail.value = user ? (user.email || "") : "";
+          acFEmail.disabled = Boolean(user);
+        }
+        if (acFPw) {
+          acFPw.value = "";
+          acFPw.required = !user;
+          acFPw.placeholder = user ? "Kosongkan jika tidak mengubah password" : "Minimal 6 karakter";
+        }
+        if (acPwLabel) acPwLabel.textContent = user ? "Password Baru (opsional)" : "Password";
+        if (acFSa) acFSa.checked = Boolean(user && user.is_superadmin);
+        if (acFPulsar) acFPulsar.checked = user ? Boolean(user.apps && user.apps.pulsar) : false;
+        if (acFSaturn) acFSaturn.checked = user ? Boolean(user.apps && user.apps.saturn) : false;
+        if (acFMercury) acFMercury.checked = user ? Boolean(user.apps && user.apps.mercury) : true;
+        if (acFVenus) acFVenus.checked = user ? Boolean(user.apps && user.apps.venus) : false;
+        if (acPulsarMode) acPulsarMode.value = "none";
+        if (acPulsarAcctName) acPulsarAcctName.value = "";
+        if (acSaturnWs) acSaturnWs.value = "";
+        if (acSaturnRole) acSaturnRole.value = "15";
+        if (acVenusRole) acVenusRole.value = (user && user.venus_role === "view-only") ? "view-only" : "user";
+        syncModalSubboxes();
+        if (acModalBackdrop) acModalBackdrop.hidden = false;
+      }
+
+      function closeUserModal() {
+        if (acModalBackdrop) acModalBackdrop.hidden = true;
+      }
+
+      if (acCreateBtn) acCreateBtn.addEventListener("click", function () { openUserModal(null); });
+      if (acModalClose) acModalClose.addEventListener("click", closeUserModal);
+      if (acModalCancel) acModalCancel.addEventListener("click", closeUserModal);
+      if (acModalBackdrop) {
+        acModalBackdrop.addEventListener("click", function (ev) {
+          if (ev.target === acModalBackdrop) closeUserModal();
+        });
+      }
+
+      function toggleAppAccess(u, appKey, btn) {
+        if (u.is_superadmin) return;
+        btn.disabled = true;
+        var nextApps = {
+          pulsar: Boolean(u.apps && u.apps.pulsar),
+          saturn: Boolean(u.apps && u.apps.saturn),
+          mercury: Boolean(u.apps && u.apps.mercury),
+          venus: Boolean(u.apps && u.apps.venus)
+        };
+        nextApps[appKey] = !nextApps[appKey];
+        fetch("/api/v1/orbit/admin/users/" + u.id, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ apps: nextApps })
+        })
+          .then(function (r) {
+            if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || "Gagal memperbarui izin"); });
+            return r.json();
+          })
+          .then(function () {
+            if (acStatusEl) acStatusEl.textContent = "Izin " + appKey + " untuk " + u.email + " diperbarui.";
+            loadAdminData();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            if (acStatusEl) acStatusEl.textContent = err.message || "Gagal memperbarui izin";
+          });
+      }
+
+      function doImpersonate(u, btn) {
+        btn.disabled = true;
+        fetch("/api/v1/orbit/admin/users/" + u.id + "/impersonate", {
+          method: "POST",
+          credentials: "include"
+        })
+          .then(function (r) {
+            if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || "Gagal impersonate"); });
+            return r.json();
+          })
+          .then(function (d) {
+            try {
+              if (d && d.pulsar_session) {
+                localStorage.setItem("pulsar.session", JSON.stringify(d.pulsar_session));
+              }
+              localStorage.removeItem("venus.token");
+            } catch (e) {}
+            window.location.assign((d && d.redirect) || "/master/");
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            if (acStatusEl) acStatusEl.textContent = err.message || "Gagal impersonate";
+          });
+      }
+
+      function doDeleteUser(u, btn) {
+        if (!window.confirm("Hapus user " + u.email + " beserta vault Mercury miliknya?")) return;
+        btn.disabled = true;
+        fetch("/api/v1/orbit/admin/users/" + u.id, {
+          method: "DELETE",
+          credentials: "include"
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error("Gagal menghapus user");
+            if (acStatusEl) acStatusEl.textContent = "User " + u.email + " dihapus.";
+            loadAdminData();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            if (acStatusEl) acStatusEl.textContent = err.message || "Gagal menghapus user";
+          });
+      }
+
+      function renderUsersTable() {
+        if (!acUsersBody) return;
+        acUsersBody.replaceChildren();
+        if (!adminUsers.length) {
+          var trEmpty = document.createElement("tr");
+          var tdEmpty = document.createElement("td");
+          tdEmpty.colSpan = 5;
+          tdEmpty.textContent = "Belum ada user.";
+          trEmpty.appendChild(tdEmpty);
+          acUsersBody.appendChild(trEmpty);
+          return;
+        }
+        var appNames = [
+          ["pulsar", "Pulsar"],
+          ["saturn", "Saturn"],
+          ["mercury", "Mercury"],
+          ["venus", "Venus"]
+        ];
+        adminUsers.forEach(function (u) {
+          var tr = document.createElement("tr");
+
+          var tdUser = document.createElement("td");
+          var nm = document.createElement("div");
+          nm.style.fontWeight = "600";
+          nm.textContent = u.name || u.email;
+          var em = document.createElement("div");
+          em.style.cssText = "font-size:12px;color:var(--muted);font-family:var(--font-mono);";
+          em.textContent = u.email;
+          tdUser.appendChild(nm);
+          tdUser.appendChild(em);
+          tr.appendChild(tdUser);
+
+          var tdRole = document.createElement("td");
+          var rb = el("span", "role-badge" + (u.is_superadmin ? " is-sa" : ""), u.is_superadmin ? "SuperAdmin" : "User");
+          tdRole.appendChild(rb);
+          tr.appendChild(tdRole);
+
+          var tdApps = document.createElement("td");
+          var pills = el("div", "ac-pills");
+          appNames.forEach(function (pair) {
+            var key = pair[0], label = pair[1];
+            var isOn = Boolean(u.apps && u.apps[key]);
+            var tBtn = el("button", "ac-toggle" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);
+            tBtn.type = "button";
+            tBtn.disabled = Boolean(u.is_superadmin);
+            tBtn.addEventListener("click", function () { toggleAppAccess(u, key, tBtn); });
+            pills.appendChild(tBtn);
+          });
+          tdApps.appendChild(pills);
+          tr.appendChild(tdApps);
+
+          var tdInfo = document.createElement("td");
+          var metaWrap = el("div", "ac-meta-list");
+          var pNames = (u.pulsar_accounts || []).map(function (a) { return a.name + " (" + a.role + ")"; }).join(", ") || "-";
+          var sNames = (u.saturn_workspaces || []).map(function (w) { return w.name; }).join(", ") || "-";
+          metaWrap.appendChild(el("span", "", "Pulsar: " + pNames));
+          metaWrap.appendChild(el("span", "", "Saturn WS: " + sNames));
+          metaWrap.appendChild(el("span", "", "Mercury vault: " + (u.mercury_accounts_count || 0) + " · Venus: " + (u.venus_role || "user")));
+          tdInfo.appendChild(metaWrap);
+          tr.appendChild(tdInfo);
+
+          var tdAct = document.createElement("td");
+          var actWrap = el("div", "ac-actions");
+          var editBtn = el("button", "ctrl-btn compact", "Edit");
+          editBtn.type = "button";
+          editBtn.addEventListener("click", function () { openUserModal(u); });
+          actWrap.appendChild(editBtn);
+
+          if (!u.is_superadmin) {
+            var impBtn = el("button", "ctrl-btn compact", "Impersonate");
+            impBtn.type = "button";
+            impBtn.addEventListener("click", function () { doImpersonate(u, impBtn); });
+            actWrap.appendChild(impBtn);
+
+            if (!currentMe || u.email.toLowerCase() !== String(currentMe.email || "").toLowerCase()) {
+              var delBtn = el("button", "ctrl-btn compact danger", "Hapus");
+              delBtn.type = "button";
+              delBtn.addEventListener("click", function () { doDeleteUser(u, delBtn); });
+              actWrap.appendChild(delBtn);
+            }
+          }
+          tdAct.appendChild(actWrap);
+          tr.appendChild(tdAct);
+          acUsersBody.appendChild(tr);
+        });
+      }
+
+      function loadAdminData() {
+        if (!currentMe || !currentMe.is_superadmin) return;
+        Promise.all([
+          fetch("/api/v1/orbit/admin/meta", { credentials: "include", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }),
+          fetch("/api/v1/orbit/admin/users", { credentials: "include", cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; })
+        ])
+          .then(function (res) {
+            if (res[0]) {
+              adminMeta = res[0];
+              populateAdminSelects();
+            }
+            if (res[1] && Array.isArray(res[1].users)) {
+              adminUsers = res[1].users;
+              renderUsersTable();
+            }
+          })
+          .catch(function () {});
+      }
+
+      if (acForm) {
+        acForm.addEventListener("submit", function (ev) {
+          ev.preventDefault();
+          if (acModalErr) acModalErr.textContent = "";
+          if (acModalSubmit) acModalSubmit.disabled = true;
+          var sa = Boolean(acFSa && acFSa.checked);
+          var payload = {
+            name: acFName ? acFName.value.trim() : "",
+            is_superadmin: sa,
+            apps: {
+              pulsar: sa || Boolean(acFPulsar && acFPulsar.checked),
+              saturn: sa || Boolean(acFSaturn && acFSaturn.checked),
+              mercury: sa || Boolean(acFMercury && acFMercury.checked),
+              venus: sa || Boolean(acFVenus && acFVenus.checked)
+            },
+            venus_role: acVenusRole ? acVenusRole.value : "user",
+            pulsar_mode: acPulsarMode ? acPulsarMode.value : "none",
+            pulsar_account_name: acPulsarAcctName ? acPulsarAcctName.value.trim() : "",
+            pulsar_account_id: acPulsarAcctId && acPulsarAcctId.value ? Number(acPulsarAcctId.value) : null,
+            pulsar_role: acPulsarRole ? acPulsarRole.value : "agent",
+            saturn_workspace_id: acSaturnWs && acSaturnWs.value ? acSaturnWs.value : null,
+            saturn_role: acSaturnRole ? Number(acSaturnRole.value) : 15
+          };
+          if (!editingUserId) {
+            payload.email = acFEmail ? acFEmail.value.trim() : "";
+            payload.password = acFPw ? acFPw.value : "";
+          } else if (acFPw && acFPw.value) {
+            payload.password = acFPw.value;
+          }
+
+          var url = editingUserId ? ("/api/v1/orbit/admin/users/" + editingUserId) : "/api/v1/orbit/admin/users";
+          var method = editingUserId ? "PATCH" : "POST";
+          fetch(url, {
+            method: method,
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload)
+          })
+            .then(function (r) {
+              if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || (e && e.message) || "Gagal menyimpan user"); });
+              return r.json();
+            })
+            .then(function () {
+              closeUserModal();
+              if (acStatusEl) acStatusEl.textContent = editingUserId ? "User diperbarui." : "User baru berhasil dibuat.";
+              loadAdminData();
+            })
+            .catch(function (err) {
+              if (acModalErr) acModalErr.textContent = err.message || "Gagal menyimpan user";
+            })
+            .finally(function () {
+              if (acModalSubmit) acModalSubmit.disabled = false;
+            });
+        });
+      }
+
+      function initMasterHub() {
+        fetch("/api/v1/orbit/auth/me", { cache: "no-store", credentials: "include" })
+          .then(function (r) {
+            if (r.status === 401) {
+              window.location.assign("/pulsar/login?next=%2Fmaster%2F");
+              return null;
+            }
+            return r.ok ? r.json() : null;
+          })
+          .then(function (me) {
+            if (!me) return;
+            currentMe = me;
+            if (userEmailEl && me.email) {
+              userEmailEl.textContent = me.email;
+              userEmailEl.hidden = false;
+            }
+            if (roleBadge) {
+              roleBadge.textContent = me.is_superadmin ? "SuperAdmin" : "User";
+              roleBadge.className = "role-badge" + (me.is_superadmin ? " is-sa" : "");
+              roleBadge.hidden = false;
+            }
+            applyAppVisibility(me);
+
+            var isSa = Boolean(me.is_superadmin);
+            if (tabAccessBtn) tabAccessBtn.hidden = !isSa;
+            if (opsSplitAdmin) opsSplitAdmin.hidden = !isSa;
+            if (footDbLink) footDbLink.hidden = !isSa;
+            if (liveSummary) liveSummary.hidden = !isSa;
+
+            if (isSa) {
+              loadDatabases();
+              if (window.location.hash === "#access") {
+                switchTab("access");
+              }
+            } else {
+              switchTab("hub");
+            }
+          })
+          .catch(function () {});
+      }
+
+      initMasterHub();
       if (dbRefreshBtn) {
         dbRefreshBtn.addEventListener("click", loadDatabases);
       }
@@ -2042,5 +2877,6 @@
       }
     })();
   </script>
+  <script src="/api/v1/orbit/session-bar.js" defer></script>
 </body>
 </html>

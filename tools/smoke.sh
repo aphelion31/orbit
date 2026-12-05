@@ -29,7 +29,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}"
+  rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}" "${UA_JAR:-}" "${UA_HDR:-}" "${UB_HDR:-}" "${UB_JAR:-}" "${IMP_JAR:-}"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$V_DB" >/dev/null 2>&1 || true
@@ -599,6 +599,117 @@ d = json.loads(sys.argv[1])
 assert d["url"].startswith(f"/saturn/{sys.argv[2]}/projects/"), d
 print("✔ Applied ClickUp template sales-crm ->", d["url"])' "$APPLY_BODY" "$WS_SLUG"
 
+# Orbit Multi-User Access Control, Mercury Isolation, Saturn/Venus Role Hardening & Cross-App Impersonation
+curl -sf "$BASE/api/v1/orbit/session-bar.js" | grep -q "orbit-impersonation-bar" || fail "GET /api/v1/orbit/session-bar.js missing banner script"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["is_superadmin"] is True and d["apps"] == {"pulsar": True, "saturn": True, "mercury": True, "venus": True}, d
+print("✔ SuperAdmin /auth/me OK")'
+
+# SuperAdmin creates User A (Mercury ONLY)
+UA_EMAIL="usera@orbit.local"
+UA_PASS="UserAPass123!"
+UA_RESP=$(curl -sf -b "$JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"name\":\"User A Mail\",\"email\":\"$UA_EMAIL\",\"password\":\"$UA_PASS\",\"is_superadmin\":false,\"apps\":{\"pulsar\":false,\"saturn\":false,\"mercury\":true,\"venus\":false}}" \
+  "$BASE/api/v1/orbit/admin/users") || fail "Create User A failed"
+UA_ID=$(python3 -c 'import sys,json;print(json.loads(sys.argv[1])["id"])' "$UA_RESP")
+
+# Seed a dummy SuperAdmin mailbox row to test Mercury per-user isolation & cross-user IDOR block
+ADMIN_MID=$(psql "$P_URL" -qAtc "INSERT INTO orbit_mercury_accounts (owner_email, email, display_name, jmap_username, encrypted_password, is_default) VALUES ('$EMAIL', 'secret-admin@orbit.local', 'Admin Mail', 'secret-admin@orbit.local', 'v1:dummy', true) RETURNING id;" | head -n 1 | tr -d '[:space:]')
+[[ "$ADMIN_MID" =~ ^[0-9]+$ ]] || fail "Failed to capture ADMIN_MID, got: '$ADMIN_MID'"
+
+# User A logs in via Pulsar and exchanges for browser cookie
+UA_HDR="$(mktemp)"
+UA_JAR="$(mktemp)"
+curl -sf -D "$UA_HDR" -o /dev/null -H 'content-type: application/json' \
+  -d "{\"email\":\"$UA_EMAIL\",\"password\":\"$UA_PASS\"}" "$BASE/auth/sign_in" || fail "User A Pulsar sign_in failed"
+ua_hdr() { grep -i "^$1:" "$UA_HDR" | cut -d' ' -f2 | tr -d '\r'; }
+UA_AUTH=(-H "access-token: $(ua_hdr access-token)" -H "client: $(ua_hdr client)" -H "uid: $(ua_hdr uid)" -H 'content-type: application/json')
+curl -sf "${UA_AUTH[@]}" -c "$UA_JAR" -X POST "$BASE/api/v1/orbit/auth/sync_saturn" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["synced"] is True and d["is_superadmin"] is False and d["default_path"] == "/mercury/", d
+print("✔ User A sync_saturn default_path=/mercury/")'
+
+# User A can access /master/ and /mercury/ (isolated empty vault)
+UA_MASTER=$(curl -sf -b "$UA_JAR" "$BASE/master/")
+[[ "$UA_MASTER" == *"apps-plate"* ]] || fail "User A GET /master/ failed"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/mercury/")" == "200" ]] || fail "User A expected 200 on /mercury/"
+curl -sf -b "$UA_JAR" "$BASE/api/v1/mercury/accounts" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["accounts"] == [], f"Mercury isolation leaked admin accounts to User A: {d}"
+print("✔ User A Mercury vault isolated (admin mailboxes hidden)")'
+DEL_CODE=$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/v1/mercury/accounts/$ADMIN_MID")
+[[ "$DEL_CODE" == "404" ]] || fail "Expected 404 on User A deleting admin Mercury account (id=$ADMIN_MID), got $DEL_CODE"
+
+# User A receives 403 Forbidden on Saturn, Venus, Pulsar, SuperAdmin, God Mode, and Orbit Admin/DB APIs
+for fp in "saturn/" "venus/" "pulsar/" "god-mode/" "pulsar/super_admin"; do
+  FCODE=$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/$fp")
+  [[ "$FCODE" == "403" ]] || fail "Expected 403 for User A on /$fp, got $FCODE"
+done
+UA_403_HTML=$(curl -s -b "$UA_JAR" "$BASE/saturn/")
+[[ "$UA_403_HTML" == *"403 Forbidden"* ]] || fail "Expected 403 Forbidden HTML page on /saturn/ for User A"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_venus")" == "403" ]] || fail "Expected 403 on User A exchange_venus"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_saturn")" == "403" ]] || fail "Expected 403 on User A exchange_saturn"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Expected 403 on User A /admin/users"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/databases")" == "403" ]] || fail "Expected 403 on User A /databases"
+echo "✔ User A app-level 403 Forbidden gates enforced on SPAs and APIs"
+
+# SuperAdmin creates User B (Pulsar new isolated account + Venus view-only)
+UB_EMAIL="userb@orbit.local"
+UB_PASS="UserBPass123!"
+curl -sf -b "$JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"name\":\"User B Support\",\"email\":\"$UB_EMAIL\",\"password\":\"$UB_PASS\",\"is_superadmin\":false,\"apps\":{\"pulsar\":true,\"saturn\":false,\"mercury\":false,\"venus\":true},\"venus_role\":\"view-only\",\"pulsar_mode\":\"new_account\",\"pulsar_account_name\":\"User B Desk\"}" \
+  "$BASE/api/v1/orbit/admin/users" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert len(d["pulsar_accounts"]) == 1 and d["pulsar_accounts"][0]["name"] == "User B Desk" and d["pulsar_accounts"][0]["id"] != 1, d
+assert d["venus_role"] == "view-only" and d["saturn_workspaces"] == [], d
+print("✔ User B isolated Pulsar tenant & view-only Venus created")'
+
+UB_HDR="$(mktemp)"
+UB_JAR="$(mktemp)"
+curl -sf -D "$UB_HDR" -o /dev/null -H 'content-type: application/json' \
+  -d "{\"email\":\"$UB_EMAIL\",\"password\":\"$UB_PASS\"}" "$BASE/auth/sign_in" || fail "User B sign_in failed"
+ub_hdr() { grep -i "^$1:" "$UB_HDR" | cut -d' ' -f2 | tr -d '\r'; }
+UB_AUTH=(-H "access-token: $(ub_hdr access-token)" -H "client: $(ub_hdr client)" -H "uid: $(ub_hdr uid)" -H 'content-type: application/json')
+curl -sf "${UB_AUTH[@]}" -c "$UB_JAR" -X POST "$BASE/api/v1/orbit/auth/sync_saturn" >/dev/null
+curl -sf -b "$UB_JAR" -X POST "$BASE/api/v1/orbit/auth/exchange_venus" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["user"]["role"] == "view-only" and d["user"]["isAdmin"] is False, d
+print("✔ User B Venus SSO role=view-only (no auto-admin escalation)")'
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/pulsar/")" == "200" ]] || fail "User B expected 200 on /pulsar/"
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/mercury/")" == "403" ]] || fail "User B expected 403 on /mercury/"
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/saturn/")" == "403" ]] || fail "User B expected 403 on /saturn/"
+
+# SuperAdmin impersonates User A and restores SuperAdmin session cleanly
+IMP_JAR="$(mktemp)"
+curl -sf -b "$JAR" -c "$IMP_JAR" -X POST "$BASE/api/v1/orbit/admin/users/$UA_ID/impersonate" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["impersonating"] is True and d["target"]["email"] == "usera@orbit.local" and d["redirect"] == "/mercury/", d
+print("✔ SuperAdmin impersonated User A")'
+curl -sf -b "$IMP_JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["email"] == "usera@orbit.local" and d["is_superadmin"] is False and d["impersonation"]["active"] is True, d'
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Impersonated session must be blocked from admin APIs (403)"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/mercury/")" == "200" ]] || fail "Impersonated User A expected 200 on /mercury/"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/saturn/")" == "403" ]] || fail "Impersonated User A expected 403 on /saturn/"
+
+curl -sf -b "$IMP_JAR" -c "$IMP_JAR" -X POST "$BASE/api/v1/orbit/auth/stop_impersonate" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["stopped"] is True and d["redirect"] == "/master/#access", d'
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "200" ]] || fail "Restored SuperAdmin session expected 200 on /admin/users"
+echo "✔ Cross-app impersonation & SuperAdmin restoration verified"
+
+psql "$P_URL" -c "DELETE FROM orbit_mercury_accounts WHERE id = $ADMIN_MID;" >/dev/null
+curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/$UA_ID" >/dev/null || fail "Cleanup delete User A failed"
+
 # Verify /api/v1/orbit/auth/sign_out revokes /master/, /saturn/, /mercury/ and APIs
 curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/api/v1/orbit/auth/sign_out" >/dev/null || fail "Orbit sign_out failed"
 for p in "master/" "saturn/" "mercury/"; do
@@ -611,6 +722,6 @@ for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercu
 done
 echo "✔ Orbit sign_out revoked /master/, /saturn/, /mercury/ & APIs cleanly"
 
-rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP"
+rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP" "$UA_HDR" "$UA_JAR" "$UB_HDR" "$UB_JAR" "$IMP_JAR"
 rm -rf "$ROOT/storage/pulsar_smoke" "$ROOT/storage/saturn_smoke"
 echo "ORBIT SMOKE OK"

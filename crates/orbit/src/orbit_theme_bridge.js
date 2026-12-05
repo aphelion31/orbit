@@ -762,9 +762,19 @@
       .catch(function () {});
   }
 
+  function ensureSessionBarScript() {
+    if (document.getElementById("orbit-session-bar-loader")) return;
+    var s = document.createElement("script");
+    s.id = "orbit-session-bar-loader";
+    s.src = "/api/v1/orbit/session-bar.js";
+    s.defer = true;
+    document.head.appendChild(s);
+  }
+
   function start() {
     applyTheme(readLocalTheme(), false);
     fetchServerTheme();
+    ensureSessionBarScript();
     new MutationObserver(buildDock).observe(document.body, { childList: true, subtree: true });
     setInterval(buildDock, 500);
     window.addEventListener("storage", function (ev) {
