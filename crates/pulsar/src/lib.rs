@@ -10,6 +10,7 @@ pub mod captain;
 pub mod channels;
 pub mod common;
 pub mod companies;
+pub mod contact_identity;
 pub mod contacts;
 pub mod conversations;
 pub mod custom_domains;
