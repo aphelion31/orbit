@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <clipPath id="sq-polaris">
+      <rect width="1024" height="1024" rx="224"/>
+    </clipPath>
+    <linearGradient id="bg-polaris" x1="120" y1="80" x2="900" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#sq-polaris)">
+    <rect width="1024" height="1024" fill="url(#bg-polaris)"/>
+    <circle cx="512" cy="512" r="290" stroke="#F5EFE4" stroke-opacity="0.22" stroke-width="18"/>
+    <circle cx="512" cy="512" r="180" stroke="#F5EFE4" stroke-opacity="0.32" stroke-width="14" stroke-dasharray="28 24"/>
+    <path d="M512 140 L578 446 L884 512 L578 578 L512 884 L446 578 L140 512 L446 446 Z" fill="#F5EFE4"/>
+    <circle cx="512" cy="512" r="46" fill="#1D4ED8"/>
+  </g>
+</svg>

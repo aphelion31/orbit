@@ -60,12 +60,15 @@ services:
       WEB_URL: ${FRONTEND_URL:-http://localhost:3000}
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY must be set}
       SECRET_KEY_BASE: ${SECRET_KEY:?SECRET_KEY must be set}
-      PULSAR_WEB_DIR: /srv/orbit/web/pulsar/build/client
-      SATURN_WEB_DIR: /srv/orbit/web/saturn
-      VENUS_WEB_DIR: /srv/orbit/web/venus/build/client
-      VENUS_COLLECT_API_ENDPOINT: /venus/api/send
+      PULSAR_WEB_DIR: /srv/orbit/web/apps/pulsar/build/client
+      SATURN_WEB_DIR: /srv/orbit/web/apps/saturn
+      VENUS_WEB_DIR: /srv/orbit/web/apps/venus/build/client
+      VENUS_COLLECT_API_ENDPOINT: /apps/venus/api/send
       VEYRA_BASE_URL: ${VEYRA_BASE_URL:-}
       VEYRA_API_KEY: ${VEYRA_API_KEY:-}
+      VEYRA_SSO_SECRET: ${VEYRA_SSO_SECRET:-}
+      POLARIS_BASE_URL: ${POLARIS_BASE_URL:-}
+      POLARIS_JWT_SECRET: ${POLARIS_JWT_SECRET:-}
       MERCURY_JMAP_URL: http://mercury:8080
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn

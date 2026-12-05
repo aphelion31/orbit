@@ -1,15 +1,15 @@
 FROM oven/bun:1.4.4-slim AS web-builder
-WORKDIR /app/web/pulsar
-COPY web/pulsar/package.json web/pulsar/bun.lock ./
+WORKDIR /app/web/apps/pulsar
+COPY web/apps/pulsar/package.json web/apps/pulsar/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY web/pulsar .
+COPY web/apps/pulsar .
 RUN bun run build
 
 FROM oven/bun:1.4.4-slim AS venus-web-builder
-WORKDIR /app/web/venus
-COPY web/venus/package.json web/venus/bun.lock ./
+WORKDIR /app/web/apps/venus
+COPY web/apps/venus/package.json web/apps/venus/bun.lock ./
 RUN bun install --frozen-lockfile
-COPY web/venus .
+COPY web/apps/venus .
 RUN bun run build
 
 FROM nginx:1.30.7-alpine
@@ -17,9 +17,9 @@ FROM nginx:1.30.7-alpine
 RUN addgroup -S circleit && adduser -S -u 1001 -G circleit circleit
 
 COPY ./docker/nginx/nginx.conf /etc/nginx/nginx.conf
-COPY --from=web-builder /app/web/pulsar/build/client /srv/orbit/web/pulsar/build/client
-COPY --from=venus-web-builder /app/web/venus/build/client /srv/orbit/web/venus/build/client
-COPY web/saturn /srv/orbit/web/saturn
+COPY --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
+COPY --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
+COPY web/apps/saturn /srv/orbit/web/apps/saturn
 
 RUN find /srv/orbit/web -type f -size +512c \
     \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' -o -name '*.ico' \) \

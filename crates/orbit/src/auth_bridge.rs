@@ -151,6 +151,27 @@ async fn me(
                 "admin_email": c.admin_email,
             })
         });
+    let (veyra_version, polaris_version) =
+        tokio::join!(st.veyra.live_version(), st.polaris.live_version());
+    let tools = if acc.is_superadmin && imp.is_none() {
+        json!({
+            "veyra": {
+                "enabled": true,
+                "configured": st.veyra.is_configured(),
+                "path": "/tools/veyra/",
+                "version": veyra_version,
+            },
+            "polaris": {
+                "enabled": true,
+                "configured": st.polaris.is_configured(),
+                "path": "/tools/polaris/",
+                "api_base": "/tools/polaris/v1",
+                "version": polaris_version,
+            }
+        })
+    } else {
+        json!(null)
+    };
     let mut res = Json(json!({
         "email": user.email,
         "name": user.name,
@@ -159,6 +180,16 @@ async fn me(
         "venus_role": acc.venus_role,
         "default_path": acc.default_path(),
         "impersonation": imp,
+        "versions": {
+            "orbit": env!("CARGO_PKG_VERSION"),
+            "pulsar": pulsar::VERSION,
+            "saturn": saturn::VERSION,
+            "mercury": mercury::VERSION,
+            "venus": venus::VERSION,
+            "veyra": veyra_version,
+            "polaris": polaris_version,
+        },
+        "tools": tools,
     }))
     .into_response();
     let hdrs = res.headers_mut();
