@@ -379,7 +379,7 @@ pub async fn saml_login(
         format!("{sso_url}{sep}account_id={account_id}&RelayState={encoded_relay}")
     } else {
         let base = st.frontend_url.trim_end_matches('/');
-        format!("{base}/app/login/sso?error=saml-authentication-failed")
+        format!("{base}/master/auth/sso?error=saml-authentication-failed")
     };
 
     let mut resp = Response::new(axum::body::Body::empty());

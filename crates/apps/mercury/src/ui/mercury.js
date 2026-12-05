@@ -541,7 +541,7 @@
       localStorage.removeItem("pulsar.session");
       localStorage.removeItem("venus.token");
     } catch (e) {}
-    Promise.all(reqs).finally(function () { window.location.assign("/apps/pulsar/login"); });
+    Promise.all(reqs).finally(function () { window.location.assign("/master/auth/login"); });
   });
 
   function setSyncStatus(text) {
@@ -553,7 +553,7 @@
     var o = Object.assign({ credentials: "include", cache: "no-store" }, opts || {});
     return fetch(url, o).then(function (res) {
       if (res.status === 401) {
-        window.location.assign("/apps/pulsar/login?next=%2Fapps%2Fmercury%2F");
+        window.location.assign("/master/auth/login?next=%2Fapps%2Fmercury%2F");
         throw new Error("unauthorized");
       }
       return res.json().catch(function () { return {}; }).then(function (data) {

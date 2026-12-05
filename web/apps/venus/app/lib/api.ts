@@ -87,7 +87,7 @@ export async function apiFetch<T = unknown>(
       !window.location.pathname.startsWith("/apps/venus/share/")
     ) {
       setToken(null);
-      window.location.assign("/pulsar/login?next=%2Fvenus%2F");
+      window.location.assign("/master/auth/login?next=%2Fapps%2Fvenus%2F");
     }
     throw new ApiClientError(
       res.status,

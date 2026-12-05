@@ -250,7 +250,7 @@ async fn callback(
 ) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, return_to)) = q.get("state").and_then(|s| verify_oauth_state(s)) else {
-        return Redirect::temporary(&format!("{base}/app/login")).into_response();
+        return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
     };
     if let Some(err) = q.get("error") {
         return Redirect::temporary(&format!(

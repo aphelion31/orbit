@@ -1,0 +1,958 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orbit · Masuk Workspace SSO</title>
+  <link rel="icon" type="image/svg+xml" href="/apps/pulsar/brand-assets/logo_thumbnail.svg" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <script>
+    (function () {
+      try {
+        var r = document.documentElement;
+        var raw = localStorage.getItem("orbit.theme.v2.orbit");
+        var cfg = raw ? JSON.parse(raw) : {};
+        var m = cfg && (cfg.mode === "light" || cfg.mode === "dark")
+          ? cfg.mode
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+        r.setAttribute("data-theme", m);
+        var p = cfg && /^#[0-9a-fA-F]{6}$/.test(cfg.primary || "") ? cfg.primary.toUpperCase() : "#2E9B78";
+        r.style.setProperty("--accent", p);
+        var cr = parseInt(p.slice(1, 3), 16), cg = parseInt(p.slice(3, 5), 16), cb = parseInt(p.slice(5, 7), 16);
+        var lum = (0.2126 * cr + 0.7152 * cg + 0.0722 * cb) / 255;
+        r.style.setProperty("--accent-fg", lum > 0.62 ? "#1F1B16" : "#FFFFFF");
+        if (cfg && (cfg.radius === "sm" || cfg.radius === "lg")) r.setAttribute("data-orbit-radius", cfg.radius);
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    @font-face {
+      font-family: "InterVariable";
+      src: url("/apps/pulsar/fonts/InterVariable.woff2") format("woff2");
+      font-weight: 100 900;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    :root {
+      color-scheme: light dark;
+      --font-sans: "InterVariable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-serif: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, serif;
+      --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+      --bg: #F7F4EE;
+      --surface: #FDFBF7;
+      --raised: #EFE9DF;
+      --text: #1F1B16;
+      --secondary: #5E554A;
+      --muted: #756C60;
+      --border: rgba(31, 27, 22, 0.11);
+      --border-strong: rgba(31, 27, 22, 0.22);
+
+      --accent: #2E9B78;
+      --accent-fg: #FFFFFF;
+      --accent-ink: color-mix(in srgb, var(--accent) 78%, #0E1F18);
+      --accent-soft: color-mix(in srgb, var(--accent) 13%, transparent);
+      --radius-plate: 14px;
+      --radius-ctrl: 9px;
+      --ok: #1E7E5C;
+      --err: #B91C1C;
+    }
+
+    html[data-orbit-radius="sm"] { --radius-plate: 6px; --radius-ctrl: 4px; }
+    html[data-orbit-radius="lg"] { --radius-plate: 18px; --radius-ctrl: 12px; }
+
+    html[data-theme="dark"] {
+      --bg: #141311;
+      --surface: #1B1917;
+      --raised: #24211E;
+      --text: #EFE9DE;
+      --secondary: #B2AA9E;
+      --muted: #8E877D;
+      --border: rgba(239, 233, 222, 0.10);
+      --border-strong: rgba(239, 233, 222, 0.20);
+      --accent-ink: color-mix(in srgb, var(--accent) 82%, #F5EFE4);
+      --ok: #4CC38A;
+      --err: #F87171;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-sans);
+      background:
+        radial-gradient(62rem 38rem at 12% -10%, var(--accent-soft), transparent 62%),
+        radial-gradient(50rem 32rem at 92% 110%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .theme-corner {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .theme-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--secondary);
+      font: 500 12px/1 var(--font-sans);
+      cursor: pointer;
+      transition: border-color .15s var(--ease), color .15s var(--ease);
+    }
+
+    .theme-btn:hover { border-color: var(--border-strong); color: var(--text); }
+
+    .card {
+      width: min(430px, 100%);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-plate);
+      padding: 28px 26px 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.08);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      margin-bottom: 18px;
+    }
+
+    .brand img {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-family: var(--font-serif);
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.15;
+    }
+
+    .brand-sub {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 21px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+    }
+
+    .sub {
+      margin: 0 0 20px;
+      font-size: 13.5px;
+      color: var(--secondary);
+      line-height: 1.45;
+    }
+
+    .sub a, .inline-link {
+      color: var(--accent-ink);
+      font-weight: 500;
+      text-decoration: none;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+      font-size: inherit;
+      font-family: inherit;
+    }
+
+    .sub a:hover, .inline-link:hover { text-decoration: underline; }
+
+    .oauth-stack { display: flex; flex-direction: column; gap: 9px; margin-bottom: 16px; }
+
+    .oauth-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      height: 40px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font: 550 13.5px/1 var(--font-sans);
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s var(--ease), border-color .15s var(--ease);
+    }
+
+    .oauth-btn:hover { background: var(--raised); }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 14px 0 16px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    .field { margin-bottom: 14px; }
+
+    .field-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--secondary);
+      margin-bottom: 6px;
+    }
+
+    .field-head label { margin-bottom: 0; }
+
+    .head-links { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+
+    input {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font: 450 14px/1.2 var(--font-sans);
+      outline: none;
+      transition: border-color .15s var(--ease), box-shadow .15s var(--ease);
+    }
+
+    input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    input.otp-input {
+      font-family: var(--font-mono);
+      text-align: center;
+      letter-spacing: 0.35em;
+      font-size: 16px;
+      font-weight: 600;
+    }
+
+    .submit-btn {
+      margin-top: 6px;
+      width: 100%;
+      height: 42px;
+      border: none;
+      border-radius: var(--radius-ctrl);
+      background: var(--accent);
+      color: var(--accent-fg);
+      font: 600 14px/1 var(--font-sans);
+      cursor: pointer;
+      transition: filter .15s var(--ease), transform .12s var(--ease);
+    }
+
+    .submit-btn:hover:not(:disabled) { filter: brightness(0.94); }
+    .submit-btn:active:not(:disabled) { transform: translateY(0.5px); }
+    .submit-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .alert {
+      display: none;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-ctrl);
+      font-size: 13px;
+      line-height: 1.45;
+      border: 1px solid transparent;
+    }
+
+    .alert.show { display: block; }
+    .alert.err {
+      color: var(--err);
+      background: color-mix(in srgb, var(--err) 10%, transparent);
+      border-color: color-mix(in srgb, var(--err) 28%, transparent);
+    }
+    .alert.ok {
+      color: var(--ok);
+      background: color-mix(in srgb, var(--ok) 11%, transparent);
+      border-color: color-mix(in srgb, var(--ok) 28%, transparent);
+    }
+
+    .meta-row {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--secondary);
+    }
+
+    .foot-note {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .hidden { display: none !important; }
+
+    @keyframes wiggle {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    .wiggle { animation: wiggle .28s ease-in-out; }
+  </style>
+</head>
+<body>
+  <div class="theme-corner">
+    <button type="button" class="theme-btn" id="themeToggle">Tema</button>
+  </div>
+
+  <main class="card" id="authCard">
+    <div class="brand">
+      <img src="/apps/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" />
+      <div>
+        <div class="brand-title">Orbit</div>
+        <div class="brand-sub">Unified Workspace SSO</div>
+      </div>
+    </div>
+
+    <h1 id="viewTitle">Masuk ke Orbit</h1>
+    <p class="sub" id="viewSub">
+      Satu login untuk semua app &amp; tools yang diizinkan. Belum punya akun?
+      <a href="/master/auth/signup" data-nav="/master/auth/signup">Buat akun</a>
+    </p>
+
+    <div id="errBox" class="alert err" role="alert"></div>
+    <div id="okBox" class="alert ok" role="status"></div>
+
+    <!-- Sign In View -->
+    <section id="viewLogin">
+      <div class="oauth-stack">
+        <a id="googleBtn" href="/omniauth/google_oauth2" class="oauth-btn hidden">Masuk dengan Google</a>
+        <a href="/master/auth/sso" data-nav="/master/auth/sso" class="oauth-btn">Masuk via SAML SSO</a>
+      </div>
+
+      <div class="divider">atau email</div>
+
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" name="email" type="email" autocomplete="email" required autofocus placeholder="nama@perusahaan.com" />
+        </div>
+        <div class="field">
+          <div class="field-head">
+            <label for="loginPassword">Password</label>
+            <div class="head-links">
+              <a class="inline-link" href="/master/auth/verify-email" data-nav="/master/auth/verify-email">Verifikasi OTP</a>
+              <a class="inline-link" href="/master/auth/reset" data-nav="/master/auth/reset">Lupa password?</a>
+            </div>
+          </div>
+          <input id="loginPassword" name="password" type="password" autocomplete="current-password" required placeholder="Password" />
+        </div>
+        <button id="loginSubmit" type="submit" class="submit-btn">Masuk</button>
+      </form>
+    </section>
+
+    <!-- MFA View -->
+    <section id="viewMfa" class="hidden">
+      <form id="mfaForm">
+        <div class="field">
+          <label for="mfaCode" id="mfaLabel">Kode autentikator 6 digit</label>
+          <input id="mfaCode" required inputmode="numeric" placeholder="123456" class="otp-input" />
+        </div>
+        <button id="mfaSubmit" type="submit" class="submit-btn">Verifikasi &amp; Masuk</button>
+        <div class="meta-row">
+          <button type="button" class="inline-link" id="toggleBackup">Gunakan backup code</button>
+          <button type="button" class="inline-link" id="mfaBack">Kembali ke login</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- SAML SSO View -->
+    <section id="viewSso" class="hidden">
+      <form id="ssoForm">
+        <div class="field">
+          <label for="ssoEmail">Work Email</label>
+          <input id="ssoEmail" type="email" autocomplete="email" required placeholder="nama@perusahaan.com" />
+        </div>
+        <button id="ssoSubmit" type="submit" class="submit-btn">Lanjutkan dengan SSO</button>
+      </form>
+      <div class="meta-row">
+        <a class="inline-link" href="/master/auth/login" data-nav="/master/auth/login">Masuk dengan password saja</a>
+      </div>
+    </section>
+
+    <!-- Signup View -->
+    <section id="viewSignup" class="hidden">
+      <form id="signupForm">
+        <div class="field">
+          <label for="suWorkspace">Nama Workspace / Organisasi</label>
+          <input id="suWorkspace" name="account_name" required placeholder="PT CircleIT Indonesia" />
+        </div>
+        <div class="field">
+          <label for="suName">Nama Lengkap</label>
+          <input id="suName" name="user_full_name" required placeholder="Ahmad" />
+        </div>
+        <div class="field">
+          <label for="suEmail">Email</label>
+          <input id="suEmail" name="email" type="email" autocomplete="email" required placeholder="nama@perusahaan.com" />
+        </div>
+        <div class="field">
+          <label for="suPassword">Password</label>
+          <input id="suPassword" name="password" type="password" autocomplete="new-password" required placeholder="Min. 8 karakter" />
+        </div>
+        <div class="field">
+          <label for="suConfirm">Konfirmasi Password</label>
+          <input id="suConfirm" name="password_confirmation" type="password" autocomplete="new-password" required placeholder="Ulangi password" />
+        </div>
+        <button id="signupSubmit" type="submit" class="submit-btn">Buat Akun</button>
+      </form>
+      <div class="meta-row">
+        <span>Sudah punya akun? <a class="inline-link" href="/master/auth/login" data-nav="/master/auth/login">Masuk</a></span>
+      </div>
+    </section>
+
+    <!-- Verify OTP View (also used after Signup OTP step) -->
+    <section id="viewOtp" class="hidden">
+      <form id="otpForm">
+        <div class="field" id="otpEmailField">
+          <label for="otpEmail">Email</label>
+          <input id="otpEmail" type="email" autocomplete="email" required placeholder="nama@perusahaan.com" />
+        </div>
+        <div class="field">
+          <label for="otpCode">Kode OTP 6 Digit</label>
+          <input id="otpCode" required inputmode="numeric" maxlength="6" placeholder="123456" class="otp-input" />
+        </div>
+        <button id="otpSubmit" type="submit" class="submit-btn">Verifikasi OTP</button>
+        <div class="meta-row">
+          <button type="button" class="inline-link" id="resendOtpBtn">Kirim ulang OTP</button>
+          <a class="inline-link" href="/master/auth/login" data-nav="/master/auth/login">Kembali ke login</a>
+        </div>
+      </form>
+    </section>
+
+    <!-- Pending SuperAdmin Approval View -->
+    <section id="viewPending" class="hidden">
+      <p class="sub" style="margin-bottom:14px;">Email kamu sudah terverifikasi. Menunggu persetujuan dan pembagian akses app oleh SuperAdmin Orbit.</p>
+      <div class="meta-row">
+        <a class="inline-link" href="/master/auth/login" data-nav="/master/auth/login">Kembali ke halaman login</a>
+      </div>
+    </section>
+
+    <!-- Reset Password View -->
+    <section id="viewReset" class="hidden">
+      <form id="resetForm">
+        <div class="field">
+          <label for="resetEmail">Email terdaftar</label>
+          <input id="resetEmail" type="email" autocomplete="email" required placeholder="nama@perusahaan.com" />
+        </div>
+        <button id="resetSubmit" type="submit" class="submit-btn">Kirim Link Reset Password</button>
+      </form>
+      <div class="meta-row">
+        <a class="inline-link" href="/master/auth/login" data-nav="/master/auth/login">Kembali ke login</a>
+      </div>
+    </section>
+  </main>
+
+  <div class="foot-note">Orbit Platform · Single Sign-On</div>
+
+  <script>
+    (function () {
+      var SESSION_KEY = "pulsar.session";
+      var THEME_KEY = "orbit.theme.v2.orbit";
+      var params = new URLSearchParams(window.location.search);
+      var mfaToken = null;
+      var useBackup = false;
+      var otpLockedEmail = "";
+
+      function $(id) { return document.getElementById(id); }
+
+      function setMsg(err, ok) {
+        var e = $("errBox"), o = $("okBox");
+        e.textContent = err || "";
+        e.classList.toggle("show", Boolean(err));
+        o.textContent = ok || "";
+        o.classList.toggle("show", Boolean(ok));
+      }
+
+      function wiggleCard() {
+        var c = $("authCard");
+        c.classList.remove("wiggle");
+        void c.offsetWidth;
+        c.classList.add("wiggle");
+      }
+
+      function applyTheme(mode) {
+        var next = mode === "dark" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        $("themeToggle").textContent = next === "dark" ? "Tema Terang" : "Tema Gelap";
+        try {
+          var raw = localStorage.getItem(THEME_KEY);
+          var cfg = raw ? JSON.parse(raw) : {};
+          cfg.mode = next;
+          localStorage.setItem(THEME_KEY, JSON.stringify(cfg));
+        } catch (e) {}
+      }
+
+      $("themeToggle").addEventListener("click", function () {
+        applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark");
+      });
+      applyTheme(document.documentElement.getAttribute("data-theme") || "light");
+
+      function safeNextPath(raw) {
+        if (!raw) return null;
+        if (!raw.startsWith("/") || raw.startsWith("//") || raw.startsWith("/\\")) return null;
+        if (/[\r\n\0]/.test(raw)) return null;
+        return raw;
+      }
+
+      function saveSessionFromHeaders(headers) {
+        var sess = {
+          "access-token": headers.get("access-token") || "",
+          client: headers.get("client") || "",
+          uid: headers.get("uid") || "",
+          expiry: headers.get("expiry") || undefined
+        };
+        if (sess["access-token"]) {
+          try { localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); } catch (e) {}
+        }
+        return sess;
+      }
+
+      function parseErr(data, status) {
+        if (data && Array.isArray(data.errors) && data.errors.length) return String(data.errors[0]);
+        if (data && data.message) return String(data.message);
+        if (data && data.error) return String(data.error);
+        return "Permintaan gagal (HTTP " + status + ")";
+      }
+
+      async function syncSaturn(sess) {
+        var headers = { "content-type": "application/json" };
+        if (sess && sess["access-token"]) {
+          headers["access-token"] = sess["access-token"];
+          headers.client = sess.client || "";
+          headers.uid = sess.uid || "";
+        }
+        try {
+          var res = await fetch("/api/v1/orbit/auth/sync_saturn", {
+            method: "POST",
+            credentials: "include",
+            headers: headers
+          });
+          if (!res.ok) return { synced: false };
+          var data = await res.json().catch(function () { return {}; });
+          return Object.assign({}, data, { synced: true });
+        } catch (e) {
+          return { synced: false };
+        }
+      }
+
+      async function completeAuth(res) {
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error(parseErr(data, res.status));
+        var sess = saveSessionFromHeaders(res.headers);
+        await syncSaturn(sess);
+        var next = safeNextPath(params.get("next"));
+        window.location.assign(next || "/master/");
+      }
+
+      function currentRoute() {
+        var p = window.location.pathname.replace(/\/+$/, "");
+        if (p === "/master/auth/sso") return "sso";
+        if (p === "/master/auth/signup") return "signup";
+        if (p === "/master/auth/verify-email") return "otp";
+        if (p === "/master/auth/reset") return "reset";
+        return "login";
+      }
+
+      function showView(name) {
+        setMsg("", "");
+        var sections = ["viewLogin", "viewMfa", "viewSso", "viewSignup", "viewOtp", "viewPending", "viewReset"];
+        sections.forEach(function (id) { $(id).classList.add("hidden"); });
+        if (name === "mfa") {
+          $("viewTitle").textContent = "Verifikasi Dua Faktor";
+          $("viewSub").textContent = useBackup
+            ? "Masukkan salah satu backup recovery code kamu."
+            : "Masukkan kode 6 digit dari aplikasi autentikator.";
+          $("viewMfa").classList.remove("hidden");
+          $("mfaCode").focus();
+          return;
+        }
+        if (name === "sso") {
+          $("viewTitle").textContent = "Masuk dengan SAML SSO";
+          $("viewSub").textContent = "Masukkan email kerja untuk melanjutkan SAML Single Sign-On.";
+          $("viewSso").classList.remove("hidden");
+          $("ssoEmail").focus();
+          return;
+        }
+        if (name === "signup") {
+          $("viewTitle").textContent = "Buat Akun Orbit";
+          $("viewSub").textContent = "Daftarkan akun baru — SuperAdmin dapat mengatur akses app setelah terverifikasi.";
+          $("viewSignup").classList.remove("hidden");
+          $("suWorkspace").focus();
+          return;
+        }
+        if (name === "otp") {
+          $("viewTitle").textContent = "Verifikasi Email (OTP)";
+          $("viewSub").textContent = otpLockedEmail
+            ? ("Masukkan kode OTP 6 digit untuk " + otpLockedEmail)
+            : "Masukkan email dan kode OTP 6 digit.";
+          $("otpEmailField").classList.toggle("hidden", Boolean(otpLockedEmail));
+          if (otpLockedEmail) $("otpEmail").value = otpLockedEmail;
+          $("viewOtp").classList.remove("hidden");
+          ($("otpEmail").value ? $("otpCode") : $("otpEmail")).focus();
+          return;
+        }
+        if (name === "pending") {
+          $("viewTitle").textContent = "Menunggu Persetujuan";
+          $("viewSub").textContent = "Akun terverifikasi dan siap ditinjau SuperAdmin.";
+          $("viewPending").classList.remove("hidden");
+          return;
+        }
+        if (name === "reset") {
+          $("viewTitle").textContent = "Reset Password";
+          $("viewSub").textContent = "Masukkan email akun untuk menerima instruksi reset password.";
+          $("viewReset").classList.remove("hidden");
+          $("resetEmail").focus();
+          return;
+        }
+        $("viewTitle").textContent = "Masuk ke Orbit";
+        $("viewSub").innerHTML = 'Satu login untuk semua app &amp; tools yang diizinkan. Belum punya akun? <a href="/master/auth/signup" data-nav="/master/auth/signup">Buat akun</a>';
+        $("viewLogin").classList.remove("hidden");
+      }
+
+      function navigateAuth(path) {
+        var qs = window.location.search || "";
+        history.pushState(null, "", path + qs);
+        otpLockedEmail = "";
+        showView(currentRoute());
+      }
+
+      document.addEventListener("click", function (ev) {
+        var el = ev.target && ev.target.closest ? ev.target.closest("[data-nav]") : null;
+        if (!el) return;
+        ev.preventDefault();
+        navigateAuth(el.getAttribute("data-nav"));
+      });
+
+      window.addEventListener("popstate", function () {
+        showView(currentRoute());
+      });
+
+      $("otpCode").addEventListener("input", function () {
+        this.value = this.value.replace(/\D/g, "").slice(0, 6);
+      });
+
+      $("loginForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setMsg("", "");
+        $("loginSubmit").disabled = true;
+        try {
+          var res = await fetch("/auth/sign_in", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              email: $("loginEmail").value.trim(),
+              password: $("loginPassword").value
+            })
+          });
+          if (res.status === 206) {
+            var body = await res.json().catch(function () { return {}; });
+            if (body.mfa_required && body.mfa_token) {
+              mfaToken = body.mfa_token;
+              useBackup = false;
+              showView("mfa");
+              return;
+            }
+          }
+          await completeAuth(res);
+        } catch (err) {
+          setMsg(err.message || "Gagal masuk");
+          wiggleCard();
+        } finally {
+          $("loginSubmit").disabled = false;
+        }
+      });
+
+      $("toggleBackup").addEventListener("click", function () {
+        useBackup = !useBackup;
+        $("mfaCode").value = "";
+        $("mfaLabel").textContent = useBackup ? "Backup recovery code" : "Kode autentikator 6 digit";
+        $("mfaCode").placeholder = useBackup ? "xxxx-xxxx" : "123456";
+        $("toggleBackup").textContent = useBackup ? "Gunakan kode autentikator" : "Gunakan backup code";
+        showView("mfa");
+      });
+
+      $("mfaBack").addEventListener("click", function () {
+        mfaToken = null;
+        useBackup = false;
+        showView("login");
+      });
+
+      $("mfaForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        if (!mfaToken) return;
+        setMsg("", "");
+        $("mfaSubmit").disabled = true;
+        try {
+          var payload = useBackup
+            ? { mfa_token: mfaToken, backup_code: $("mfaCode").value.trim() }
+            : { mfa_token: mfaToken, otp_code: $("mfaCode").value.trim() };
+          var res = await fetch("/auth/sign_in", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          await completeAuth(res);
+        } catch (err) {
+          setMsg(err.message || "Kode verifikasi tidak valid");
+          wiggleCard();
+        } finally {
+          $("mfaSubmit").disabled = false;
+        }
+      });
+
+      $("ssoForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setMsg("", "");
+        $("ssoSubmit").disabled = true;
+        try {
+          var res = await fetch("/api/v1/auth/saml_login", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              email: $("ssoEmail").value.trim(),
+              redirect_url: params.get("redirect_url") || undefined,
+              sso_account_id: params.get("sso_account_id") || undefined
+            })
+          });
+          if (res.redirected && res.url) {
+            window.location.assign(res.url);
+            return;
+          }
+          var d = await res.json().catch(function () { return {}; });
+          throw new Error(d.error || "SAML SSO gagal");
+        } catch (err) {
+          setMsg(err.message || "SAML SSO gagal");
+        } finally {
+          $("ssoSubmit").disabled = false;
+        }
+      });
+
+      $("signupForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setMsg("", "");
+        var pw = $("suPassword").value;
+        var cf = $("suConfirm").value;
+        if (pw !== cf) {
+          setMsg("Konfirmasi password tidak cocok");
+          return;
+        }
+        $("signupSubmit").disabled = true;
+        var targetEmail = $("suEmail").value.trim();
+        try {
+          var res = await fetch("/api/v1/accounts", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              account_name: $("suWorkspace").value.trim(),
+              user_full_name: $("suName").value.trim(),
+              email: targetEmail,
+              password: pw
+            })
+          });
+          if (res.headers.get("access-token")) {
+            await completeAuth(res);
+            return;
+          }
+          var d = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error(parseErr(d, res.status));
+          otpLockedEmail = d.email || targetEmail;
+          if (d.requires_otp) {
+            showView("otp");
+            setMsg("", d.smtp_configured
+              ? ("Kode OTP 6 digit sudah dikirim ke " + otpLockedEmail + ".")
+              : "Akun dibuat. Hubungi SuperAdmin jika SMTP belum aktif, atau masukkan kode OTP jika sudah diterima.");
+          } else {
+            showView("pending");
+            setMsg("", d.message || "Akun dibuat.");
+          }
+        } catch (err) {
+          setMsg(err.message || "Pendaftaran gagal");
+        } finally {
+          $("signupSubmit").disabled = false;
+        }
+      });
+
+      $("otpForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setMsg("", "");
+        $("otpSubmit").disabled = true;
+        var email = (otpLockedEmail || $("otpEmail").value).trim();
+        try {
+          var res = await fetch("/auth/verify_otp", {
+            method: "POST",
+            credentials: "include",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: email, otp_code: $("otpCode").value.trim() })
+          });
+          if (res.headers.get("access-token")) {
+            await completeAuth(res);
+            return;
+          }
+          var d = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error(parseErr(d, res.status));
+          if (d.approval_status === "pending") {
+            showView("pending");
+            setMsg("", d.message || "Email terverifikasi! Menunggu persetujuan SuperAdmin.");
+          } else {
+            navigateAuth("/master/auth/login");
+            setMsg("", d.message || "Email terverifikasi! Silakan masuk.");
+          }
+        } catch (err) {
+          setMsg(err.message || "Verifikasi OTP gagal");
+        } finally {
+          $("otpSubmit").disabled = false;
+        }
+      });
+
+      $("resendOtpBtn").addEventListener("click", async function () {
+        var email = (otpLockedEmail || $("otpEmail").value).trim();
+        if (!email) {
+          setMsg("Masukkan email terlebih dahulu.");
+          return;
+        }
+        setMsg("", "");
+        $("resendOtpBtn").disabled = true;
+        try {
+          var res = await fetch("/auth/resend_otp", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: email })
+          });
+          var d = await res.json().catch(function () { return {}; });
+          if (!res.ok) throw new Error(parseErr(d, res.status));
+          setMsg("", d.message || "Kode OTP baru sudah dikirim.");
+        } catch (err) {
+          setMsg(err.message || "Gagal mengirim ulang OTP");
+        } finally {
+          $("resendOtpBtn").disabled = false;
+        }
+      });
+
+      $("resetForm").addEventListener("submit", async function (e) {
+        e.preventDefault();
+        setMsg("", "");
+        $("resetSubmit").disabled = true;
+        try {
+          var res = await fetch("/auth/password", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ email: $("resetEmail").value.trim() })
+          });
+          if (!res.ok) throw new Error("Gagal mengirim instruksi reset password");
+          setMsg("", "Instruksi reset password telah dikirim bila email terdaftar.");
+        } catch (err) {
+          setMsg(err.message || "Gagal mengirim instruksi reset");
+        } finally {
+          $("resetSubmit").disabled = false;
+        }
+      });
+
+      (async function bootstrap() {
+        var initial = currentRoute();
+        showView(initial);
+
+        fetch("/api")
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (info) {
+            if (info && info.google_oauth_enabled) $("googleBtn").classList.remove("hidden");
+          })
+          .catch(function () {});
+
+        var oauthErr = params.get("error");
+        if (oauthErr) setMsg(oauthErr.replaceAll("_", " "));
+
+        var ssoToken = params.get("sso_auth_token");
+        if (ssoToken) {
+          $("loginSubmit").disabled = true;
+          try {
+            var res = await fetch("/auth/sso_exchange", {
+              method: "POST",
+              credentials: "include",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                sso_auth_token: ssoToken,
+                email: params.get("email") || undefined
+              })
+            });
+            await completeAuth(res);
+          } catch (err) {
+            setMsg(err.message || "SSO login gagal");
+            $("loginSubmit").disabled = false;
+          }
+          return;
+        }
+
+        if (initial === "login" && !oauthErr) {
+          try {
+            var exRes = await fetch("/api/v1/orbit/auth/exchange_saturn", {
+              method: "POST",
+              credentials: "include"
+            });
+            if (exRes.ok) {
+              saveSessionFromHeaders(exRes.headers);
+              var next = safeNextPath(params.get("next"));
+              window.location.assign(next || "/master/");
+            }
+          } catch (e) {}
+        }
+      })();
+    })();
+  </script>
+</body>
+</html>

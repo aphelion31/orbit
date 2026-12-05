@@ -11,7 +11,7 @@ export default function IndexRoute() {
     if (user) {
       navigate("/dashboard", { replace: true });
     } else {
-      window.location.assign("/pulsar/login?next=%2Fvenus%2F");
+      window.location.assign("/master/auth/login?next=%2Fapps%2Fvenus%2F");
     }
   }, [loading, user, navigate]);
 

@@ -164,7 +164,7 @@ async fn tiktok_callback(
 ) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, _)) = q.get("state").and_then(|s| verify_state(s)) else {
-        return Redirect::temporary(&format!("{base}/app/login")).into_response();
+        return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
     };
     let Some(code) = q.get("code").filter(|s| !s.is_empty()) else {
         return Redirect::temporary(&format!(
@@ -258,7 +258,7 @@ async fn twitter_callback(
         .and_then(|s| verify_state(s))
         .or_else(|| q.get("oauth_token").and_then(|s| verify_state(s)))
     else {
-        return Redirect::temporary(&format!("{base}/app/login")).into_response();
+        return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
     };
     let profile_id = q
         .get("user_id")
@@ -341,7 +341,7 @@ async fn oauth_email_callback(
 ) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, hint_email)) = q.get("state").and_then(|s| verify_state(s)) else {
-        return Redirect::temporary(&format!("{base}/app/login")).into_response();
+        return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
     };
     let Some(code) = q.get("code").filter(|s| !s.is_empty()) else {
         return Redirect::temporary(&format!(

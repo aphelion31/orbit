@@ -138,7 +138,7 @@ export async function api<T = any>(path: string, init: RequestInit & { json?: un
   const data = text ? JSON.parse(text) : null;
   if (res.status === 401 && path !== "/auth/sign_in") {
     clearSession();
-    if (!location.pathname.endsWith("/login")) location.assign("/apps/pulsar/login");
+    if (!location.pathname.endsWith("/login")) location.assign("/master/auth/login");
   }
   if (!res.ok) throw new ApiError(res.status, errorMessage(data, res.status));
   if (init.method && init.method.toUpperCase() !== "GET" && /\/(inboxes|labels|teams)(\/|$|\?)/.test(path)) {

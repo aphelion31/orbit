@@ -1089,7 +1089,7 @@ async fn users_approve(
     }
     if let Some(email) = email_opt {
         let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
-        let login_url = format!("{}/pulsar/login", base.trim_end_matches('/'));
+        let login_url = format!("{}/master/auth/login", base.trim_end_matches('/'));
         let db_bg = db.clone();
         tokio::spawn(async move {
             crate::mailer::send_approval_notice(&db_bg, &email, &name, &login_url).await;
