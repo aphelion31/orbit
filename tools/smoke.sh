@@ -118,7 +118,7 @@ done
 curl -sf "$BASE/master/auth/login" | grep -q "Unified Workspace SSO" || fail "GET /master/auth/login missing Orbit SSO HTML"
 LEGACY_LOGIN_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/apps/pulsar/login?next=%2Fmaster%2F")
 [[ "$LEGACY_LOGIN_LOC" =~ ^30[237]\ (${BASE}/master/auth/login\?next=%2Fmaster%2F|/master/auth/login\?next=%2Fmaster%2F)$ ]] || fail "Expected /apps/pulsar/login redirect to /master/auth/login, got: $LEGACY_LOGIN_LOC"
-for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
+for api_p in "/api/v1/orbit/databases" "/api/v1/orbit/admin/login-logs" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
   ANON_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE$api_p")
   [[ "$ANON_CODE" == "401" ]] || fail "Expected 401 on anon GET $api_p, got: $ANON_CODE"
 done
@@ -160,8 +160,12 @@ MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
 [[ "$MASTER_HTML" == *"/tools/polaris/"* ]] || fail "Authenticated GET /master/ missing /tools/polaris/ link"
 [[ "$MASTER_HTML" == *"tab-apps-btn"* ]] || fail "Authenticated GET /master/ missing tab-apps-btn"
 [[ "$MASTER_HTML" == *"tab-tools-btn"* ]] || fail "Authenticated GET /master/ missing tab-tools-btn"
-[[ "$MASTER_HTML" == *"tab-db-btn"* ]] || fail "Authenticated GET /master/ missing tab-db-btn"
+[[ "$MASTER_HTML" != *"tab-db-btn"* ]] || fail "Authenticated GET /master/ should not contain tab-db-btn"
 [[ "$MASTER_HTML" == *"tab-access-btn"* ]] || fail "Authenticated GET /master/ missing tab-access-btn"
+[[ "$MASTER_HTML" == *"tab-logs-btn"* ]] || fail "Authenticated GET /master/ missing tab-logs-btn"
+[[ "$MASTER_HTML" == *'data-db-key="pulsar"'* ]] || fail "Authenticated GET /master/ missing inline pulsar db strip"
+[[ "$MASTER_HTML" == *'data-tool-db="veyra"'* ]] || fail "Authenticated GET /master/ missing inline veyra db strip"
+[[ "$MASTER_HTML" == *'data-tool-db="polaris"'* ]] || fail "Authenticated GET /master/ missing inline polaris db strip"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/veyra-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/veyra-mark.svg failed"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/polaris-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/polaris-mark.svg failed"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
@@ -174,7 +178,8 @@ print("✔ /api/v1/orbit/auth/me versions:", v)'
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/databases" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
-assert len(d["databases"]) == 4 and d.get("user", {}).get("email"), d'
+assert len(d["databases"]) == 4 and d.get("user", {}).get("email"), d
+assert isinstance(d.get("tool_databases"), list), d'
 VENUS_SSO=$(curl -sf -b "$JAR" -X POST "$BASE/api/v1/orbit/auth/exchange_venus") || fail "POST /api/v1/orbit/auth/exchange_venus failed"
 VENUS_TOKEN=$(python3 -c 'import sys,json;print(json.loads(sys.argv[1])["token"])' "$VENUS_SSO")
 curl -sf -X POST -H "Authorization: Bearer $VENUS_TOKEN" "$BASE/apps/venus/api/auth/verify" | grep -q '"username"' || fail "POST /apps/venus/api/auth/verify with Orbit SSO token failed"
@@ -676,6 +681,7 @@ UA_403_HTML=$(curl -s -b "$UA_JAR" "$BASE/apps/saturn/")
 [[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_venus")" == "403" ]] || fail "Expected 403 on User A exchange_venus"
 [[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_saturn")" == "403" ]] || fail "Expected 403 on User A exchange_saturn"
 [[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Expected 403 on User A /admin/users"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/login-logs")" == "403" ]] || fail "Expected 403 on User A /admin/login-logs"
 [[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/databases")" == "403" ]] || fail "Expected 403 on User A /databases"
 echo "✔ User A app-level 403 Forbidden gates enforced on SPAs and APIs"
 
@@ -719,6 +725,7 @@ import sys, json
 d = json.load(sys.stdin)
 assert d["email"] == "usera@orbit.local" and d["is_superadmin"] is False and d["impersonation"]["active"] is True, d'
 [[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Impersonated session must be blocked from admin APIs (403)"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/login-logs")" == "403" ]] || fail "Impersonated session must be blocked from /admin/login-logs (403)"
 [[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/mercury/")" == "200" ]] || fail "Impersonated User A expected 200 on /apps/mercury/"
 [[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/saturn/")" == "403" ]] || fail "Impersonated User A expected 403 on /apps/saturn/"
 [[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/tools/veyra/")" == "403" ]] || fail "Impersonated User A expected 403 on /tools/veyra/"
@@ -731,6 +738,36 @@ assert d["stopped"] is True and d["redirect"] == "/master/#access", d'
 [[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "200" ]] || fail "Restored SuperAdmin session expected 200 on /admin/users"
 echo "✔ Cross-app impersonation & SuperAdmin restoration verified"
 
+BAD_LOGIN_CODE=$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"WrongPassword!\"}" "$BASE/auth/sign_in")
+[[ "$BAD_LOGIN_CODE" == "401" ]] || fail "Expected 401 for bad password smoke check, got $BAD_LOGIN_CODE"
+
+LOGS_OK=0
+for _ in $(seq 1 20); do
+  LOGS_JSON=$(curl -sf -b "$JAR" "$BASE/api/v1/orbit/admin/login-logs?limit=100") || LOGS_JSON=""
+  if [[ -n "$LOGS_JSON" ]] && python3 -c '
+import sys, json
+d = json.loads(sys.argv[1])
+logs = d.get("logs") or []
+events = {row.get("event") for row in logs}
+s = d.get("summary") or {}
+ok = (
+    {"login_success", "login_failed", "impersonate", "sign_out"}.issubset(events)
+    and any(row.get("event") == "login_success" and row.get("email") == sys.argv[2] for row in logs)
+    and isinstance(s.get("total_24h"), int) and s["total_24h"] >= 1
+    and isinstance(s.get("failed_24h"), int) and s["failed_24h"] >= 1
+    and isinstance(s.get("veyra_configured"), bool)
+)
+sys.exit(0 if ok else 1)
+' "$LOGS_JSON" "$EMAIL" 2>/dev/null; then
+    LOGS_OK=1
+    break
+  fi
+  sleep 0.2
+done
+[[ "$LOGS_OK" == 1 ]] || fail "Orbit login logs missing expected events (success/failed/impersonate/sign_out)"
+echo "✔ Orbit Login Logs API recorded success, failed, impersonate & sign_out events"
+
 psql "$P_URL" -c "DELETE FROM orbit_mercury_accounts WHERE id = $ADMIN_MID;" >/dev/null
 curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/$UA_ID" >/dev/null || fail "Cleanup delete User A failed"
 
@@ -740,7 +777,7 @@ for p in "master/" "saturn/" "mercury/"; do
   AFTER_CODE=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE/$p")
   [[ "$AFTER_CODE" == "303" || "$AFTER_CODE" == "302" ]] || fail "Expected redirect on GET /$p after sign_out, got: $AFTER_CODE"
 done
-for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
+for api_p in "/api/v1/orbit/databases" "/api/v1/orbit/admin/login-logs" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
   AFTER_API=$(curl -s -b "$JAR" -o /dev/null -w '%{http_code}' "$BASE$api_p")
   [[ "$AFTER_API" == "401" ]] || fail "Expected 401 on GET $api_p after sign_out, got: $AFTER_API"
 done

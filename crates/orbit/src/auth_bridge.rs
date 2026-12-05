@@ -201,6 +201,7 @@ async fn me(
 /// Issue a Saturn `session-id` cookie for an authenticated Pulsar user (1x login Pulsar -> Saturn).
 async fn sync_saturn(
     State(st): State<OrbitState>,
+    req_headers: HeaderMap,
     user: pulsar::common::CurrentUser,
 ) -> Result<Response, pulsar::common::ApiError> {
     let acc = access::resolve_access(&st, &user.email).await;
@@ -222,6 +223,20 @@ async fn sync_saturn(
     if let Some(clear_imp) = access::clear_impersonator_cookie(&st) {
         headers.append(header::SET_COOKIE, clear_imp);
     }
+    crate::login_logs::spawn_record(
+        st.clone(),
+        crate::login_logs::LoginLogInput {
+            email: user.email.clone(),
+            user_name: Some(user.name.clone()),
+            event: "sso_sync",
+            method: "sso",
+            status_code: 200,
+            reason: None,
+            ip_address: crate::login_logs::extract_client_ip(&req_headers),
+            user_agent: crate::login_logs::extract_user_agent(&req_headers),
+            meta: json!({ "saturn_user_id": saturn_uid }),
+        },
+    );
     Ok((
         headers,
         Json(json!({
@@ -348,6 +363,21 @@ async fn stop_impersonate(
         out_headers.append(header::SET_COOKIE, clear_imp);
     }
 
+    crate::login_logs::spawn_record(
+        st.clone(),
+        crate::login_logs::LoginLogInput {
+            email: claims.admin_email.clone(),
+            user_name: Some(admin_name.clone()),
+            event: "stop_impersonate",
+            method: "impersonate",
+            status_code: 200,
+            reason: None,
+            ip_address: crate::login_logs::extract_client_ip(&headers),
+            user_agent: crate::login_logs::extract_user_agent(&headers),
+            meta: json!({ "target_email": claims.target_email }),
+        },
+    );
+
     Ok((
         out_headers,
         Json(json!({
@@ -366,8 +396,25 @@ async fn stop_impersonate(
 
 /// Destroy Saturn session cookie when signing out from Pulsar.
 async fn sign_out(State(st): State<OrbitState>, headers: HeaderMap) -> Response {
+    let signing_out_user = authenticate_browser_session(&st, &headers).await;
     if let Some(key) = saturn::session::cookie(&headers, saturn::session::COOKIE) {
         let _ = saturn::session::destroy(&st.saturn, &key).await;
+    }
+    if let Some(u) = signing_out_user {
+        crate::login_logs::spawn_record(
+            st.clone(),
+            crate::login_logs::LoginLogInput {
+                email: u.email,
+                user_name: Some(u.name),
+                event: "sign_out",
+                method: "session",
+                status_code: 200,
+                reason: None,
+                ip_address: crate::login_logs::extract_client_ip(&headers),
+                user_agent: crate::login_logs::extract_user_agent(&headers),
+                meta: json!({}),
+            },
+        );
     }
     let clear = saturn::session::set_cookie(&st.saturn, saturn::session::COOKIE, None, 0);
     let mut out_headers = HeaderMap::new();
