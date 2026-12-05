@@ -29,7 +29,7 @@ cleanup() {
     kill "$SERVER_PID" 2>/dev/null || true
     wait "$SERVER_PID" 2>/dev/null || true
   fi
-  rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}"
+  rm -f "$JAR" "$SA_JAR" "$P_HDR" "$LOG" "${PNG_TMP:-}" "${SSO_JAR:-}" "${EX_HDR:-}" "${UA_JAR:-}" "${UA_HDR:-}" "${UB_HDR:-}" "${UB_JAR:-}" "${IMP_JAR:-}"
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$V_DB" >/dev/null 2>&1 || true
@@ -56,10 +56,10 @@ export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
 export SECRET_KEY="orbit-smoke-secret-key"
 export SECRET_KEY_BASE="orbit-smoke-secret-key-base"
-export PULSAR_WEB_DIR="$ROOT/web/pulsar/build/client"
-export SATURN_WEB_DIR="$ROOT/web/saturn"
-export VENUS_WEB_DIR="$ROOT/web/venus/build/client"
-export VENUS_COLLECT_API_ENDPOINT="/venus/api/send"
+export PULSAR_WEB_DIR="$ROOT/web/apps/pulsar/build/client"
+export SATURN_WEB_DIR="$ROOT/web/apps/saturn"
+export VENUS_WEB_DIR="$ROOT/web/apps/venus/build/client"
+export VENUS_COLLECT_API_ENDPOINT="/apps/venus/api/send"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_smoke"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_smoke"
 export WA_WEB_DISABLE_CONNECT=1
@@ -100,17 +100,19 @@ assert h.get("pulsar") == "ok" and h.get("saturn") == "ok" and h.get("venus") ==
 print("✔ /health OK:", h)
 PY
 
-curl -sf "$BASE/pulsar/" | grep -qi "<!doctype html" || fail "GET /pulsar/ missing HTML"
-VENUS_SCRIPT=$(curl -sf "$BASE/venus/script.js") || fail "GET /venus/script.js failed"
-[[ "$VENUS_SCRIPT" == *"/venus/api/send"* ]] || fail "GET /venus/script.js missing /venus/api/send"
-[[ "$VENUS_SCRIPT" != *"__COLLECT_API_"* ]] || fail "GET /venus/script.js still contains placeholder"
+curl -sf "$BASE/apps/pulsar/" | grep -qi "<!doctype html" || fail "GET /apps/pulsar/ missing HTML"
+VENUS_SCRIPT=$(curl -sf "$BASE/apps/venus/script.js") || fail "GET /apps/venus/script.js failed"
+[[ "$VENUS_SCRIPT" == *"/apps/venus/api/send"* ]] || fail "GET /apps/venus/script.js missing /apps/venus/api/send"
+[[ "$VENUS_SCRIPT" != *"__COLLECT_API_"* ]] || fail "GET /apps/venus/script.js still contains placeholder"
+VENUS_LEGACY_SCRIPT=$(curl -sf "$BASE/venus/script.js") || fail "GET /venus/script.js legacy path failed"
+[[ "$VENUS_LEGACY_SCRIPT" == *"/apps/venus/api/send"* ]] || fail "GET /venus/script.js missing /apps/venus/api/send"
 ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
 [[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/master/|/master/)$ ]] || fail "Expected 30x -> /master/ on GET /, got: $ROOT_LOC"
-for p_enc in "master/:%2Fmaster%2F" "mercury/:%2Fmercury%2F" "saturn/:%2Fsaturn%2F" "venus/:%2Fvenus%2F"; do
+for p_enc in "master/:%2Fmaster%2F" "apps/mercury/:%2Fapps%2Fmercury%2F" "apps/saturn/:%2Fapps%2Fsaturn%2F" "apps/venus/:%2Fapps%2Fvenus%2F" "tools/veyra/:%2Ftools%2Fveyra%2F" "tools/polaris/:%2Ftools%2Fpolaris%2F"; do
   p="${p_enc%%:*}"
   enc="${p_enc#*:}"
   ANON_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/$p")
-  [[ "$ANON_LOC" =~ ^30[237]\ (${BASE}/pulsar/login\?next=${enc}|/pulsar/login\?next=${enc})$ ]] || fail "Expected 30x -> /pulsar/login?next=$enc on anon GET /$p, got: $ANON_LOC"
+  [[ "$ANON_LOC" =~ ^30[237]\ (${BASE}/apps/pulsar/login\?next=${enc}|/apps/pulsar/login\?next=${enc})$ ]] || fail "Expected 30x -> /apps/pulsar/login?next=$enc on anon GET /$p, got: $ANON_LOC"
   curl -sI "$BASE/$p" | grep -qi "^cache-control:.*no-store" || fail "GET /$p missing Cache-Control: no-store"
 done
 for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercury/status"; do
@@ -118,15 +120,15 @@ for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercu
   [[ "$ANON_CODE" == "401" ]] || fail "Expected 401 on anon GET $api_p, got: $ANON_CODE"
 done
 APP_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/app/")
-[[ "$APP_LOC" =~ ^30[237]\ (${BASE}/pulsar/|/pulsar/)$ ]] || fail "Expected 30x -> /pulsar/ on GET /app/, got: $APP_LOC"
-ENTRY_JS=$(basename "$(ls "$ROOT"/web/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
+[[ "$APP_LOC" =~ ^30[237]\ (${BASE}/apps/pulsar/|/apps/pulsar/)$ ]] || fail "Expected 30x -> /apps/pulsar/ on GET /app/, got: $APP_LOC"
+ENTRY_JS=$(basename "$(ls "$ROOT"/web/apps/saturn/web/build/client/assets/entry.client-*.js | head -n 1)")
 ENTRY_JS_BODY=$(curl -sf "$BASE/assets/$ENTRY_JS") || fail "GET $ENTRY_JS failed"
 [[ "$ENTRY_JS_BODY" == *"orbit-theme-bridge-js"* ]] || fail "GET $ENTRY_JS missing orbit-theme-bridge-js"
-PULSAR_JS=$(basename "$(ls "$ROOT"/web/pulsar/build/client/assets/entry.client-*.js | head -n 1)")
-curl -sI "$BASE/pulsar/" | grep -qi "^cache-control:.*no-cache" || fail "GET /pulsar/ missing Cache-Control: no-cache"
-curl -sI "$BASE/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /pulsar/assets/$PULSAR_JS missing immutable Cache-Control"
+PULSAR_JS=$(basename "$(ls "$ROOT"/web/apps/pulsar/build/client/assets/entry.client-*.js | head -n 1)")
+curl -sI "$BASE/apps/pulsar/" | grep -qi "^cache-control:.*no-cache" || fail "GET /apps/pulsar/ missing Cache-Control: no-cache"
+curl -sI "$BASE/apps/pulsar/assets/$PULSAR_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /apps/pulsar/assets/$PULSAR_JS missing immutable Cache-Control"
 curl -sI "$BASE/assets/$ENTRY_JS" | grep -qi "^cache-control:.*immutable" || fail "GET /assets/$ENTRY_JS missing immutable Cache-Control"
-[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/pulsar/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /pulsar/assets chunk did not return 404"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/apps/pulsar/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /apps/pulsar/assets chunk did not return 404"
 [[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /assets chunk did not return 404"
 THEME_JS=$(curl -sf "$BASE/api/v1/orbit/theme.js")
 echo "$THEME_JS" | grep -q "orbit-master-link" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
@@ -147,25 +149,40 @@ OA="$BASE/api/v1/orbit/accounts/1"
 SATURN_LOC=$(curl -s -o /dev/null -w '%{redirect_url}' -c "$JAR" -d "email=$EMAIL&password=$PASS" "$BASE/auth/sign-in/")
 [[ "$SATURN_LOC" != *error_code* ]] || fail "Saturn sign-in failed: $SATURN_LOC"
 MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
-[[ "$MASTER_HTML" == *"/pulsar/"* ]] || fail "Authenticated GET /master/ missing /pulsar/ link"
-[[ "$MASTER_HTML" == *"/saturn/"* ]] || fail "Authenticated GET /master/ missing /saturn/ link"
-[[ "$MASTER_HTML" == *"/mercury/"* ]] || fail "Authenticated GET /master/ missing /mercury/ link"
-[[ "$MASTER_HTML" == *"/venus/"* ]] || fail "Authenticated GET /master/ missing /venus/ link"
+[[ "$MASTER_HTML" == *"/apps/pulsar/"* ]] || fail "Authenticated GET /master/ missing /apps/pulsar/ link"
+[[ "$MASTER_HTML" == *"/apps/saturn/"* ]] || fail "Authenticated GET /master/ missing /apps/saturn/ link"
+[[ "$MASTER_HTML" == *"/apps/mercury/"* ]] || fail "Authenticated GET /master/ missing /apps/mercury/ link"
+[[ "$MASTER_HTML" == *"/apps/venus/"* ]] || fail "Authenticated GET /master/ missing /apps/venus/ link"
+[[ "$MASTER_HTML" == *"/tools/veyra/"* ]] || fail "Authenticated GET /master/ missing /tools/veyra/ link"
+[[ "$MASTER_HTML" == *"/tools/polaris/"* ]] || fail "Authenticated GET /master/ missing /tools/polaris/ link"
+[[ "$MASTER_HTML" == *"tab-apps-btn"* ]] || fail "Authenticated GET /master/ missing tab-apps-btn"
+[[ "$MASTER_HTML" == *"tab-tools-btn"* ]] || fail "Authenticated GET /master/ missing tab-tools-btn"
+[[ "$MASTER_HTML" == *"tab-db-btn"* ]] || fail "Authenticated GET /master/ missing tab-db-btn"
+[[ "$MASTER_HTML" == *"tab-access-btn"* ]] || fail "Authenticated GET /master/ missing tab-access-btn"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/veyra-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/veyra-mark.svg failed"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/polaris-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/polaris-mark.svg failed"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+v = d.get("versions") or {}
+for k in ("orbit", "pulsar", "saturn", "mercury", "venus", "veyra", "polaris"):
+    assert k in v and v[k], f"missing version {k}: {v}"
+print("✔ /api/v1/orbit/auth/me versions:", v)'
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/databases" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
 assert len(d["databases"]) == 4 and d.get("user", {}).get("email"), d'
 VENUS_SSO=$(curl -sf -b "$JAR" -X POST "$BASE/api/v1/orbit/auth/exchange_venus") || fail "POST /api/v1/orbit/auth/exchange_venus failed"
 VENUS_TOKEN=$(python3 -c 'import sys,json;print(json.loads(sys.argv[1])["token"])' "$VENUS_SSO")
-curl -sf -X POST -H "Authorization: Bearer $VENUS_TOKEN" "$BASE/venus/api/auth/verify" | grep -q '"username"' || fail "POST /venus/api/auth/verify with Orbit SSO token failed"
+curl -sf -X POST -H "Authorization: Bearer $VENUS_TOKEN" "$BASE/apps/venus/api/auth/verify" | grep -q '"username"' || fail "POST /apps/venus/api/auth/verify with Orbit SSO token failed"
 curl -sf "${AUTH[@]}" "$BASE/api/v1/orbit/databases" >/dev/null || fail "Token-authed GET /api/v1/orbit/databases failed"
-SATURN_HTML=$(curl -sf -b "$JAR" "$BASE/saturn/") || fail "Authenticated GET /saturn/ failed"
-[[ "$SATURN_HTML" == *"Saturn"* ]] || fail "Authenticated GET /saturn/ missing Saturn HTML"
-MERCURY_HTML=$(curl -sf -b "$JAR" "$BASE/mercury/") || fail "Authenticated GET /mercury/ failed"
-[[ "$MERCURY_HTML" == *"mercury-app"* ]] || fail "Authenticated GET /mercury/ missing #mercury-app"
-VENUS_HTML=$(curl -sf -b "$JAR" "$BASE/venus/") || fail "Authenticated GET /venus/ failed"
-[[ "$VENUS_HTML" == *"Venus"* ]] || fail "Authenticated GET /venus/ missing Venus HTML"
-[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/venus/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /venus/assets chunk did not return 404"
+SATURN_HTML=$(curl -sf -b "$JAR" "$BASE/apps/saturn/") || fail "Authenticated GET /apps/saturn/ failed"
+[[ "$SATURN_HTML" == *"Saturn"* ]] || fail "Authenticated GET /apps/saturn/ missing Saturn HTML"
+MERCURY_HTML=$(curl -sf -b "$JAR" "$BASE/apps/mercury/") || fail "Authenticated GET /apps/mercury/ failed"
+[[ "$MERCURY_HTML" == *"mercury-app"* ]] || fail "Authenticated GET /apps/mercury/ missing #mercury-app"
+VENUS_HTML=$(curl -sf -b "$JAR" "$BASE/apps/venus/") || fail "Authenticated GET /apps/venus/ failed"
+[[ "$VENUS_HTML" == *"Venus"* ]] || fail "Authenticated GET /apps/venus/ missing Venus HTML"
+[[ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE/apps/venus/assets/nonexistent-chunk.js")" = "404" ]] || fail "Missing /apps/venus/assets chunk did not return 404"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/accounts" | grep -q '"accounts"' || fail "Authenticated GET /api/v1/mercury/accounts failed"
 curl -sf -b "$JAR" "$BASE/api/v1/mercury/status" | grep -q '"engine":"axum+tokio"' || fail "Authenticated GET /api/v1/mercury/status failed"
 echo "✔ Signed into Pulsar & Saturn and verified authenticated /master/, /saturn/, /mercury/, /venus/ + APIs"
@@ -378,7 +395,7 @@ THEME_JS=$(curl -sf "$BASE/api/v1/orbit/theme.js")
 grep -q "orbit-theme-override" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing override engine"
 grep -q "orbit-master-link" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-master-link"
 grep -q '"/master/"' <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing /master/ hub link"
-grep -q "/pulsar/brand-assets/logo_thumbnail.svg" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Orbit logo"
+grep -q "/apps/pulsar/brand-assets/logo_thumbnail.svg" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing Orbit logo"
 grep -q "orbit-templates-btn" <<<"$THEME_JS" || fail "GET /api/v1/orbit/theme.js missing orbit-templates-btn"
 [[ "$THEME_JS" == *"saturn-terracotta"* ]] || fail "GET /api/v1/orbit/theme.js missing saturn-terracotta"
 [[ "$THEME_JS" == *"#C96E32"* ]] || fail "GET /api/v1/orbit/theme.js missing #C96E32"
@@ -454,9 +471,9 @@ MASTER_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/master/")
 [[ "$MASTER_HTML" == *"orbit-theme-btn"* ]] || fail "/master/ HTML missing orbit-theme-btn"
 [[ "$MASTER_HTML" == *"eph-clip-orbit"* ]] || fail "/master/ HTML missing eph-clip-orbit"
 [[ "$MASTER_HTML" == *"eph-clip-planet"* ]] || fail "/master/ HTML missing eph-clip-planet"
-MERCURY_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/mercury/")
-[[ "$MERCURY_HTML" == *"mercury-mark.svg"* ]] || fail "/mercury/ HTML missing mercury-mark.svg"
-[[ "$MERCURY_HTML" == *"mercury-theme-btn"* ]] || fail "/mercury/ HTML missing mercury-theme-btn"
+MERCURY_HTML=$(curl -sfL -b "$SSO_JAR" "$BASE/apps/mercury/")
+[[ "$MERCURY_HTML" == *"mercury-mark.svg"* ]] || fail "/apps/mercury/ HTML missing mercury-mark.svg"
+[[ "$MERCURY_HTML" == *"mercury-theme-btn"* ]] || fail "/apps/mercury/ HTML missing mercury-theme-btn"
 echo "✔ /master/ and /mercury/ theme switcher & brand marks present in HTML"
 
 # Unified sign out destroys Saturn cookie session
@@ -596,8 +613,123 @@ APPLY_BODY=$(echo "$APPLY_RES" | sed '$d')
 python3 -c '
 import sys, json
 d = json.loads(sys.argv[1])
-assert d["url"].startswith(f"/saturn/{sys.argv[2]}/projects/"), d
+assert d["url"].startswith(f"/apps/saturn/{sys.argv[2]}/projects/"), d
 print("✔ Applied ClickUp template sales-crm ->", d["url"])' "$APPLY_BODY" "$WS_SLUG"
+
+# Orbit Multi-User Access Control, Mercury Isolation, Saturn/Venus Role Hardening & Cross-App Impersonation
+curl -sf "$BASE/api/v1/orbit/session-bar.js" | grep -q "orbit-impersonation-bar" || fail "GET /api/v1/orbit/session-bar.js missing banner script"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["is_superadmin"] is True and d["apps"] == {"pulsar": True, "saturn": True, "mercury": True, "venus": True}, d
+print("✔ SuperAdmin /auth/me OK")'
+
+# SuperAdmin creates User A (Mercury ONLY)
+UA_EMAIL="usera@orbit.local"
+UA_PASS="UserAPass123!"
+UA_RESP=$(curl -sf -b "$JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"name\":\"User A Mail\",\"email\":\"$UA_EMAIL\",\"password\":\"$UA_PASS\",\"is_superadmin\":false,\"apps\":{\"pulsar\":false,\"saturn\":false,\"mercury\":true,\"venus\":false}}" \
+  "$BASE/api/v1/orbit/admin/users") || fail "Create User A failed"
+UA_ID=$(python3 -c 'import sys,json;print(json.loads(sys.argv[1])["id"])' "$UA_RESP")
+
+# Seed a dummy SuperAdmin mailbox row to test Mercury per-user isolation & cross-user IDOR block
+ADMIN_MID=$(psql "$P_URL" -qAtc "INSERT INTO orbit_mercury_accounts (owner_email, email, display_name, jmap_username, encrypted_password, is_default) VALUES ('$EMAIL', 'secret-admin@orbit.local', 'Admin Mail', 'secret-admin@orbit.local', 'v1:dummy', true) RETURNING id;" | head -n 1 | tr -d '[:space:]')
+[[ "$ADMIN_MID" =~ ^[0-9]+$ ]] || fail "Failed to capture ADMIN_MID, got: '$ADMIN_MID'"
+
+# User A logs in via Pulsar and exchanges for browser cookie
+UA_HDR="$(mktemp)"
+UA_JAR="$(mktemp)"
+curl -sf -D "$UA_HDR" -o /dev/null -H 'content-type: application/json' \
+  -d "{\"email\":\"$UA_EMAIL\",\"password\":\"$UA_PASS\"}" "$BASE/auth/sign_in" || fail "User A Pulsar sign_in failed"
+ua_hdr() { grep -i "^$1:" "$UA_HDR" | cut -d' ' -f2 | tr -d '\r'; }
+UA_AUTH=(-H "access-token: $(ua_hdr access-token)" -H "client: $(ua_hdr client)" -H "uid: $(ua_hdr uid)" -H 'content-type: application/json')
+curl -sf "${UA_AUTH[@]}" -c "$UA_JAR" -X POST "$BASE/api/v1/orbit/auth/sync_saturn" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["synced"] is True and d["is_superadmin"] is False and d["default_path"] == "/apps/mercury/", d
+print("✔ User A sync_saturn default_path=/apps/mercury/")'
+
+# User A can access /master/ and /apps/mercury/ (isolated empty vault), blocked from /apps/saturn/, /tools/veyra/, /tools/polaris/
+UA_MASTER=$(curl -sf -b "$UA_JAR" "$BASE/master/")
+[[ "$UA_MASTER" == *"apps-plate"* ]] || fail "User A GET /master/ failed"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/mercury/")" == "200" ]] || fail "User A expected 200 on /apps/mercury/"
+curl -sf -b "$UA_JAR" "$BASE/api/v1/mercury/accounts" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["accounts"] == [], f"Mercury isolation leaked admin accounts to User A: {d}"
+print("✔ User A Mercury vault isolated (admin mailboxes hidden)")'
+DEL_CODE=$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/v1/mercury/accounts/$ADMIN_MID")
+[[ "$DEL_CODE" == "404" ]] || fail "Expected 404 on User A deleting admin Mercury account (id=$ADMIN_MID), got $DEL_CODE"
+
+# User A receives 403 Forbidden on Saturn, Venus, Pulsar, SuperAdmin, God Mode, and Orbit Admin/DB APIs
+for fp in "saturn/" "venus/" "pulsar/" "god-mode/" "pulsar/super_admin"; do
+  FCODE=$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/$fp")
+  [[ "$FCODE" == "403" ]] || fail "Expected 403 for User A on /$fp, got $FCODE"
+done
+UA_403_HTML=$(curl -s -b "$UA_JAR" "$BASE/apps/saturn/")
+[[ "$UA_403_HTML" == *"403 Forbidden"* ]] || fail "Expected 403 Forbidden HTML page on /apps/saturn/ for User A"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/tools/veyra/")" == "403" ]] || fail "User A expected 403 on /tools/veyra/"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/tools/polaris/")" == "403" ]] || fail "User A expected 403 on /tools/polaris/"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_venus")" == "403" ]] || fail "Expected 403 on User A exchange_venus"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/auth/exchange_saturn")" == "403" ]] || fail "Expected 403 on User A exchange_saturn"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Expected 403 on User A /admin/users"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/databases")" == "403" ]] || fail "Expected 403 on User A /databases"
+echo "✔ User A app-level 403 Forbidden gates enforced on SPAs and APIs"
+
+# SuperAdmin creates User B (Pulsar new isolated account + Venus view-only)
+UB_EMAIL="userb@orbit.local"
+UB_PASS="UserBPass123!"
+curl -sf -b "$JAR" -X POST -H 'content-type: application/json' \
+  -d "{\"name\":\"User B Support\",\"email\":\"$UB_EMAIL\",\"password\":\"$UB_PASS\",\"is_superadmin\":false,\"apps\":{\"pulsar\":true,\"saturn\":false,\"mercury\":false,\"venus\":true},\"venus_role\":\"view-only\",\"pulsar_mode\":\"new_account\",\"pulsar_account_name\":\"User B Desk\"}" \
+  "$BASE/api/v1/orbit/admin/users" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert len(d["pulsar_accounts"]) == 1 and d["pulsar_accounts"][0]["name"] == "User B Desk" and d["pulsar_accounts"][0]["id"] != 1, d
+assert d["venus_role"] == "view-only" and d["saturn_workspaces"] == [], d
+print("✔ User B isolated Pulsar tenant & view-only Venus created")'
+
+UB_HDR="$(mktemp)"
+UB_JAR="$(mktemp)"
+curl -sf -D "$UB_HDR" -o /dev/null -H 'content-type: application/json' \
+  -d "{\"email\":\"$UB_EMAIL\",\"password\":\"$UB_PASS\"}" "$BASE/auth/sign_in" || fail "User B sign_in failed"
+ub_hdr() { grep -i "^$1:" "$UB_HDR" | cut -d' ' -f2 | tr -d '\r'; }
+UB_AUTH=(-H "access-token: $(ub_hdr access-token)" -H "client: $(ub_hdr client)" -H "uid: $(ub_hdr uid)" -H 'content-type: application/json')
+curl -sf "${UB_AUTH[@]}" -c "$UB_JAR" -X POST "$BASE/api/v1/orbit/auth/sync_saturn" >/dev/null
+curl -sf -b "$UB_JAR" -X POST "$BASE/api/v1/orbit/auth/exchange_venus" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["user"]["role"] == "view-only" and d["user"]["isAdmin"] is False, d
+print("✔ User B Venus SSO role=view-only (no auto-admin escalation)")'
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/pulsar/")" == "200" ]] || fail "User B expected 200 on /apps/pulsar/"
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/mercury/")" == "403" ]] || fail "User B expected 403 on /apps/mercury/"
+[[ "$(curl -s -b "$UB_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/saturn/")" == "403" ]] || fail "User B expected 403 on /apps/saturn/"
+
+# SuperAdmin impersonates User A and restores SuperAdmin session cleanly
+IMP_JAR="$(mktemp)"
+curl -sf -b "$JAR" -c "$IMP_JAR" -X POST "$BASE/api/v1/orbit/admin/users/$UA_ID/impersonate" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["impersonating"] is True and d["target"]["email"] == "usera@orbit.local" and d["redirect"] == "/apps/mercury/", d
+print("✔ SuperAdmin impersonated User A")'
+curl -sf -b "$IMP_JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["email"] == "usera@orbit.local" and d["is_superadmin"] is False and d["impersonation"]["active"] is True, d'
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "403" ]] || fail "Impersonated session must be blocked from admin APIs (403)"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/mercury/")" == "200" ]] || fail "Impersonated User A expected 200 on /apps/mercury/"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/apps/saturn/")" == "403" ]] || fail "Impersonated User A expected 403 on /apps/saturn/"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/tools/veyra/")" == "403" ]] || fail "Impersonated User A expected 403 on /tools/veyra/"
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/tools/polaris/")" == "403" ]] || fail "Impersonated User A expected 403 on /tools/polaris/"
+
+curl -sf -b "$IMP_JAR" -c "$IMP_JAR" -X POST "$BASE/api/v1/orbit/auth/stop_impersonate" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d["stopped"] is True and d["redirect"] == "/master/#access", d'
+[[ "$(curl -s -b "$IMP_JAR" -o /dev/null -w '%{http_code}' "$BASE/api/v1/orbit/admin/users")" == "200" ]] || fail "Restored SuperAdmin session expected 200 on /admin/users"
+echo "✔ Cross-app impersonation & SuperAdmin restoration verified"
+
+psql "$P_URL" -c "DELETE FROM orbit_mercury_accounts WHERE id = $ADMIN_MID;" >/dev/null
+curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/$UA_ID" >/dev/null || fail "Cleanup delete User A failed"
 
 # Verify /api/v1/orbit/auth/sign_out revokes /master/, /saturn/, /mercury/ and APIs
 curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/api/v1/orbit/auth/sign_out" >/dev/null || fail "Orbit sign_out failed"
@@ -611,6 +743,6 @@ for api_p in "/api/v1/orbit/databases" "/api/v1/mercury/accounts" "/api/v1/mercu
 done
 echo "✔ Orbit sign_out revoked /master/, /saturn/, /mercury/ & APIs cleanly"
 
-rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP"
+rm -f "$SSO_JAR" "$EX_HDR" "$PNG_TMP" "$UA_HDR" "$UA_JAR" "$UB_HDR" "$UB_JAR" "$IMP_JAR"
 rm -rf "$ROOT/storage/pulsar_smoke" "$ROOT/storage/saturn_smoke"
 echo "ORBIT SMOKE OK"

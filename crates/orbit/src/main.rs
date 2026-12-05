@@ -1,3 +1,4 @@
+mod access;
 mod auth_bridge;
 mod bridge;
 mod databases;
@@ -80,7 +81,7 @@ async fn master_hub(State(st): State<OrbitState>, headers: axum::http::HeaderMap
     let res = if auth_bridge::authenticate_browser_session(&st, &headers).await.is_some() {
         axum::response::Html(include_str!("master.html")).into_response()
     } else {
-        axum::response::Redirect::to("/pulsar/login?next=%2Fmaster%2F").into_response()
+        axum::response::Redirect::to("/apps/pulsar/login?next=%2Fmaster%2F").into_response()
     };
     no_store_private(res)
 }
@@ -91,12 +92,66 @@ async fn require_orbit_auth(
     next: middleware::Next,
 ) -> Response {
     let path = req.uri().path().to_owned();
-    let is_mercury_spa = path == "/mercury" || path.starts_with("/mercury/");
-    let is_saturn_spa = (path == "/saturn" || path.starts_with("/saturn/"))
-        && !path.starts_with("/saturn/assets/")
-        && !path.starts_with("/saturn/icons/")
-        && !path.starts_with("/saturn/favicon/");
-    let is_venus_spa = (path == "/venus" || path.starts_with("/venus/"))
+    let method = req.method().clone();
+    let full_next = req
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_owned())
+        .unwrap_or_else(|| path.clone());
+    let login_redirect = |next_target: &str| {
+        let encoded = mercury::jmap::percent_encode(next_target);
+        no_store_private(
+            axum::response::Redirect::to(&format!("/apps/pulsar/login?next={encoded}")).into_response(),
+        )
+    };
+    let forbidden_json = || no_store_private(pulsar::common::ApiError::forbidden().into_response());
+
+    let is_veyra_tool = path == "/tools/veyra" || path.starts_with("/tools/veyra/");
+    let is_polaris_tool_ui = (path == "/tools/polaris" || path.starts_with("/tools/polaris/"))
+        && !orbit_tool_polaris::is_public_llm_api_path(&path);
+    if is_veyra_tool || is_polaris_tool_ui {
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        let impersonating =
+            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        if !acc.is_superadmin || impersonating {
+            let label = if is_veyra_tool { "Veyra" } else { "Polaris" };
+            return access::forbidden_page(label, &user.email);
+        }
+        let (mut parts, body) = req.into_parts();
+        if is_veyra_tool {
+            parts.extensions.insert(orbit_tool_veyra::VeyraActor {
+                email: user.email,
+                name: user.name,
+            });
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return no_store_private(next.run(req).await);
+    }
+
+    let is_mercury_spa = path == "/apps/mercury"
+        || path.starts_with("/apps/mercury/")
+        || path == "/mercury"
+        || path.starts_with("/mercury/");
+    let is_saturn_spa = ((path == "/apps/saturn" || path.starts_with("/apps/saturn/"))
+        && !path.starts_with("/apps/saturn/assets/"))
+        || ((path == "/saturn" || path.starts_with("/saturn/"))
+            && !path.starts_with("/saturn/assets/")
+            && !path.starts_with("/saturn/icons/")
+            && !path.starts_with("/saturn/favicon/"));
+    let is_god_mode_spa = (path == "/god-mode" || path.starts_with("/god-mode/"))
+        && !path.starts_with("/god-mode/assets/");
+    let is_venus_spa = ((path == "/apps/venus" || path.starts_with("/apps/venus/"))
+        || (path == "/venus" || path.starts_with("/venus/")))
+        && !path.starts_with("/apps/venus/assets/")
+        && !path.starts_with("/apps/venus/api/")
+        && !path.starts_with("/apps/venus/q/")
+        && !path.starts_with("/apps/venus/p/")
+        && !path.starts_with("/apps/venus/share/")
+        && !path.starts_with("/apps/venus/mcp")
+        && !path.starts_with("/apps/venus/compat")
         && !path.starts_with("/venus/assets/")
         && !path.starts_with("/venus/api/")
         && !path.starts_with("/venus/q/")
@@ -106,7 +161,14 @@ async fn require_orbit_auth(
         && !path.starts_with("/venus/compat")
         && !matches!(
             path.as_str(),
-            "/venus/script.js"
+            "/apps/venus/script.js"
+                | "/apps/venus/recorder.js"
+                | "/apps/venus/venus-mark.svg"
+                | "/apps/venus/venus-mark-dark.svg"
+                | "/apps/venus/favicon.ico"
+                | "/apps/venus/health"
+                | "/apps/venus/ready"
+                | "/venus/script.js"
                 | "/venus/recorder.js"
                 | "/venus/venus-mark.svg"
                 | "/venus/venus-mark-dark.svg"
@@ -115,27 +177,161 @@ async fn require_orbit_auth(
                 | "/venus/ready"
         );
 
-    if is_mercury_spa || is_saturn_spa || is_venus_spa {
-        if auth_bridge::authenticate_browser_session(&st, req.headers())
-            .await
-            .is_none()
-        {
-            let full_next = req.uri().path_and_query().map(|pq| pq.as_str()).unwrap_or(&path);
-            let encoded = mercury::jmap::percent_encode(full_next);
-            return no_store_private(
-                axum::response::Redirect::to(&format!("/pulsar/login?next={encoded}")).into_response(),
-            );
+    if is_mercury_spa || is_saturn_spa || is_god_mode_spa || is_venus_spa {
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        if is_mercury_spa && !acc.mercury {
+            return access::forbidden_page("Mercury", &user.email);
+        }
+        if is_saturn_spa && !acc.saturn {
+            return access::forbidden_page("Saturn", &user.email);
+        }
+        if is_god_mode_spa && !acc.is_superadmin {
+            return access::forbidden_page("Saturn God Mode", &user.email);
+        }
+        if is_venus_spa && !acc.venus {
+            return access::forbidden_page("Venus", &user.email);
+        }
+        if is_venus_spa && (path == "/venus" || path.starts_with("/venus/")) {
+            let tail = full_next.strip_prefix("/venus").unwrap_or("/");
+            let target = format!("/apps/venus{tail}");
+            return no_store_private(axum::response::Redirect::to(&target).into_response());
         }
         return no_store_private(next.run(req).await);
     }
 
-    if path.starts_with("/api/v1/mercury/") {
-        let (mut parts, body) = req.into_parts();
-        if auth_bridge::authenticate_request(&st, &mut parts).await.is_none() {
-            return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+    let is_pulsar_super_admin_page = (path == "/apps/pulsar/super_admin"
+        || path.starts_with("/apps/pulsar/super_admin/")
+        || path == "/pulsar/super_admin"
+        || path.starts_with("/pulsar/super_admin/"))
+        && !path.ends_with("/super_admin/sign_in");
+    let is_pulsar_spa = (path == "/apps/pulsar"
+        || path.starts_with("/apps/pulsar/")
+        || path == "/pulsar"
+        || path.starts_with("/pulsar/"))
+        && !is_pulsar_super_admin_page
+        && !path.starts_with("/apps/pulsar/super_admin")
+        && !path.starts_with("/apps/pulsar/login")
+        && !path.starts_with("/apps/pulsar/auth/")
+        && !path.starts_with("/apps/pulsar/assets/")
+        && !path.starts_with("/apps/pulsar/brand-assets/")
+        && !path.starts_with("/apps/pulsar/fonts/")
+        && !path.starts_with("/apps/pulsar/i18n/")
+        && !path.starts_with("/apps/pulsar/widget")
+        && !path.starts_with("/apps/pulsar/hc/")
+        && !path.starts_with("/apps/pulsar/survey/")
+        && !path.starts_with("/apps/pulsar/installation/")
+        && !path.starts_with("/pulsar/super_admin")
+        && !path.starts_with("/pulsar/login")
+        && !path.starts_with("/pulsar/auth/")
+        && !path.starts_with("/pulsar/assets/")
+        && !path.starts_with("/pulsar/brand-assets/")
+        && !path.starts_with("/pulsar/fonts/")
+        && !path.starts_with("/pulsar/i18n/")
+        && !path.starts_with("/pulsar/widget")
+        && !path.starts_with("/pulsar/hc/")
+        && !path.starts_with("/pulsar/survey/")
+        && !path.starts_with("/pulsar/installation/")
+        && !matches!(
+            path.as_str(),
+            "/apps/pulsar/favicon.ico"
+                | "/apps/pulsar/favicon-32x32.png"
+                | "/apps/pulsar/apple-touch-icon.png"
+                | "/apps/pulsar/favicon.svg"
+                | "/apps/pulsar/sdk.js"
+                | "/pulsar/favicon.ico"
+                | "/pulsar/favicon-32x32.png"
+                | "/pulsar/apple-touch-icon.png"
+                | "/pulsar/favicon.svg"
+                | "/pulsar/sdk.js"
+        );
+
+    if is_pulsar_super_admin_page || is_pulsar_spa {
+        if let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if is_pulsar_super_admin_page && !acc.is_superadmin {
+                return access::forbidden_page("Pulsar SuperAdmin", &user.email);
+            }
+            if is_pulsar_spa && !acc.pulsar {
+                return access::forbidden_page("Pulsar", &user.email);
+            }
         }
+        return next.run(req).await;
+    }
+
+    if path.starts_with("/api/v1/mercury/") || path == "/.well-known/jmap" || path.starts_with("/jmap/") {
+        let (mut parts, body) = req.into_parts();
+        let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await else {
+            return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        if !acc.mercury {
+            return forbidden_json();
+        }
+        parts.extensions.insert(mercury::MercuryOwner {
+            email: user.email.to_ascii_lowercase(),
+            is_superadmin: acc.is_superadmin,
+        });
         let req = axum::http::Request::from_parts(parts, body);
         return no_store_private(next.run(req).await);
+    }
+
+    let is_saturn_api = (path.starts_with("/api/workspaces/") && !path.starts_with("/api/public/"))
+        || path.starts_with("/api/users/")
+        || path == "/api/v1/orbit/templates/apply";
+    if is_saturn_api {
+        let (parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_browser_session(&st, &parts.headers).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.saturn {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
+    }
+
+    let is_pulsar_api = ((path.starts_with("/api/v1/accounts/") || path.starts_with("/api/v2/accounts/"))
+        && !(method == axum::http::Method::POST && matches!(path.as_str(), "/api/v1/accounts" | "/api/v2/accounts")))
+        || path.starts_with("/api/v1/orbit/accounts/");
+    if is_pulsar_api {
+        let (mut parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.pulsar {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
+    }
+
+    let is_venus_api = (path.starts_with("/apps/venus/api/") || path.starts_with("/venus/api/"))
+        && !matches!(
+            path.as_str(),
+            "/apps/venus/api/send"
+                | "/apps/venus/api/config"
+                | "/apps/venus/api/heartbeat"
+                | "/venus/api/send"
+                | "/venus/api/config"
+                | "/venus/api/heartbeat"
+        )
+        && !path.starts_with("/apps/venus/api/auth/")
+        && !path.starts_with("/apps/venus/api/share/")
+        && !path.starts_with("/venus/api/auth/")
+        && !path.starts_with("/venus/api/share/");
+    if is_venus_api {
+        let (mut parts, body) = req.into_parts();
+        if let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            if !acc.venus {
+                return forbidden_json();
+            }
+        }
+        let req = axum::http::Request::from_parts(parts, body);
+        return next.run(req).await;
     }
 
     next.run(req).await
@@ -144,7 +340,7 @@ async fn require_orbit_auth(
 async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: middleware::Next) -> Response {
     let path = req.uri().path().to_owned();
     let mut res = next.run(req).await;
-    if path.starts_with("/mercury/") {
+    if path.starts_with("/apps/mercury/") || path.starts_with("/mercury/") {
         res.headers_mut()
             .entry("cross-origin-opener-policy")
             .or_insert(axum::http::HeaderValue::from_static("same-origin"));
@@ -152,17 +348,22 @@ async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: 
     if res.status() != StatusCode::OK || res.headers().contains_key(axum::http::header::CACHE_CONTROL) {
         return res;
     }
-    let val = if path.starts_with("/pulsar/assets/")
+    let val = if path.starts_with("/apps/pulsar/assets/")
+        || path.starts_with("/pulsar/assets/")
         || path.starts_with("/assets/")
+        || path.starts_with("/apps/saturn/assets/")
         || path.starts_with("/saturn/assets/")
+        || path.starts_with("/apps/venus/assets/")
         || path.starts_with("/venus/assets/")
         || path.starts_with("/god-mode/assets/")
         || path.starts_with("/spaces/assets/")
-        || (path.starts_with("/mercury/")
+        || ((path.starts_with("/apps/mercury/") || path.starts_with("/mercury/"))
             && (path.ends_with(".wasm") || path.ends_with(".js") || path.ends_with(".otf") || path.ends_with(".ico")))
     {
         Some("public, max-age=31536000, immutable")
-    } else if path.starts_with("/pulsar/fonts/")
+    } else if path.starts_with("/apps/pulsar/fonts/")
+        || path.starts_with("/apps/pulsar/brand-assets/")
+        || path.starts_with("/pulsar/fonts/")
         || path.starts_with("/pulsar/brand-assets/")
         || path.starts_with("/fonts/")
     {
@@ -191,11 +392,12 @@ pub fn build_router(state: OrbitState) -> Router {
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
         .nest("/api/v1/orbit/templates", templates::routes())
-        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()))
+        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()).merge(access::routes()))
         .with_state(state.clone());
 
     let venus_router = Router::new()
-        .route("/venus", get(|| async { axum::response::Redirect::to("/venus/") }))
+        .route("/apps/venus", get(|| async { axum::response::Redirect::to("/apps/venus/") }))
+        .nest("/apps/venus/", venus::router(state.venus.clone()))
         .nest("/venus/", venus::router(state.venus.clone()))
         .layer(venus::cors_layer());
 
@@ -209,6 +411,8 @@ pub fn build_router(state: OrbitState) -> Router {
         .route("/robots.txt", get(saturn::web::robots_txt))
         .with_state(state.clone())
         .merge(orbit_api)
+        .merge(orbit_tool_veyra::router(state.veyra.clone()))
+        .merge(orbit_tool_polaris::router(state.polaris.clone()))
         .merge(mercury::router(state.mercury.clone()))
         .merge(pulsar::router(state.pulsar.clone()))
         .merge(saturn::api_router(state.saturn.clone()))
@@ -289,6 +493,7 @@ async fn main() -> anyhow::Result<()> {
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
     mercury::ensure_vault_schema(&pulsar_db).await?;
+    access::ensure_schema(&pulsar_db).await?;
     venus::migrate(&venus_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
@@ -324,7 +529,7 @@ async fn main() -> anyhow::Result<()> {
     let pulsar_state = pulsar::common::AppState {
         db: pulsar_db.clone(),
         hub: pulsar::cable::Hub::with_db(pulsar_db.clone()),
-        public_dir: env("PULSAR_WEB_DIR", "web/pulsar/build/client").into(),
+        public_dir: env("PULSAR_WEB_DIR", "web/apps/pulsar/build/client").into(),
         frontend_url: frontend_url.clone(),
     };
 
@@ -337,7 +542,7 @@ async fn main() -> anyhow::Result<()> {
         cookie_secure: frontend_url.starts_with("https://"),
         web_url: frontend_url.clone(),
         secret_key: secret_key.clone(),
-        web_dir: env("SATURN_WEB_DIR", "web/saturn").into(),
+        web_dir: env("SATURN_WEB_DIR", "web/apps/saturn").into(),
         storage_dir: saturn_storage_dir.into(),
         file_size_limit: env("FILE_SIZE_LIMIT", "5242880").parse()?,
         live_server_secret_key,
@@ -350,7 +555,7 @@ async fn main() -> anyhow::Result<()> {
     let mercury_state = mercury::AppState::new(
         mercury_db.clone(),
         db_targets.meta.mercury_name.clone(),
-        "web/mercury".into(),
+        "web/apps/mercury".into(),
         std::env::var("MERCURY_JMAP_URL").ok(),
     )
     .with_vault(pulsar_db.clone(), secret_key.clone());
@@ -363,7 +568,7 @@ async fn main() -> anyhow::Result<()> {
         db_targets.venus_url.clone(),
         venus_secret,
         frontend_url.clone(),
-        env("VENUS_WEB_DIR", "web/venus/build/client"),
+        env("VENUS_WEB_DIR", "web/apps/venus/build/client"),
     )?);
     let venus_geoip = venus::common::GeoIpState::from_config(&venus_cfg);
     let venus_state = venus::common::AppState {
@@ -372,11 +577,16 @@ async fn main() -> anyhow::Result<()> {
         geoip: venus_geoip,
     };
 
+    let veyra_cfg = Arc::new(orbit_tool_veyra::VeyraConfig::from_env());
+    let polaris_cfg = Arc::new(orbit_tool_polaris::PolarisConfig::from_env());
+
     let orbit_state = OrbitState {
         pulsar: pulsar_state.clone(),
         saturn: saturn_state.clone(),
         mercury: mercury_state.clone(),
         venus: venus_state.clone(),
+        veyra: veyra_cfg,
+        polaris: polaris_cfg,
         db_meta: db_targets.meta.clone(),
     };
 
@@ -385,10 +595,19 @@ async fn main() -> anyhow::Result<()> {
         Some("seed") => {
             let seed_args = &args[2..];
             pulsar::seed::run(&pulsar_db, seed_args).await?;
+            let seed_email = seed_args.first().map(String::as_str).unwrap_or("admin@orbit.local");
+            sqlx::query(
+                "UPDATE users SET \"type\" = 'SuperAdmin', approval_status = 'approved', confirmed_at = COALESCE(confirmed_at, now())
+                 WHERE lower(email) = lower($1) AND provider = 'email'",
+            )
+            .bind(seed_email)
+            .execute(&pulsar_db)
+            .await?;
+            access::ensure_schema(&pulsar_db).await?;
             saturn::users::seed(&saturn_state, seed_args).await?;
             venus::seed_admin(
                 &venus_db,
-                seed_args.first().map(String::as_str).unwrap_or("admin@orbit.local"),
+                seed_email,
                 seed_args.get(1).map(String::as_str).unwrap_or("OrbitPass123!"),
             )
             .await?;
@@ -404,16 +623,28 @@ async fn main() -> anyhow::Result<()> {
         Some("mercury-add") => {
             use std::io::Read;
             let email = args.get(2).map(String::as_str).ok_or_else(|| {
-                anyhow::anyhow!("Usage: orbit mercury-add <email> --password-stdin [--default] [display_name]")
+                anyhow::anyhow!(
+                    "Usage: orbit mercury-add <email> --password-stdin [--owner <email>] [--default] [display_name]"
+                )
             })?;
             let rest = &args[3..];
             let is_default = rest.iter().any(|a| a == "--default");
             let from_stdin = rest.iter().any(|a| a == "--password-stdin");
-            let positional: Vec<&str> = rest
-                .iter()
-                .map(String::as_str)
-                .filter(|a| *a != "--default" && *a != "--password-stdin")
-                .collect();
+            let mut owner_override: Option<&str> = None;
+            let mut positional: Vec<&str> = Vec::new();
+            let mut idx = 0;
+            while idx < rest.len() {
+                let cur = rest[idx].as_str();
+                if cur == "--owner" {
+                    owner_override = rest.get(idx + 1).map(String::as_str);
+                    idx += 2;
+                    continue;
+                }
+                if cur != "--default" && cur != "--password-stdin" {
+                    positional.push(cur);
+                }
+                idx += 1;
+            }
             let password = if from_stdin {
                 let mut buf = String::new();
                 std::io::stdin().read_to_string(&mut buf)?;
@@ -430,13 +661,26 @@ async fn main() -> anyhow::Result<()> {
             } else {
                 positional.get(1).copied()
             };
+            let owner_email = match owner_override {
+                Some(o) if !o.trim().is_empty() => o.trim().to_ascii_lowercase(),
+                _ => sqlx::query_scalar::<_, Option<String>>(
+                    "SELECT COALESCE(
+                        (SELECT lower(email) FROM users WHERE \"type\" = 'SuperAdmin' ORDER BY id ASC LIMIT 1),
+                        (SELECT lower(email) FROM users ORDER BY id ASC LIMIT 1),
+                        'admin@circleit.dev'
+                     )",
+                )
+                .fetch_one(&pulsar_db)
+                .await?
+                .unwrap_or_else(|| "admin@circleit.dev".to_string()),
+            };
             let acct = mercury_state
-                .upsert_account_verified(email, &password, display_name, None, is_default)
+                .upsert_account_verified(&owner_email, email, &password, display_name, None, is_default)
                 .await
                 .map_err(|(code, msg)| anyhow::anyhow!("mercury-add failed ({code}): {msg}"))?;
             println!(
-                "Added Mercury account id={} email={} default={}",
-                acct.id, acct.email, acct.is_default
+                "Added Mercury account id={} owner={} email={} default={}",
+                acct.id, owner_email, acct.email, acct.is_default
             );
             return Ok(());
         }
@@ -450,7 +694,7 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
-        "orbit listening on {addr} (CS Desk at /pulsar/, Backlog at /saturn/, Mail at /mercury/, Analytics at /venus/)"
+        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris}}/)"
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
@@ -507,7 +751,7 @@ mod tests {
         let pulsar_state = pulsar::common::AppState {
             db: pulsar_db,
             hub: pulsar::cable::Hub::default(),
-            public_dir: "web/pulsar/build/client".into(),
+            public_dir: "web/apps/pulsar/build/client".into(),
             frontend_url: "http://localhost:3000".into(),
         };
         let saturn_state = saturn::common::AppState {
@@ -516,13 +760,13 @@ mod tests {
                 cookie_secure: false,
                 web_url: "http://localhost:3000".into(),
                 secret_key: "test-key".into(),
-                web_dir: "web/saturn".into(),
+                web_dir: "web/apps/saturn".into(),
                 storage_dir: "storage/saturn".into(),
                 file_size_limit: 5_242_880,
                 live_server_secret_key: None,
             }),
         };
-        let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/mercury".into(), None);
+        let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/apps/mercury".into(), None);
         let venus_db = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://localhost/db_orbit_venus")
             .expect("lazy venus pool");
@@ -549,9 +793,9 @@ mod tests {
             veyra_api_key: None,
             salt_rotation: "month".into(),
             tracker_script_names: vec![],
-            collect_api_endpoint: Some("/venus/api/send".into()),
+            collect_api_endpoint: Some("/apps/venus/api/send".into()),
             mcp_enabled: false,
-            web_dir: "web/venus/build/client".into(),
+            web_dir: "web/apps/venus/build/client".into(),
         });
         let venus_state = venus::common::AppState {
             db: venus_db,
@@ -563,6 +807,8 @@ mod tests {
             saturn: saturn_state,
             mercury: mercury_state,
             venus: venus_state,
+            veyra: Arc::new(orbit_tool_veyra::VeyraConfig::from_env()),
+            polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
             db_meta: databases::DbMeta::default(),
         }
     }
@@ -580,7 +826,7 @@ mod tests {
             res.headers()
                 .get(axum::http::header::LOCATION)
                 .and_then(|v| v.to_str().ok()),
-            Some("/pulsar/login?next=%2Fmaster%2F")
+            Some("/apps/pulsar/login?next=%2Fmaster%2F")
         );
         assert_eq!(
             res.headers()
@@ -618,15 +864,17 @@ mod tests {
         });
 
         for (path, expected_loc) in [
-            ("/master/", "location: /pulsar/login?next=%2Fmaster%2F"),
-            ("/mercury/", "location: /pulsar/login?next=%2Fmercury%2F"),
-            ("/saturn/", "location: /pulsar/login?next=%2Fsaturn%2F"),
+            ("/master/", "location: /apps/pulsar/login?next=%2fmaster%2f"),
+            ("/apps/mercury/", "location: /apps/pulsar/login?next=%2fapps%2fmercury%2f"),
+            ("/apps/saturn/", "location: /apps/pulsar/login?next=%2fapps%2fsaturn%2f"),
             (
-                "/saturn/orbitco/projects/",
-                "location: /pulsar/login?next=%2Fsaturn%2Forbitco%2Fprojects%2F",
+                "/apps/saturn/orbitco/projects/",
+                "location: /apps/pulsar/login?next=%2fapps%2fsaturn%2forbitco%2fprojects%2f",
             ),
-            ("/venus/", "location: /pulsar/login?next=%2Fvenus%2F"),
-            ("/venus/dashboard", "location: /pulsar/login?next=%2Fvenus%2Fdashboard"),
+            ("/apps/venus/", "location: /apps/pulsar/login?next=%2fapps%2fvenus%2f"),
+            ("/apps/venus/dashboard", "location: /apps/pulsar/login?next=%2fapps%2fvenus%2fdashboard"),
+            ("/tools/veyra/", "location: /apps/pulsar/login?next=%2ftools%2fveyra%2f"),
+            ("/tools/polaris/", "location: /apps/pulsar/login?next=%2ftools%2fpolaris%2f"),
         ] {
             let resp = raw_http_get(addr, path).await;
             let lower = resp.to_ascii_lowercase();
@@ -650,10 +898,12 @@ mod tests {
             assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
         }
 
-        let script_resp = raw_http_get(addr, "/venus/script.js").await;
-        assert!(script_resp.starts_with("HTTP/1.1 200 "), "script_resp={script_resp}");
-        assert!(script_resp.contains("/venus/api/send"));
-        assert!(!script_resp.contains("__COLLECT_API_"));
+        for s_path in ["/apps/venus/script.js", "/venus/script.js"] {
+            let script_resp = raw_http_get(addr, s_path).await;
+            assert!(script_resp.starts_with("HTTP/1.1 200 "), "path={s_path} resp={script_resp}");
+            assert!(script_resp.contains("/apps/venus/api/send"));
+            assert!(!script_resp.contains("__COLLECT_API_"));
+        }
 
         srv.abort();
     }

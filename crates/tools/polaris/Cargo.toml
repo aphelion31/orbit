@@ -1,0 +1,21 @@
+[package]
+name = "orbit-tool-polaris"
+version = "0.2.1"
+edition = "2024"
+description = "Orbit reverse-proxy, SuperAdmin SSO cookie bridge & streaming LLM API pass-through for Polaris"
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+chrono = "0.4"
+futures-util = "0.3"
+hmac = "0.12"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["sync", "time"] }
+tracing = "0.1"
+
+[lib]
+path = "src/lib.rs"

@@ -302,6 +302,10 @@ pub(crate) async fn get_databases(
     let Some(user) = crate::auth_bridge::authenticate_request(&st, &mut parts).await else {
         return Err(pulsar::common::ApiError::unauthorized());
     };
+    let acc = crate::access::resolve_access(&st, &user.email).await;
+    if !acc.is_superadmin {
+        return Err(pulsar::common::ApiError::forbidden());
+    }
 
     let names = vec![
         st.db_meta.pulsar_name.clone(),

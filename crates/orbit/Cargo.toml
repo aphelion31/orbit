@@ -1,14 +1,16 @@
 [package]
 name = "orbit"
-version = "1.22.2"
+version = "2.0.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
 [dependencies]
-pulsar = { path = "../pulsar" }
-saturn = { path = "../saturn" }
-mercury = { path = "../mercury" }
-venus = { path = "../venus" }
+pulsar = { path = "../apps/pulsar" }
+saturn = { path = "../apps/saturn" }
+mercury = { path = "../apps/mercury" }
+venus = { path = "../apps/venus" }
+orbit-tool-veyra = { path = "../tools/veyra" }
+orbit-tool-polaris = { path = "../tools/polaris" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws", "macros"] }

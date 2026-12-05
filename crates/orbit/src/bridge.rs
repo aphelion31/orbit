@@ -16,6 +16,8 @@ pub struct OrbitState {
     pub saturn: saturn::common::AppState,
     pub mercury: mercury::AppState,
     pub venus: venus::common::AppState,
+    pub veyra: std::sync::Arc<orbit_tool_veyra::VeyraConfig>,
+    pub polaris: std::sync::Arc<orbit_tool_polaris::PolarisConfig>,
     pub db_meta: crate::databases::DbMeta,
 }
 
@@ -998,9 +1000,9 @@ async fn create_issue(
 
     let identifier = format!("{project_identifier}-{seq_i32}");
     let issue_url = if target_mode == "intake" {
-        format!("/saturn/{workspace_slug}/projects/{project_id}/intake")
+        format!("/apps/saturn/{workspace_slug}/projects/{project_id}/intake")
     } else {
-        format!("/saturn/{workspace_slug}/projects/{project_id}/issues/{issue_id}")
+        format!("/apps/saturn/{workspace_slug}/projects/{project_id}/issues/{issue_id}")
     };
 
     if let Ok(conv) = pulsar::conversations::reload(&st.pulsar.db, conv_id).await {
@@ -1133,9 +1135,9 @@ async fn linked_issues(
                 is_intake,
             )| {
                 let url = if is_intake {
-                    format!("/saturn/{workspace_slug}/projects/{project_id}/intake")
+                    format!("/apps/saturn/{workspace_slug}/projects/{project_id}/intake")
                 } else {
-                    format!("/saturn/{workspace_slug}/projects/{project_id}/issues/{id}")
+                    format!("/apps/saturn/{workspace_slug}/projects/{project_id}/issues/{id}")
                 };
                 json!({
                     "link_id": link_id,

@@ -3,12 +3,12 @@ use axum::{
     extract::{FromRequestParts, State},
     http::{HeaderMap, HeaderValue, header, request::Parts},
     response::{IntoResponse, Response},
-    routing::post,
+    routing::{get, post},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::bridge::OrbitState;
+use crate::{access, bridge::OrbitState};
 
 #[derive(Clone, Debug)]
 pub struct OrbitSessionUser {
@@ -54,13 +54,20 @@ pub async fn authenticate_request(st: &OrbitState, parts: &mut Parts) -> Option<
 
 pub fn routes() -> Router<OrbitState> {
     Router::new()
+        .route("/me", get(me))
         .route("/sync_saturn", post(sync_saturn))
         .route("/exchange_saturn", post(exchange_saturn))
         .route("/exchange_venus", post(exchange_venus))
+        .route("/stop_impersonate", post(stop_impersonate))
         .route("/sign_out", post(sign_out))
 }
 
-async fn ensure_saturn_user(st: &OrbitState, email: &str, name: &str) -> Result<Uuid, pulsar::common::ApiError> {
+pub async fn ensure_saturn_user(
+    st: &OrbitState,
+    email: &str,
+    name: &str,
+    auto_enroll_workspace: bool,
+) -> Result<Uuid, pulsar::common::ApiError> {
     let norm = email.trim().to_lowercase();
     if norm.is_empty() {
         return Err(pulsar::common::ApiError::bad("User email is required for SSO"));
@@ -83,15 +90,18 @@ async fn ensure_saturn_user(st: &OrbitState, email: &str, name: &str) -> Result<
         .await
         .map_err(|_| pulsar::common::ApiError::bad("Could not provision Saturn user"))?;
 
-    let ws_id: Option<Uuid> =
+    let ws_id: Option<Uuid> = if auto_enroll_workspace {
         sqlx::query_scalar("SELECT id FROM workspaces WHERE deleted_at IS NULL ORDER BY created_at LIMIT 1")
             .fetch_optional(&st.saturn.db)
-            .await?;
+            .await?
+    } else {
+        None
+    };
 
     if let Some(wid) = ws_id {
         sqlx::query(
             "INSERT INTO workspace_members (workspace_id, member_id, role, created_by_id, updated_by_id, is_active)
-             SELECT $1, $2, 15, $2, $2, true
+             SELECT $1, $2, 20, $2, $2, true
              WHERE NOT EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 AND deleted_at IS NULL)",
         )
         .bind(wid)
@@ -101,7 +111,7 @@ async fn ensure_saturn_user(st: &OrbitState, email: &str, name: &str) -> Result<
 
         sqlx::query(
             "INSERT INTO project_members (workspace_id, project_id, member_id, role, created_by_id, updated_by_id, is_active)
-             SELECT $1, p.id, $2, 15, $2, $2, true
+             SELECT $1, p.id, $2, 20, $2, $2, true
              FROM projects p
              WHERE p.workspace_id = $1 AND p.deleted_at IS NULL AND p.archived_at IS NULL
                AND NOT EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.member_id = $2 AND pm.deleted_at IS NULL)",
@@ -124,12 +134,77 @@ async fn ensure_saturn_user(st: &OrbitState, email: &str, name: &str) -> Result<
     Ok(uid)
 }
 
+async fn me(
+    State(st): State<OrbitState>,
+    req: axum::http::Request<axum::body::Body>,
+) -> Result<Response, pulsar::common::ApiError> {
+    let (mut parts, _) = req.into_parts();
+    let user = authenticate_request(&st, &mut parts)
+        .await
+        .ok_or_else(pulsar::common::ApiError::unauthorized)?;
+    let acc = access::resolve_access(&st, &user.email).await;
+    let imp = access::verify_impersonator_cookie(&parts.headers, &st.saturn.cfg.secret_key)
+        .filter(|c| c.target_email.eq_ignore_ascii_case(&user.email))
+        .map(|c| {
+            json!({
+                "active": true,
+                "admin_email": c.admin_email,
+            })
+        });
+    let (veyra_version, polaris_version) =
+        tokio::join!(st.veyra.live_version(), st.polaris.live_version());
+    let tools = if acc.is_superadmin && imp.is_none() {
+        json!({
+            "veyra": {
+                "enabled": true,
+                "configured": st.veyra.is_configured(),
+                "path": "/tools/veyra/",
+                "version": veyra_version,
+            },
+            "polaris": {
+                "enabled": true,
+                "configured": st.polaris.is_configured(),
+                "path": "/tools/polaris/",
+                "api_base": "/tools/polaris/v1",
+                "version": polaris_version,
+            }
+        })
+    } else {
+        json!(null)
+    };
+    let mut res = Json(json!({
+        "email": user.email,
+        "name": user.name,
+        "is_superadmin": acc.is_superadmin,
+        "apps": acc.grants(),
+        "venus_role": acc.venus_role,
+        "default_path": acc.default_path(),
+        "impersonation": imp,
+        "versions": {
+            "orbit": env!("CARGO_PKG_VERSION"),
+            "pulsar": pulsar::VERSION,
+            "saturn": saturn::VERSION,
+            "mercury": mercury::VERSION,
+            "venus": venus::VERSION,
+            "veyra": veyra_version,
+            "polaris": polaris_version,
+        },
+        "tools": tools,
+    }))
+    .into_response();
+    let hdrs = res.headers_mut();
+    hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    hdrs.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    Ok(res)
+}
+
 /// Issue a Saturn `session-id` cookie for an authenticated Pulsar user (1x login Pulsar -> Saturn).
 async fn sync_saturn(
     State(st): State<OrbitState>,
     user: pulsar::common::CurrentUser,
 ) -> Result<Response, pulsar::common::ApiError> {
-    let saturn_uid = ensure_saturn_user(&st, &user.email, &user.name).await?;
+    let acc = access::resolve_access(&st, &user.email).await;
+    let saturn_uid = ensure_saturn_user(&st, &user.email, &user.name, acc.is_superadmin).await?;
     let key = saturn::session::create(&st.saturn, saturn_uid, false, json!({ "source": "orbit_sso" }))
         .await
         .map_err(|_| pulsar::common::ApiError::bad("Could not create Saturn session"))?;
@@ -142,9 +217,22 @@ async fn sync_saturn(
     );
     let mut headers = HeaderMap::new();
     if let Ok(val) = HeaderValue::from_str(&cookie) {
-        headers.insert(header::SET_COOKIE, val);
+        headers.append(header::SET_COOKIE, val);
     }
-    Ok((headers, Json(json!({ "synced": true, "saturn_user_id": saturn_uid }))).into_response())
+    if let Some(clear_imp) = access::clear_impersonator_cookie(&st) {
+        headers.append(header::SET_COOKIE, clear_imp);
+    }
+    Ok((
+        headers,
+        Json(json!({
+            "synced": true,
+            "saturn_user_id": saturn_uid,
+            "is_superadmin": acc.is_superadmin,
+            "apps": acc.grants(),
+            "default_path": acc.default_path(),
+        })),
+    )
+        .into_response())
 }
 
 /// Exchange an existing Saturn `session-id` cookie for Pulsar devise_token_auth headers (1x login Saturn -> Pulsar).
@@ -167,6 +255,11 @@ async fn exchange_saturn(
     .fetch_optional(&st.saturn.db)
     .await?;
     let (email, display_name, first_name, last_name) = row.ok_or_else(pulsar::common::ApiError::unauthorized)?;
+
+    let acc = access::resolve_access(&st, &email).await;
+    if !acc.pulsar {
+        return Err(pulsar::common::ApiError::forbidden());
+    }
 
     let full_name = if !display_name.trim().is_empty() {
         display_name
@@ -193,7 +286,11 @@ async fn exchange_venus(
     let user = authenticate_request(&st, &mut parts)
         .await
         .ok_or_else(pulsar::common::ApiError::unauthorized)?;
-    let (token, venus_user) = venus::auth::provision_and_issue_sso_token(&st.venus, &user.email, &user.name)
+    let acc = access::resolve_access(&st, &user.email).await;
+    if !acc.venus {
+        return Err(pulsar::common::ApiError::forbidden());
+    }
+    let (token, venus_user) = venus::auth::provision_and_issue_sso_token(&st.venus, &user.email, &user.name, &acc.venus_role)
         .await
         .map_err(|_| pulsar::common::ApiError::bad("Could not issue Venus SSO session"))?;
     let mut res = Json(json!({ "token": token, "user": venus_user })).into_response();
@@ -201,6 +298,70 @@ async fn exchange_venus(
     hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
     hdrs.insert(header::VARY, HeaderValue::from_static("Cookie"));
     Ok(res)
+}
+
+async fn stop_impersonate(
+    State(st): State<OrbitState>,
+    headers: HeaderMap,
+) -> Result<Response, pulsar::common::ApiError> {
+    let claims = access::verify_impersonator_cookie(&headers, &st.saturn.cfg.secret_key)
+        .ok_or_else(pulsar::common::ApiError::unauthorized)?;
+
+    let row: Option<(i64, String, String, Option<String>, Option<Value>)> = sqlx::query_as(
+        "SELECT id::bigint, uid, name, \"type\", tokens::jsonb
+         FROM users
+         WHERE lower(email) = $1 AND provider = 'email' AND approval_status = 'approved'
+         LIMIT 1",
+    )
+    .bind(claims.admin_email.trim().to_ascii_lowercase())
+    .fetch_optional(&st.pulsar.db)
+    .await?;
+
+    let Some((admin_id, admin_uid, admin_name, admin_type, tokens)) = row else {
+        return Err(pulsar::common::ApiError::forbidden());
+    };
+    if admin_type.as_deref() != Some("SuperAdmin") {
+        return Err(pulsar::common::ApiError::forbidden());
+    }
+
+    if let Some(old_key) = saturn::session::cookie(&headers, saturn::session::COOKIE) {
+        let _ = saturn::session::destroy(&st.saturn, &old_key).await;
+    }
+
+    let saturn_uid = ensure_saturn_user(&st, &claims.admin_email, &admin_name, true).await?;
+    let new_key = saturn::session::create(&st.saturn, saturn_uid, false, json!({ "source": "orbit_sso" }))
+        .await
+        .map_err(|_| pulsar::common::ApiError::bad("Could not restore SuperAdmin session"))?;
+    let (client, token, expiry) = pulsar::auth::issue_token(&st.pulsar.db, admin_id, tokens).await?;
+
+    let saturn_cookie = saturn::session::set_cookie(
+        &st.saturn,
+        saturn::session::COOKIE,
+        Some(&new_key),
+        saturn::session::AGE_SECS,
+    );
+    let mut out_headers = HeaderMap::new();
+    if let Ok(val) = HeaderValue::from_str(&saturn_cookie) {
+        out_headers.append(header::SET_COOKIE, val);
+    }
+    if let Some(clear_imp) = access::clear_impersonator_cookie(&st) {
+        out_headers.append(header::SET_COOKIE, clear_imp);
+    }
+
+    Ok((
+        out_headers,
+        Json(json!({
+            "stopped": true,
+            "pulsar_session": {
+                "access-token": token,
+                "client": client,
+                "uid": admin_uid,
+                "expiry": expiry.to_string(),
+            },
+            "redirect": "/master/#access",
+        })),
+    )
+        .into_response())
 }
 
 /// Destroy Saturn session cookie when signing out from Pulsar.
@@ -211,7 +372,10 @@ async fn sign_out(State(st): State<OrbitState>, headers: HeaderMap) -> Response 
     let clear = saturn::session::set_cookie(&st.saturn, saturn::session::COOKIE, None, 0);
     let mut out_headers = HeaderMap::new();
     if let Ok(val) = HeaderValue::from_str(&clear) {
-        out_headers.insert(header::SET_COOKIE, val);
+        out_headers.append(header::SET_COOKIE, val);
+    }
+    if let Some(clear_imp) = access::clear_impersonator_cookie(&st) {
+        out_headers.append(header::SET_COOKIE, clear_imp);
     }
     (out_headers, Json(json!({ "signed_out": true }))).into_response()
 }

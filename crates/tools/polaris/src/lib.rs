@@ -1,0 +1,460 @@
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use axum::{
+    Router,
+    body::Body,
+    extract::{DefaultBodyLimit, Path, Request, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Redirect, Response},
+    routing::{any, get},
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use futures_util::TryStreamExt;
+use hmac::{Hmac, Mac};
+use serde_json::{Value, json};
+use sha2::Sha256;
+use tokio::sync::RwLock;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+const VERSION_CACHE_TTL: Duration = Duration::from_secs(60);
+const MAX_UI_BODY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_V1_BODY_BYTES: usize = 64 * 1024 * 1024;
+
+pub struct PolarisConfig {
+    pub base_url: Option<String>,
+    pub jwt_secret: Option<Vec<u8>>,
+    pub fallback_version: String,
+    http: reqwest::Client,
+    version_cache: RwLock<Option<(Instant, String)>>,
+}
+
+impl PolarisConfig {
+    pub fn from_env() -> Self {
+        let base_url = opt_env("POLARIS_BASE_URL").map(|s| s.trim_end_matches('/').to_string());
+        let jwt_secret = opt_env("POLARIS_JWT_SECRET").map(|s| s.into_bytes());
+        let fallback_version =
+            opt_env("POLARIS_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(5))
+            .build()
+            .expect("valid polaris reqwest client");
+        Self {
+            base_url,
+            jwt_secret,
+            fallback_version,
+            http,
+            version_cache: RwLock::new(None),
+        }
+    }
+
+    pub fn is_configured(&self) -> bool {
+        self.base_url.is_some()
+    }
+
+    pub async fn live_version(&self) -> String {
+        let Some(base) = self.base_url.as_deref() else {
+            return self.fallback_version.clone();
+        };
+        if let Some((fetched_at, ver)) = self.version_cache.read().await.as_ref()
+            && fetched_at.elapsed() < VERSION_CACHE_TTL
+        {
+            return ver.clone();
+        }
+        let fetched = match tokio::time::timeout(
+            Duration::from_millis(1200),
+            self.http.get(format!("{base}/api/health")).send(),
+        )
+        .await
+        {
+            Ok(Ok(resp)) if resp.status().is_success() => resp
+                .bytes()
+                .await
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                .and_then(|v| v.get("version").and_then(Value::as_str).map(str::to_string)),
+            _ => None,
+        };
+        let resolved = fetched.unwrap_or_else(|| self.fallback_version.clone());
+        *self.version_cache.write().await = Some((Instant::now(), resolved.clone()));
+        resolved
+    }
+
+    pub fn mint_auth_jwt(&self) -> Option<String> {
+        let secret = self.jwt_secret.as_deref()?;
+        let now = chrono::Utc::now().timestamp().max(0) as u64;
+        mint_jwt_with_secret(secret, now)
+    }
+}
+
+pub fn mint_jwt_with_secret(secret: &[u8], now_secs: u64) -> Option<String> {
+    if secret.is_empty() {
+        return None;
+    }
+    let header_b64 = URL_SAFE_NO_PAD.encode(br#"{"alg":"HS256","typ":"JWT"}"#);
+    let payload = json!({
+        "sub": "orbit-superadmin",
+        "exp": now_secs.saturating_add(3600),
+    });
+    let payload_b64 = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload).ok()?);
+    let signing_input = format!("{header_b64}.{payload_b64}");
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret).ok()?;
+    mac.update(signing_input.as_bytes());
+    let sig_b64 = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
+    Some(format!("{signing_input}.{sig_b64}"))
+}
+
+pub fn is_public_llm_api_path(path: &str) -> bool {
+    let sub = path
+        .strip_prefix("/tools/polaris")
+        .unwrap_or(path);
+    sub == "/api/health"
+        || sub == "/v1"
+        || sub.starts_with("/v1/")
+        || sub == "/api/v1"
+        || sub.starts_with("/api/v1/")
+        || sub.starts_with("/api/v1beta")
+        || sub.starts_with("/v1beta")
+        || sub.starts_with("/codex")
+        || sub == "/responses"
+        || sub == "/systemone"
+}
+
+pub fn router(cfg: Arc<PolarisConfig>) -> Router {
+    let sub = Router::new()
+        .route("/", any(proxy_root))
+        .route("/{*rest}", any(proxy_path))
+        .layer(DefaultBodyLimit::max(MAX_V1_BODY_BYTES))
+        .with_state(Arc::clone(&cfg));
+
+    Router::new()
+        .route(
+            "/tools/polaris",
+            get(|| async { Redirect::to("/tools/polaris/") }),
+        )
+        .nest("/tools/polaris/", sub)
+}
+
+async fn proxy_root(State(cfg): State<Arc<PolarisConfig>>, req: Request) -> Response {
+    forward(cfg, "/dashboard/", req).await
+}
+
+async fn proxy_path(
+    State(cfg): State<Arc<PolarisConfig>>,
+    Path(rest): Path<String>,
+    req: Request,
+) -> Response {
+    let target_path = if rest.trim_matches('/').is_empty() {
+        "/dashboard/".to_string()
+    } else {
+        format!("/{rest}")
+    };
+    forward(cfg, &target_path, req).await
+}
+
+async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Response {
+    let Some(base) = cfg.base_url.as_deref() else {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            axum::Json(json!({ "error": "POLARIS_BASE_URL not configured" })),
+        )
+            .into_response();
+    };
+
+    let streaming = is_public_llm_api_path(target_path);
+    let (parts, body) = req.into_parts();
+    let method = match reqwest::Method::from_bytes(parts.method.as_str().as_bytes()) {
+        Ok(m) => m,
+        Err(_) => return StatusCode::BAD_REQUEST.into_response(),
+    };
+    let query = parts
+        .uri
+        .query()
+        .map(|q| format!("?{q}"))
+        .unwrap_or_default();
+    let url = format!("{base}{target_path}{query}");
+
+    let mut req_builder = cfg.http.request(method.clone(), &url);
+    req_builder = copy_request_headers(&parts.headers, req_builder, streaming);
+
+    if !streaming && let Some(jwt) = cfg.mint_auth_jwt() {
+        let merged_cookie = merge_auth_cookie(&parts.headers, &jwt);
+        req_builder = req_builder.header(header::COOKIE, merged_cookie);
+    }
+
+    if streaming {
+        if !matches!(
+            method,
+            reqwest::Method::GET | reqwest::Method::HEAD | reqwest::Method::OPTIONS
+        ) {
+            let stream = body.into_data_stream().map_err(std::io::Error::other);
+            req_builder = req_builder.body(reqwest::Body::wrap_stream(stream));
+        }
+    } else {
+        req_builder = req_builder.header("accept-encoding", "identity");
+        let body_bytes = match axum::body::to_bytes(body, MAX_UI_BODY_BYTES).await {
+            Ok(b) => b,
+            Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        };
+        if !body_bytes.is_empty() {
+            req_builder = req_builder.body(body_bytes);
+        }
+    }
+
+    let upstream_resp = match req_builder.send().await {
+        Ok(r) => r,
+        Err(err) => {
+            tracing::warn!(error = %err, %url, "polaris tool proxy error");
+            return (
+                StatusCode::BAD_GATEWAY,
+                axum::Json(json!({ "error": "Polaris service unavailable" })),
+            )
+                .into_response();
+        }
+    };
+
+    let status = StatusCode::from_u16(upstream_resp.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let mut out_headers = HeaderMap::new();
+    let mut content_type = String::new();
+
+    for (name, value) in upstream_resp.headers() {
+        let lower = name.as_str().to_ascii_lowercase();
+        if !streaming
+            && matches!(
+                lower.as_str(),
+                "connection" | "transfer-encoding" | "content-length" | "content-encoding"
+            )
+        {
+            continue;
+        }
+        if streaming && matches!(lower.as_str(), "connection" | "transfer-encoding") {
+            continue;
+        }
+        if lower == "content-type"
+            && let Ok(ct) = value.to_str()
+        {
+            content_type = ct.to_ascii_lowercase();
+        }
+        if !streaming
+            && lower == "location"
+            && let Ok(loc) = value.to_str()
+            && let Some(rewritten) = rewrite_location(loc)
+            && let Ok(hv) = HeaderValue::from_str(&rewritten)
+        {
+            out_headers.insert(header::LOCATION, hv);
+            continue;
+        }
+        if let Ok(hn) = axum::http::HeaderName::from_bytes(name.as_str().as_bytes()) {
+            out_headers.append(hn, value.clone());
+        }
+    }
+
+    if streaming {
+        let stream = upstream_resp.bytes_stream().map_err(std::io::Error::other);
+        return (status, out_headers, Body::from_stream(stream)).into_response();
+    }
+
+    let bytes = match upstream_resp.bytes().await {
+        Ok(b) => b,
+        Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
+    };
+
+    if content_type.starts_with("text/html") {
+        let text = String::from_utf8_lossy(&bytes);
+        return (status, out_headers, Body::from(rewrite_html(&text))).into_response();
+    }
+    if content_type.contains("javascript") {
+        let text = String::from_utf8_lossy(&bytes);
+        return (status, out_headers, Body::from(rewrite_js(&text))).into_response();
+    }
+    if content_type.starts_with("text/css") {
+        let text = String::from_utf8_lossy(&bytes);
+        return (status, out_headers, Body::from(rewrite_css(&text))).into_response();
+    }
+
+    (status, out_headers, Body::from(bytes)).into_response()
+}
+
+fn copy_request_headers(
+    src: &HeaderMap,
+    mut dst: reqwest::RequestBuilder,
+    keep_cookie: bool,
+) -> reqwest::RequestBuilder {
+    for (k, v) in src {
+        let name = k.as_str().to_ascii_lowercase();
+        if matches!(
+            name.as_str(),
+            "host" | "connection" | "content-length" | "transfer-encoding"
+        ) {
+            continue;
+        }
+        if !keep_cookie && (name == "cookie" || name == "accept-encoding") {
+            continue;
+        }
+        if let Ok(val) = v.to_str() {
+            dst = dst.header(k.as_str(), val);
+        }
+    }
+    dst
+}
+
+fn merge_auth_cookie(src: &HeaderMap, jwt: &str) -> String {
+    let mut pairs: Vec<String> = Vec::new();
+    for val in src.get_all(header::COOKIE) {
+        let Ok(raw) = val.to_str() else { continue };
+        for part in raw.split(';') {
+            let trimmed = part.trim();
+            if trimmed.is_empty() || trimmed.starts_with("auth_token=") {
+                continue;
+            }
+            pairs.push(trimmed.to_string());
+        }
+    }
+    pairs.push(format!("auth_token={jwt}"));
+    pairs.join("; ")
+}
+
+pub fn rewrite_location(loc: &str) -> Option<String> {
+    if loc.starts_with('/') && !loc.starts_with("/tools/polaris") && !loc.starts_with("//") {
+        return Some(format!("/tools/polaris{loc}"));
+    }
+    None
+}
+
+pub fn rewrite_html(html: &str) -> String {
+    let mut out = html
+        .replace(r#"href="/_next/"#, r#"href="/tools/polaris/_next/"#)
+        .replace(r#"src="/_next/"#, r#"src="/tools/polaris/_next/"#)
+        .replace(r#"href="/dashboard"#, r#"href="/tools/polaris/dashboard"#)
+        .replace(r#"href="/login"#, r#"href="/tools/polaris/login"#)
+        .replace(r#"href="/favicon"#, r#"href="/tools/polaris/favicon"#)
+        .replace(r#"src="/favicon"#, r#"src="/tools/polaris/favicon"#)
+        .replace(r#"src="/providers/"#, r#"src="/tools/polaris/providers/"#);
+
+    const CLIENT_SHIM: &str = concat!(
+        "<script>(function(){",
+        "var P='/tools/polaris';",
+        "function rw(u){",
+        "if(typeof u!=='string')return u;",
+        "if(!u.startsWith('/')||u.startsWith('//')||u.startsWith(P+'/')||u===P||u.startsWith('/api/v1/orbit/')||u.startsWith('/apps/')||u.startsWith('/master/'))return u;",
+        "return P+u;",
+        "}",
+        "var oFetch=window.fetch;",
+        "if(oFetch){window.fetch=function(i,o){if(typeof i==='string')return oFetch.call(this,rw(i),o);return oFetch.call(this,i,o);};}",
+        "var oOpen=XMLHttpRequest.prototype.open;",
+        "XMLHttpRequest.prototype.open=function(m,u){var args=Array.prototype.slice.call(arguments);args[1]=rw(u);return oOpen.apply(this,args);};",
+        "var OrigES=window.EventSource;",
+        "if(OrigES){window.EventSource=function(u,c){return new OrigES(rw(u),c);};window.EventSource.prototype=OrigES.prototype;}",
+        "var oPush=history.pushState,oRep=history.replaceState;",
+        "history.pushState=function(s,t,u){if(typeof u==='string'&&u.startsWith('/')&&!u.startsWith(P))u=rw(u);return oPush.call(this,s,t,u);};",
+        "history.replaceState=function(s,t,u){if(typeof u==='string'&&u.startsWith('/')&&!u.startsWith(P))u=rw(u);return oRep.call(this,s,t,u);};",
+        "})();</script>"
+    );
+
+    if let Some(pos) = out.find("<head>") {
+        out.insert_str(pos + 6, CLIENT_SHIM);
+    } else {
+        out.insert_str(0, CLIENT_SHIM);
+    }
+
+    const FOOTER_SCRIPTS: &str = r#"<script src="/api/v1/orbit/session-bar.js" defer></script>"#;
+    if let Some(pos) = out.rfind("</body>") {
+        out.insert_str(pos, FOOTER_SCRIPTS);
+    } else {
+        out.push_str(FOOTER_SCRIPTS);
+    }
+    out
+}
+
+pub fn rewrite_js(js: &str) -> String {
+    js.replace(r#"d.p="/_next/""#, r#"d.p="/tools/polaris/_next/""#)
+        .replace(r#"addPathPrefix)(e,"")"#, r#"addPathPrefix)(e,"/tools/polaris")"#)
+        .replace(r#"pathHasPrefix)(e,"")"#, r#"pathHasPrefix)(e,"/tools/polaris")"#)
+        .replace(
+            r#"function n(e){return e}Object.defineProperty(t,"__esModule",{value:!0}),Object.defineProperty(t,"removeBasePath""#,
+            r#"function n(e){return typeof e==="string"&&e.startsWith("/tools/polaris")?(e.slice(14)||"/"):e}Object.defineProperty(t,"__esModule",{value:!0}),Object.defineProperty(t,"removeBasePath""#,
+        )
+        .replace(
+            r#"/^\/dashboard(?:\/|$)/"#,
+            r#"/^(?:\/tools\/polaris)?\/dashboard(?:\/|$)/"#,
+        )
+        .replace(
+            r#"window.location.replace('/login')"#,
+            r#"window.location.replace('/tools/polaris/login')"#,
+        )
+        .replace(
+            r#"'/api/auth/session'"#,
+            r#"'/tools/polaris/api/auth/session'"#,
+        )
+        .replace(r#"src="/favicon.svg""#, r#"src="/tools/polaris/favicon.svg""#)
+        .replace(r#""/favicon.svg""#, r#""/tools/polaris/favicon.svg""#)
+        .replace(
+            r#"pathname.indexOf("/login")"#,
+            r#"pathname.indexOf("/tools/polaris/login")"#,
+        )
+        .replace(
+            r#"href="/dashboard/""#,
+            r#"href="/tools/polaris/dashboard/""#,
+        )
+        .replace(
+            r#"href="/dashboard""#,
+            r#"href="/tools/polaris/dashboard""#,
+        )
+}
+
+pub fn rewrite_css(css: &str) -> String {
+    css.replace("url(/_next/", "url(/tools/polaris/_next/")
+}
+
+fn opt_env(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mints_hs256_jwt_compatible_with_polaris() {
+        let secret = b"polaris-test-jwt-secret";
+        let jwt = mint_jwt_with_secret(secret, 1_900_000_000).expect("jwt");
+        let parts: Vec<&str> = jwt.split('.').collect();
+        assert_eq!(parts.len(), 3);
+        let hdr: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[0]).unwrap()).unwrap();
+        let pay: Value =
+            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+        assert_eq!(hdr["alg"], "HS256");
+        assert_eq!(pay["sub"], "orbit-superadmin");
+        assert_eq!(pay["exp"], 1_900_003_600);
+
+        let sig = URL_SAFE_NO_PAD.decode(parts[2]).unwrap();
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret).unwrap();
+        mac.update(format!("{}.{}", parts[0], parts[1]).as_bytes());
+        assert!(mac.verify_slice(&sig).is_ok());
+    }
+
+    #[test]
+    fn identifies_public_llm_api_routes_and_rewrites_assets() {
+        assert!(is_public_llm_api_path("/tools/polaris/v1/chat/completions"));
+        assert!(is_public_llm_api_path("/tools/polaris/v1/models"));
+        assert!(is_public_llm_api_path("/tools/polaris/api/v1/messages"));
+        assert!(is_public_llm_api_path("/tools/polaris/api/health"));
+        assert!(!is_public_llm_api_path("/tools/polaris/dashboard"));
+        assert!(!is_public_llm_api_path("/tools/polaris/api/providers"));
+
+        assert_eq!(
+            rewrite_location("/dashboard/providers").as_deref(),
+            Some("/tools/polaris/dashboard/providers")
+        );
+        let js = rewrite_js(r#"d.p="/_next/";addPathPrefix)(e,"");"#);
+        assert!(js.contains(r#"d.p="/tools/polaris/_next/""#));
+        assert!(js.contains(r#"addPathPrefix)(e,"/tools/polaris")"#));
+    }
+}
