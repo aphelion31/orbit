@@ -226,12 +226,18 @@ async fn agents_for(
     .fetch_all(db)
     .await?;
     let snap = cable::presence_snapshot();
+    let user_ids: Vec<i64> = rows
+        .iter()
+        .filter_map(|r| r.try_get::<i64, _>("id").ok())
+        .collect();
+    let avatars = crate::storage::avatar_urls_batch(db, "User", &user_ids).await;
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
         let id: i64 = r.try_get("id")?;
         let name: String = r.try_get("name")?;
         let display: Option<String> = r.try_get("display_name")?;
         let role: i32 = r.try_get("role")?;
+        let avatar = avatars.get(&id).cloned().unwrap_or_default();
         out.push(json!({
             "id": id,
             "account_id": account_id,
@@ -243,7 +249,8 @@ async fn agents_for(
             "available_name": display.unwrap_or_else(|| name.clone()),
             "name": name,
             "role": auth::role_name(role),
-            "thumbnail": "",
+            "avatar_url": avatar,
+            "thumbnail": avatar,
             "custom_role_id": null,
         }));
     }

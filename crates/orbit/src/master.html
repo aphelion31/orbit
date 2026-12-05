@@ -1369,6 +1369,77 @@
       box-shadow: 0 24px 48px rgba(0, 0, 0, 0.25);
     }
 
+    .user-avatar-sm {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      object-fit: cover;
+      border: 1px solid var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .ac-user-cell {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .ac-avatar, .ac-avatar-lg {
+      border-radius: 9999px;
+      border: 1px solid var(--border-strong);
+      background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+      color: var(--accent-ink);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .ac-avatar {
+      width: 32px;
+      height: 32px;
+      font-size: 12px;
+    }
+
+    .ac-avatar-lg {
+      width: 48px;
+      height: 48px;
+      font-size: 16px;
+    }
+
+    .ac-avatar img, .ac-avatar-lg img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .ac-avatar-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-ctrl);
+      background: var(--bg);
+    }
+
+    .ac-avatar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .ac-avatar-hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
     .ac-field {
       display: grid;
       gap: 5px;
@@ -1636,6 +1707,7 @@
           <span id="orbit-live-text">Memeriksa database</span>
         </span>
         <span class="role-badge" id="orbit-role-badge" hidden></span>
+        <img class="user-avatar-sm" id="orbit-user-avatar" alt="Avatar" hidden />
         <span class="user-ident" id="orbit-user-email" hidden></span>
         <button id="theme-toggle" class="ctrl-btn" type="button" aria-label="Ganti tema tampilan">
           <svg id="theme-icon" class="icon icon-sm" viewBox="0 0 24 24" aria-hidden="true">
@@ -2122,6 +2194,7 @@
         </div>
         <div class="logs-toolbar">
           <span id="logs-veyra-badge" class="role-badge">Veyra: --</span>
+          <span id="logs-size-badge" class="role-badge">-- / 10 MB · Auto 7 hari</span>
           <input id="logs-search" class="ac-input logs-search" type="search" placeholder="Cari email, IP, kota, ASN..." aria-label="Cari log login" />
           <select id="logs-event" class="ac-select logs-event-sel" aria-label="Filter event login">
             <option value="">Semua Event</option>
@@ -2133,6 +2206,7 @@
             <option value="sign_out">Sign Out</option>
           </select>
           <button id="logs-refresh" class="ctrl-btn compact" type="button">Refresh</button>
+          <button id="logs-clear-btn" class="ctrl-btn compact danger" type="button">Hapus Log</button>
         </div>
       </div>
 
@@ -2183,6 +2257,17 @@
           <button id="ac-modal-close" class="ctrl-btn compact" type="button">Tutup</button>
         </div>
         <form id="ac-user-form">
+          <div class="ac-avatar-row">
+            <div id="ac-avatar-preview" class="ac-avatar-lg">U</div>
+            <div style="min-width:0;flex:1;">
+              <div class="ac-avatar-actions">
+                <input id="ac-f-avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+                <button id="ac-avatar-upload-btn" class="ctrl-btn compact" type="button">Upload Foto</button>
+                <button id="ac-avatar-remove-btn" class="ctrl-btn compact danger" type="button" hidden>Hapus Foto</button>
+              </div>
+              <div id="ac-avatar-hint" class="ac-avatar-hint">PNG/JPG/WEBP/GIF · maks 5 MB (sinkron ke Pulsar &amp; Saturn)</div>
+            </div>
+          </div>
           <div class="ac-field">
             <label for="ac-f-name">Nama Lengkap</label>
             <input id="ac-f-name" class="ac-input" type="text" required placeholder="Misal: Budi Support" />
@@ -2611,6 +2696,7 @@
       var liveDot = document.getElementById("orbit-live-dot");
       var liveText = document.getElementById("orbit-live-text");
       var roleBadge = document.getElementById("orbit-role-badge");
+      var userAvatarEl = document.getElementById("orbit-user-avatar");
       var userEmailEl = document.getElementById("orbit-user-email");
       var signOutBtn = document.getElementById("orbit-signout");
       var footDbLink = document.getElementById("foot-db-link");
@@ -2628,9 +2714,11 @@
       var logsSearch = document.getElementById("logs-search");
       var logsEvent = document.getElementById("logs-event");
       var logsRefresh = document.getElementById("logs-refresh");
+      var logsClearBtn = document.getElementById("logs-clear-btn");
       var logsTableBody = document.getElementById("logs-table-body");
       var logsStatus = document.getElementById("logs-status");
       var logsVeyraBadge = document.getElementById("logs-veyra-badge");
+      var logsSizeBadge = document.getElementById("logs-size-badge");
       var logsKpiTotal = document.getElementById("logs-kpi-total");
       var logsKpiFailed = document.getElementById("logs-kpi-failed");
       var logsKpiIps = document.getElementById("logs-kpi-ips");
@@ -2669,10 +2757,17 @@
       var acMercuryBox = document.getElementById("ac-mercury-box");
       var acModalErr = document.getElementById("ac-modal-err");
       var acModalSubmit = document.getElementById("ac-modal-submit");
+      var acAvatarPreview = document.getElementById("ac-avatar-preview");
+      var acFAvatar = document.getElementById("ac-f-avatar");
+      var acAvatarUploadBtn = document.getElementById("ac-avatar-upload-btn");
+      var acAvatarRemoveBtn = document.getElementById("ac-avatar-remove-btn");
+      var acAvatarHint = document.getElementById("ac-avatar-hint");
       var currentMe = null;
       var adminMeta = { pulsar_accounts: [], saturn_workspaces: [] };
       var adminUsers = [];
       var editingUserId = null;
+      var pendingAvatarFile = null;
+      var pendingAvatarPreviewUrl = null;
 
       function el(tag, cls, text) {
         var node = document.createElement(tag);
@@ -2842,6 +2937,13 @@
           logsVeyraBadge.textContent = vOk ? "Veyra API Aktif" : "Veyra Nonaktif";
           logsVeyraBadge.className = "role-badge" + (vOk ? " is-sa" : "");
         }
+        if (logsSizeBadge) {
+          var sz = Number(summary.table_size_bytes || 0);
+          var maxMb = Math.round(Number(summary.max_size_bytes || (10 * 1024 * 1024)) / (1024 * 1024));
+          var days = Number(summary.retention_days || 7);
+          var szText = sz >= 1048576 ? ((sz / 1048576).toFixed(2) + " MB") : (Math.max(0, Math.round(sz / 1024)) + " KB");
+          logsSizeBadge.textContent = szText + " / " + maxMb + " MB · Auto " + days + " hari";
+        }
 
         var rows = Array.isArray(data && data.logs) ? data.logs : [];
         logsTableBody.replaceChildren();
@@ -3006,6 +3108,29 @@
         switchTab("logs");
       });
       if (logsRefresh) logsRefresh.addEventListener("click", loadLoginLogs);
+      if (logsClearBtn) logsClearBtn.addEventListener("click", function () {
+        if (!window.confirm("Hapus semua riwayat login Orbit?")) return;
+        logsClearBtn.disabled = true;
+        if (logsStatus) logsStatus.textContent = "Menghapus log login...";
+        fetch("/api/v1/orbit/admin/login-logs", {
+          method: "DELETE",
+          credentials: "include"
+        })
+          .then(function (r) {
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            return r.json();
+          })
+          .then(function (d) {
+            if (logsStatus) logsStatus.textContent = "Dihapus " + (d && d.deleted ? d.deleted : 0) + " entri log login.";
+            loadLoginLogs();
+          })
+          .catch(function () {
+            if (logsStatus) logsStatus.textContent = "Gagal menghapus log login.";
+          })
+          .finally(function () {
+            logsClearBtn.disabled = false;
+          });
+      });
       if (logsEvent) logsEvent.addEventListener("change", loadLoginLogs);
       if (logsSearch) logsSearch.addEventListener("input", function () {
         if (logsTimer) clearTimeout(logsTimer);
@@ -3100,8 +3225,59 @@
         }
       }
 
+      function userInitial(u) {
+        var raw = String((u && (u.name || u.email)) || "U").trim();
+        return raw ? raw.charAt(0).toUpperCase() : "U";
+      }
+
+      function renderAvatarBox(box, url, initialText) {
+        if (!box) return;
+        box.replaceChildren();
+        if (url) {
+          var img = document.createElement("img");
+          img.src = url;
+          img.alt = initialText || "Avatar";
+          box.appendChild(img);
+        } else {
+          box.textContent = initialText || "U";
+        }
+      }
+
+      function setTopbarAvatar(url) {
+        if (!userAvatarEl) return;
+        if (url) {
+          userAvatarEl.src = url;
+          userAvatarEl.hidden = false;
+        } else {
+          userAvatarEl.removeAttribute("src");
+          userAvatarEl.hidden = true;
+        }
+      }
+
+      function uploadUserAvatarFile(userId, file) {
+        var fd = new FormData();
+        fd.append("avatar", file);
+        return fetch("/api/v1/orbit/admin/users/" + userId + "/avatar", {
+          method: "POST",
+          credentials: "include",
+          body: fd
+        }).then(function (r) {
+          if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || "Gagal upload avatar"); });
+          return r.json();
+        });
+      }
+
       function openUserModal(user) {
         editingUserId = user ? user.id : null;
+        if (pendingAvatarPreviewUrl) {
+          try { URL.revokeObjectURL(pendingAvatarPreviewUrl); } catch (e) {}
+          pendingAvatarPreviewUrl = null;
+        }
+        pendingAvatarFile = null;
+        if (acFAvatar) acFAvatar.value = "";
+        if (acAvatarHint) acAvatarHint.textContent = "PNG/JPG/WEBP/GIF · maks 5 MB (sinkron ke Pulsar & Saturn)";
+        renderAvatarBox(acAvatarPreview, user ? user.avatar_url : "", userInitial(user));
+        if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = !(user && user.avatar_url);
         if (acModalErr) acModalErr.textContent = "";
         if (acModalTitle) acModalTitle.textContent = user ? ("Edit User · " + user.email) : "Buat User Orbit";
         if (acModalSubmit) acModalSubmit.textContent = user ? "Simpan Perubahan" : "Buat User";
@@ -3132,6 +3308,96 @@
 
       function closeUserModal() {
         if (acModalBackdrop) acModalBackdrop.hidden = true;
+      }
+
+      if (acAvatarUploadBtn && acFAvatar) {
+        acAvatarUploadBtn.addEventListener("click", function () {
+          acFAvatar.click();
+        });
+        acFAvatar.addEventListener("change", function () {
+          var file = acFAvatar.files && acFAvatar.files[0];
+          if (!file) return;
+          if (file.size > 5 * 1024 * 1024) {
+            if (acModalErr) acModalErr.textContent = "Ukuran avatar maksimal 5 MB.";
+            acFAvatar.value = "";
+            return;
+          }
+          if (!editingUserId) {
+            if (pendingAvatarPreviewUrl) {
+              try { URL.revokeObjectURL(pendingAvatarPreviewUrl); } catch (e) {}
+            }
+            pendingAvatarFile = file;
+            pendingAvatarPreviewUrl = URL.createObjectURL(file);
+            renderAvatarBox(acAvatarPreview, pendingAvatarPreviewUrl, (acFName && acFName.value ? acFName.value.trim().charAt(0).toUpperCase() : "U"));
+            if (acAvatarHint) acAvatarHint.textContent = "Siap diupload setelah user dibuat: " + file.name;
+            if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = false;
+            return;
+          }
+          if (acModalErr) acModalErr.textContent = "";
+          acAvatarUploadBtn.disabled = true;
+          if (acAvatarHint) acAvatarHint.textContent = "Mengupload foto profil...";
+          uploadUserAvatarFile(editingUserId, file)
+            .then(function (updated) {
+              renderAvatarBox(acAvatarPreview, updated.avatar_url, userInitial(updated));
+              if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = !updated.avatar_url;
+              if (acAvatarHint) acAvatarHint.textContent = "Foto profil diperbarui & disinkronkan ke Pulsar + Saturn.";
+              if (currentMe && updated.email && updated.email.toLowerCase() === String(currentMe.email || "").toLowerCase()) {
+                currentMe.avatar_url = updated.avatar_url;
+                setTopbarAvatar(updated.avatar_url);
+              }
+              loadAdminData();
+            })
+            .catch(function (err) {
+              if (acModalErr) acModalErr.textContent = err.message || "Gagal upload avatar";
+              if (acAvatarHint) acAvatarHint.textContent = "PNG/JPG/WEBP/GIF · maks 5 MB (sinkron ke Pulsar & Saturn)";
+            })
+            .finally(function () {
+              acAvatarUploadBtn.disabled = false;
+              acFAvatar.value = "";
+            });
+        });
+      }
+
+      if (acAvatarRemoveBtn) {
+        acAvatarRemoveBtn.addEventListener("click", function () {
+          if (!editingUserId) {
+            pendingAvatarFile = null;
+            if (pendingAvatarPreviewUrl) {
+              try { URL.revokeObjectURL(pendingAvatarPreviewUrl); } catch (e) {}
+              pendingAvatarPreviewUrl = null;
+            }
+            if (acFAvatar) acFAvatar.value = "";
+            renderAvatarBox(acAvatarPreview, "", (acFName && acFName.value ? acFName.value.trim().charAt(0).toUpperCase() : "U"));
+            acAvatarRemoveBtn.hidden = true;
+            return;
+          }
+          if (!window.confirm("Hapus foto profil user ini?")) return;
+          acAvatarRemoveBtn.disabled = true;
+          fetch("/api/v1/orbit/admin/users/" + editingUserId + "/avatar", {
+            method: "DELETE",
+            credentials: "include"
+          })
+            .then(function (r) {
+              if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || "Gagal menghapus avatar"); });
+              return r.json();
+            })
+            .then(function (updated) {
+              renderAvatarBox(acAvatarPreview, "", userInitial(updated));
+              acAvatarRemoveBtn.hidden = true;
+              if (acAvatarHint) acAvatarHint.textContent = "Foto profil dihapus.";
+              if (currentMe && updated.email && updated.email.toLowerCase() === String(currentMe.email || "").toLowerCase()) {
+                currentMe.avatar_url = "";
+                setTopbarAvatar("");
+              }
+              loadAdminData();
+            })
+            .catch(function (err) {
+              if (acModalErr) acModalErr.textContent = err.message || "Gagal menghapus avatar";
+            })
+            .finally(function () {
+              acAvatarRemoveBtn.disabled = false;
+            });
+        });
       }
 
       if (acCreateBtn) acCreateBtn.addEventListener("click", function () { openUserModal(null); });
@@ -3238,14 +3504,22 @@
           var tr = document.createElement("tr");
 
           var tdUser = document.createElement("td");
+          var cell = el("div", "ac-user-cell");
+          var av = el("div", "ac-avatar");
+          renderAvatarBox(av, u.avatar_url, userInitial(u));
+          var textWrap = document.createElement("div");
+          textWrap.style.minWidth = "0";
           var nm = document.createElement("div");
           nm.style.fontWeight = "600";
           nm.textContent = u.name || u.email;
           var em = document.createElement("div");
           em.style.cssText = "font-size:12px;color:var(--muted);font-family:var(--font-mono);";
           em.textContent = u.email;
-          tdUser.appendChild(nm);
-          tdUser.appendChild(em);
+          textWrap.appendChild(nm);
+          textWrap.appendChild(em);
+          cell.appendChild(av);
+          cell.appendChild(textWrap);
+          tdUser.appendChild(cell);
           tr.appendChild(tdUser);
 
           var tdRole = document.createElement("td");
@@ -3364,7 +3638,14 @@
               if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || (e && e.message) || "Gagal menyimpan user"); });
               return r.json();
             })
+            .then(function (createdUser) {
+              if (!editingUserId && pendingAvatarFile && createdUser && createdUser.id) {
+                return uploadUserAvatarFile(createdUser.id, pendingAvatarFile).catch(function () { return createdUser; });
+              }
+              return createdUser;
+            })
             .then(function () {
+              pendingAvatarFile = null;
               closeUserModal();
               if (acStatusEl) acStatusEl.textContent = editingUserId ? "User diperbarui." : "User baru berhasil dibuat.";
               loadAdminData();
@@ -3394,6 +3675,7 @@
               userEmailEl.textContent = me.email;
               userEmailEl.hidden = false;
             }
+            setTopbarAvatar(me.avatar_url || "");
             if (roleBadge) {
               roleBadge.textContent = me.is_superadmin ? "SuperAdmin" : "User";
               roleBadge.className = "role-badge" + (me.is_superadmin ? " is-sa" : "");

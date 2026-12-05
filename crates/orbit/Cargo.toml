@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "2.3.0"
+version = "2.4.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
@@ -13,7 +13,7 @@ orbit-tool-veyra = { path = "../tools/veyra" }
 orbit-tool-polaris = { path = "../tools/polaris" }
 
 anyhow = "1"
-axum = { version = "0.8", features = ["ws", "macros"] }
+axum = { version = "0.8", features = ["ws", "macros", "multipart"] }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

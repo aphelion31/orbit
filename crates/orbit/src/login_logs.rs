@@ -1,4 +1,5 @@
 use std::net::IpAddr;
+use std::time::Duration;
 
 use axum::{
     Json, Router,
@@ -14,6 +15,10 @@ use serde_json::{Value, json};
 use sqlx::{PgPool, Row};
 
 use crate::{access, bridge::OrbitState};
+
+pub const RETENTION_DAYS: i64 = 7;
+pub const MAX_TABLE_BYTES: i64 = 10 * 1024 * 1024;
+const TARGET_LIVE_BYTES: i64 = 8 * 1024 * 1024;
 
 const VALID_EVENTS: &[&str] = &[
     "login_success",
@@ -45,7 +50,7 @@ pub struct LoginLogsQuery {
 }
 
 pub fn routes() -> Router<OrbitState> {
-    Router::new().route("/admin/login-logs", get(list_login_logs))
+    Router::new().route("/admin/login-logs", get(list_login_logs).delete(clear_login_logs))
 }
 
 pub async fn ensure_schema(pulsar_db: &PgPool) -> anyhow::Result<()> {
@@ -395,21 +400,99 @@ async fn record_inner(st: OrbitState, input: LoginLogInput) {
     .await;
 
     match inserted_id {
-        Ok(id) if id % 100 == 0 => {
-            if let Err(err) = sqlx::query(
-                "DELETE FROM orbit_login_logs
-                 WHERE created_at < now() - interval '90 days'
-                    OR id < COALESCE((SELECT id FROM orbit_login_logs ORDER BY id DESC OFFSET 10000 LIMIT 1), 0)",
-            )
-            .execute(&st.pulsar.db)
-            .await
-            {
-                tracing::warn!(error = %err, "failed to prune orbit_login_logs");
-            }
-        }
+        Ok(id) if id % 25 == 0 => prune_logs(&st.pulsar.db).await,
         Ok(_) => {}
         Err(err) => tracing::warn!(error = %err, %email, event, "failed to record orbit login log"),
     }
+}
+
+pub async fn prune_logs(db: &PgPool) {
+    if let Err(err) = sqlx::query(
+        "DELETE FROM orbit_login_logs WHERE created_at < now() - ($1::bigint * interval '1 day')",
+    )
+    .bind(RETENTION_DAYS)
+    .execute(db)
+    .await
+    {
+        tracing::warn!(error = %err, "failed time-based prune on orbit_login_logs");
+        return;
+    }
+
+    let total_bytes: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)",
+    )
+    .fetch_one(db)
+    .await
+    .unwrap_or(0);
+
+    if total_bytes < MAX_TABLE_BYTES {
+        return;
+    }
+
+    for _ in 0..4 {
+        let live_bytes: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(pg_column_size(t))::bigint, 0) FROM orbit_login_logs t",
+        )
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
+        if live_bytes < TARGET_LIVE_BYTES {
+            break;
+        }
+        let del = sqlx::query(
+            "DELETE FROM orbit_login_logs
+             WHERE id IN (
+                 SELECT id FROM orbit_login_logs
+                 ORDER BY id ASC
+                 LIMIT GREATEST(50, (SELECT COUNT(*) / 4 FROM orbit_login_logs))
+             )",
+        )
+        .execute(db)
+        .await;
+        if let Err(err) = del {
+            tracing::warn!(error = %err, "failed size-cap prune on orbit_login_logs");
+            break;
+        }
+    }
+
+    if let Err(err) = sqlx::query("VACUUM orbit_login_logs").execute(db).await {
+        tracing::debug!(error = %err, "vacuum orbit_login_logs skipped");
+    }
+}
+
+pub fn spawn_cleanup_loop(pulsar_db: PgPool) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(15)).await;
+        loop {
+            prune_logs(&pulsar_db).await;
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+    });
+}
+
+pub(crate) async fn clear_login_logs(
+    State(st): State<OrbitState>,
+    req: axum::http::Request<axum::body::Body>,
+) -> Result<Response, pulsar::common::ApiError> {
+    let (mut parts, _) = req.into_parts();
+    access::require_superadmin(&st, &mut parts).await?;
+
+    let deleted: i64 = sqlx::query_scalar("SELECT COUNT(*)::bigint FROM orbit_login_logs")
+        .fetch_one(&st.pulsar.db)
+        .await?;
+    sqlx::query("TRUNCATE TABLE orbit_login_logs RESTART IDENTITY")
+        .execute(&st.pulsar.db)
+        .await?;
+
+    let mut res = Json(json!({
+        "cleared": true,
+        "deleted": deleted,
+    }))
+    .into_response();
+    let hdrs = res.headers_mut();
+    hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));
+    hdrs.insert(header::VARY, HeaderValue::from_static("Cookie"));
+    Ok(res)
 }
 
 pub(crate) async fn list_login_logs(
@@ -518,6 +601,13 @@ pub(crate) async fn list_login_logs(
     .fetch_one(&st.pulsar.db)
     .await?;
 
+    let table_size_bytes: i64 = sqlx::query_scalar(
+        "SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)",
+    )
+    .fetch_one(&st.pulsar.db)
+    .await
+    .unwrap_or(0);
+
     let mut res = Json(json!({
         "logs": logs,
         "summary": {
@@ -527,6 +617,9 @@ pub(crate) async fn list_login_logs(
             "unique_ips_24h": summary_row.3,
             "flagged_24h": summary_row.4,
             "veyra_configured": st.veyra.is_configured(),
+            "table_size_bytes": table_size_bytes,
+            "max_size_bytes": MAX_TABLE_BYTES,
+            "retention_days": RETENTION_DAYS,
         }
     }))
     .into_response();
@@ -656,10 +749,21 @@ mod tests {
             .uri("/api/v1/orbit/admin/login-logs")
             .body(axum::body::Body::empty())
             .expect("empty req");
-        let res = list_login_logs(State(st), Query(LoginLogsQuery::default()), req).await;
+        let res = list_login_logs(State(st.clone()), Query(LoginLogsQuery::default()), req).await;
         match res {
             Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
             other => panic!("expected 401 unauthorized, got {other:?}"),
+        }
+
+        let del_req = axum::http::Request::builder()
+            .method("DELETE")
+            .uri("/api/v1/orbit/admin/login-logs")
+            .body(axum::body::Body::empty())
+            .expect("empty del req");
+        let del_res = clear_login_logs(State(st), del_req).await;
+        match del_res {
+            Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
+            other => panic!("expected 401 unauthorized on DELETE, got {other:?}"),
         }
     }
 }
