@@ -388,7 +388,7 @@ pub fn forbidden_page(app_name: &str, email: &str) -> Response {
       try {{ localStorage.removeItem("pulsar.session"); localStorage.removeItem("venus.token"); }} catch (e) {{}}
       fetch("/api/v1/orbit/auth/sign_out", {{ method: "POST", credentials: "include" }})
         .catch(function () {{}})
-        .finally(function () {{ window.location.assign("/apps/pulsar/login"); }});
+        .finally(function () {{ window.location.assign("/master/auth/login"); }});
     }});
   </script>
 </body>

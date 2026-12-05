@@ -124,7 +124,7 @@ export default function SidebarProfileMenu({
   const handleLogout = async () => {
     setOpen(false);
     await signOut();
-    navigate("/login", { replace: true });
+    window.location.assign("/master/auth/login");
   };
 
   const avatarStatus: "online" | "busy" | "offline" =

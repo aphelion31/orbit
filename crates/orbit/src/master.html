@@ -2558,7 +2558,7 @@
         fetch("/api/v1/orbit/databases", { cache: "no-store", credentials: "include" })
           .then(function (r) {
             if (r.status === 401) {
-              window.location.assign("/apps/pulsar/login?next=%2Fmaster%2F");
+              window.location.assign("/master/auth/login?next=%2Fmaster%2F");
               return null;
             }
             return r.ok ? r.json() : null;
@@ -2602,7 +2602,7 @@
             localStorage.removeItem("venus.token");
           } catch (e) {}
           Promise.all(reqs).finally(function () {
-            window.location.assign("/apps/pulsar/login");
+            window.location.assign("/master/auth/login");
           });
         });
       }
@@ -3011,7 +3011,7 @@
         fetch("/api/v1/orbit/auth/me", { cache: "no-store", credentials: "include" })
           .then(function (r) {
             if (r.status === 401) {
-              window.location.assign("/apps/pulsar/login?next=%2Fmaster%2F");
+              window.location.assign("/master/auth/login?next=%2Fmaster%2F");
               return null;
             }
             return r.ok ? r.json() : null;
