@@ -326,11 +326,11 @@ fn contact_value(r: &ContactRow, thumbnail: String) -> Value {
     })
 }
 
-fn user_value(r: &UserRow, account_id: i64) -> Value {
+fn user_value(r: &UserRow, account_id: i64, avatar: String) -> Value {
     let online = crate::cable::presence_snapshot().is_online(account_id, r.0);
     json!({
         "id": r.0, "name": r.1, "available_name": r.2.clone().filter(|s| !s.is_empty()).unwrap_or_else(|| r.1.clone()),
-        "email": r.3, "avatar_url": "", "thumbnail": "", "type": "user",
+        "email": r.3, "avatar_url": avatar, "thumbnail": avatar, "type": "user",
         "availability_status": if online { availability_name(r.4.unwrap_or(0)) } else { "offline" },
         "auto_offline": r.5.unwrap_or(true), "role": role_name(r.6.unwrap_or(0)), "confirmed": r.7.is_some(),
         "provider": "email", "account_id": account_id,
@@ -458,7 +458,9 @@ pub(crate) async fn user_json(db: &PgPool, account_id: i64, uid: i64) -> Value {
     .await
     .ok()
     .flatten();
-    r.map(|r| user_value(&r, account_id)).unwrap_or(Value::Null)
+    let Some(r) = r else { return Value::Null };
+    let avatar = crate::storage::avatar_url(db, "User", r.0).await;
+    user_value(&r, account_id, avatar)
 }
 
 async fn team_json(db: &PgPool, team_id: Option<i64>) -> Value {
@@ -571,6 +573,7 @@ pub(crate) async fn preload_message_payloads(
     let users: HashMap<i64, Value> = if user_ids.is_empty() {
         HashMap::new()
     } else {
+        let user_avatars = crate::storage::avatar_urls_batch(db, "User", &user_ids).await;
         let sql = if include_account_users {
             "SELECT u.id::bigint, u.name, u.display_name, u.email, au.availability, au.auto_offline, au.role, u.confirmed_at
              FROM users u LEFT JOIN account_users au ON au.user_id = u.id AND au.account_id = $2 WHERE u.id = ANY($1)"
@@ -585,7 +588,10 @@ pub(crate) async fn preload_message_payloads(
             .await
             .unwrap_or_default()
             .into_iter()
-            .map(|r| (r.0, user_value(&r, c.account_id)))
+            .map(|r| {
+                let av = user_avatars.get(&r.0).cloned().unwrap_or_default();
+                (r.0, user_value(&r, c.account_id, av))
+            })
             .collect()
     };
 
@@ -800,6 +806,7 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
     let users: HashMap<i64, Value> = if user_ids.is_empty() {
         HashMap::new()
     } else {
+        let user_avatars = crate::storage::avatar_urls_batch(db, "User", &user_ids).await;
         sqlx::query_as::<_, UserRow>(
             "SELECT u.id::bigint, u.name, u.display_name, u.email, au.availability, au.auto_offline, au.role, u.confirmed_at
              FROM users u LEFT JOIN account_users au ON au.user_id = u.id AND au.account_id = $2 WHERE u.id = ANY($1)",
@@ -810,7 +817,10 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
         .await
         .unwrap_or_default()
         .into_iter()
-        .map(|r| (r.0, user_value(&r, account_id)))
+        .map(|r| {
+            let av = user_avatars.get(&r.0).cloned().unwrap_or_default();
+            (r.0, user_value(&r, account_id, av))
+        })
         .collect()
     };
 

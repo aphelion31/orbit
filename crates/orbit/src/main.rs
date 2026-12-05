@@ -911,6 +911,7 @@ async fn main() -> anyhow::Result<()> {
     saturn::spawn_background(saturn_state.clone());
     mercury::spawn_background(mercury_state);
     bridge::spawn_status_sync(orbit_state.clone());
+    login_logs::spawn_cleanup_loop(pulsar_db.clone());
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
@@ -1144,6 +1145,29 @@ mod tests {
         match res {
             Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
             other => panic!("expected 401 unauthorized, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn avatar_routes_reject_unauthenticated() {
+        let req_post = axum::http::Request::builder()
+            .method(axum::http::Method::POST)
+            .uri("/api/v1/orbit/admin/users/1/avatar")
+            .body(axum::body::Body::empty())
+            .expect("req");
+        match access::upload_user_avatar(State(lazy_test_state()), axum::extract::Path(1), req_post).await {
+            Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
+            other => panic!("expected 401 unauthorized on upload, got {other:?}"),
+        }
+
+        let req_del = axum::http::Request::builder()
+            .method(axum::http::Method::DELETE)
+            .uri("/api/v1/orbit/admin/users/1/avatar")
+            .body(axum::body::Body::empty())
+            .expect("req");
+        match access::delete_user_avatar(State(lazy_test_state()), axum::extract::Path(1), req_del).await {
+            Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
+            other => panic!("expected 401 unauthorized on delete, got {other:?}"),
         }
     }
 }

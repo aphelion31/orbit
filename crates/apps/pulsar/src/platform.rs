@@ -134,6 +134,7 @@ async fn user_json(db: &PgPool, id: i64, app: i64) -> Result<Value, ApiError> {
         u["account_id"] = Value::Null;
         u["role"] = Value::Null;
     }
+    u["avatar_url"] = json!(crate::storage::avatar_url(db, "User", id).await);
     Ok(u)
 }
 async fn bot_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {

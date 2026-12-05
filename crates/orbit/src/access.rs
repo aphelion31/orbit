@@ -1,6 +1,6 @@
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, FromRequest, Multipart, Path, State},
     http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{Html, IntoResponse, Response},
     routing::{get, patch, post},
@@ -74,6 +74,12 @@ pub fn routes() -> Router<OrbitState> {
         .route("/admin/meta", get(admin_meta))
         .route("/admin/users", get(list_users).post(create_user))
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
+        .route(
+            "/admin/users/{id}/avatar",
+            post(upload_user_avatar)
+                .delete(delete_user_avatar)
+                .layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
+        )
         .route("/admin/users/{id}/impersonate", post(impersonate_user))
 }
 
@@ -429,17 +435,28 @@ async fn session_bar_js() -> Response {
 
   function appendBackPill() {
     if (!window.location.pathname.startsWith("/tools/")) return;
-    if (document.getElementById("orbit-tool-back-pill")) return;
+    if (document.getElementById("orbit-master-link")) return;
     var link = document.createElement("a");
-    link.id = "orbit-tool-back-pill";
+    link.id = "orbit-master-link";
     link.href = "/master/#tools";
-    link.textContent = "← Orbit Tools";
+    link.title = "Orbit Hub";
+    link.setAttribute("aria-label", "Orbit Hub");
     link.style.cssText =
       "position:fixed;right:14px;bottom:14px;z-index:2147482900;" +
-      "display:inline-flex;align-items:center;gap:6px;padding:7px 12px;border-radius:999px;" +
-      "background:rgba(15,23,42,0.88);color:#f8fafc;border:1px solid rgba(255,255,255,0.22);" +
-      "text-decoration:none;font:600 12px/1 system-ui,-apple-system,sans-serif;" +
-      "box-shadow:0 8px 20px rgba(15,23,42,0.24);backdrop-filter:blur(8px);";
+      "display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:9999px;" +
+      "background:rgba(15,23,42,0.9);border:1px solid rgba(255,255,255,0.2);backdrop-filter:blur(8px);text-decoration:none;" +
+      "box-shadow:0 8px 22px rgba(15,23,42,0.28);transition:transform .14s ease,box-shadow .14s ease;";
+    link.addEventListener("mouseenter", function () {
+      link.style.transform = "translateY(-1px) scale(1.05)";
+    });
+    link.addEventListener("mouseleave", function () {
+      link.style.transform = "";
+    });
+    var img = document.createElement("img");
+    img.src = "/apps/pulsar/brand-assets/logo_thumbnail.svg";
+    img.alt = "Orbit Hub";
+    img.style.cssText = "width:24px;height:24px;border-radius:6px;display:block;";
+    link.appendChild(img);
     if (document.body) document.body.appendChild(link);
     else document.addEventListener("DOMContentLoaded", function () { document.body.appendChild(link); });
   }
@@ -605,11 +622,13 @@ async fn user_detail_json(st: &OrbitState, id: i64) -> Result<Value, pulsar::com
     let mercury_count = mercury::vault::count_accounts(&st.pulsar.db, &email)
         .await
         .unwrap_or(0);
+    let avatar_url = pulsar::storage::avatar_url(&st.pulsar.db, "User", uid).await;
 
     Ok(json!({
         "id": uid,
         "email": email,
         "name": name,
+        "avatar_url": avatar_url,
         "is_superadmin": user_type.as_deref() == Some("SuperAdmin"),
         "confirmed": confirmed,
         "approval_status": approval_status,
@@ -1053,6 +1072,7 @@ async fn delete_user(
     }
 
     let norm = email.trim().to_ascii_lowercase();
+    let _ = pulsar::storage::remove_avatar(&st.pulsar.db, "User", id).await;
     let mut tx = st.pulsar.db.begin().await?;
     sqlx::query("DELETE FROM orbit_mercury_accounts WHERE lower(owner_email) = $1")
         .bind(&norm)
@@ -1090,6 +1110,90 @@ async fn delete_user(
         .await;
 
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn sync_saturn_user_avatar(st: &OrbitState, email: &str, url: &str) {
+    let _ = sqlx::query(
+        "UPDATE users SET avatar = $1, avatar_asset_id = NULL, updated_at = now() WHERE lower(email) = $2",
+    )
+    .bind(url)
+    .bind(email.trim().to_ascii_lowercase())
+    .execute(&st.saturn.db)
+    .await;
+}
+
+pub(crate) async fn upload_user_avatar(
+    State(st): State<OrbitState>,
+    Path(id): Path<i64>,
+    req: axum::http::Request<axum::body::Body>,
+) -> Result<Json<Value>, pulsar::common::ApiError> {
+    let (mut parts, body) = req.into_parts();
+    require_superadmin(&st, &mut parts).await?;
+
+    let email: Option<String> =
+        sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
+            .bind(id)
+            .fetch_optional(&st.pulsar.db)
+            .await?;
+    let Some(email) = email else {
+        return Err(pulsar::common::ApiError::not_found());
+    };
+
+    let rebuilt = axum::http::Request::from_parts(parts, body);
+    let mut multipart = Multipart::from_request(rebuilt, &st)
+        .await
+        .map_err(|_| pulsar::common::ApiError::bad("Payload upload multipart tidak valid"))?;
+
+    let mut chosen: Option<(String, Vec<u8>)> = None;
+    while let Some(field) = multipart
+        .next_field()
+        .await
+        .map_err(|e| pulsar::common::ApiError::bad(format!("Gagal membaca file avatar: {e}")))?
+    {
+        let fname = field.file_name().map(str::to_string);
+        let is_avatar_field = field.name() == Some("avatar");
+        if !is_avatar_field && fname.is_none() {
+            continue;
+        }
+        let bytes = field
+            .bytes()
+            .await
+            .map_err(|e| pulsar::common::ApiError::bad(format!("Gagal membaca file avatar: {e}")))?;
+        chosen = Some((fname.unwrap_or_else(|| "avatar.png".to_string()), bytes.to_vec()));
+        if is_avatar_field {
+            break;
+        }
+    }
+
+    let Some((filename, bytes)) = chosen else {
+        return Err(pulsar::common::ApiError::bad("File gambar avatar wajib dikirim (field 'avatar')"));
+    };
+
+    let url = pulsar::storage::set_avatar_bytes(&st.pulsar.db, "User", id, &filename, &bytes).await?;
+    sync_saturn_user_avatar(&st, &email, &url).await;
+    Ok(Json(user_detail_json(&st, id).await?))
+}
+
+pub(crate) async fn delete_user_avatar(
+    State(st): State<OrbitState>,
+    Path(id): Path<i64>,
+    req: axum::http::Request<axum::body::Body>,
+) -> Result<Json<Value>, pulsar::common::ApiError> {
+    let (mut parts, _) = req.into_parts();
+    require_superadmin(&st, &mut parts).await?;
+
+    let email: Option<String> =
+        sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
+            .bind(id)
+            .fetch_optional(&st.pulsar.db)
+            .await?;
+    let Some(email) = email else {
+        return Err(pulsar::common::ApiError::not_found());
+    };
+
+    pulsar::storage::remove_avatar(&st.pulsar.db, "User", id).await?;
+    sync_saturn_user_avatar(&st, &email, "").await;
+    Ok(Json(user_detail_json(&st, id).await?))
 }
 
 async fn impersonate_user(
@@ -1221,5 +1325,17 @@ mod tests {
             html_escape("<script>\"a\" & 'b'</script>"),
             "&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;"
         );
+    }
+
+    #[tokio::test]
+    async fn session_bar_uses_floating_orbit_logo_on_tools() {
+        let res = session_bar_js().await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024).await.expect("body");
+        let js = String::from_utf8_lossy(&bytes);
+        assert!(js.contains("orbit-master-link"));
+        assert!(js.contains("/apps/pulsar/brand-assets/logo_thumbnail.svg"));
+        assert!(!js.contains("orbit-tool-back-pill"));
+        assert!(!js.contains("← Orbit Tools"));
     }
 }
