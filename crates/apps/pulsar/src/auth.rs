@@ -1820,7 +1820,7 @@ pub async fn google_omniauth_callback(
         .append_pair("email", &email)
         .append_pair("sso_auth_token", &sso)
         .finish();
-    Redirect::to(&format!("{base}/app/login?{qs}")).into_response()
+    Redirect::to(&format!("{base}/apps/pulsar/login?{qs}")).into_response()
 }
 
 #[cfg(test)]

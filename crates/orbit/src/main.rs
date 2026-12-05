@@ -107,9 +107,47 @@ async fn require_orbit_auth(
     let forbidden_json = || no_store_private(pulsar::common::ApiError::forbidden().into_response());
 
     let is_veyra_tool = path == "/tools/veyra" || path.starts_with("/tools/veyra/");
+    if is_veyra_tool {
+        if let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await {
+            let acc = access::resolve_access(&st, &user.email).await;
+            let impersonating =
+                access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+            if acc.is_superadmin && !impersonating {
+                let (mut parts, body) = req.into_parts();
+                parts.extensions.insert(orbit_tool_veyra::VeyraActor {
+                    email: user.email,
+                    name: user.name,
+                });
+                let req = axum::http::Request::from_parts(parts, body);
+                return no_store_private(next.run(req).await);
+            }
+            if orbit_tool_veyra::is_external_api_or_auth_request(
+                &method,
+                &path,
+                req.uri().query(),
+                req.headers(),
+            ) || orbit_tool_veyra::has_veyra_session_cookie(req.headers())
+            {
+                return no_store_private(next.run(req).await);
+            }
+            return access::forbidden_page("Veyra", &user.email);
+        }
+        if orbit_tool_veyra::is_external_api_or_auth_request(
+            &method,
+            &path,
+            req.uri().query(),
+            req.headers(),
+        ) || path == "/tools/veyra/ui"
+            || orbit_tool_veyra::has_veyra_session_cookie(req.headers())
+        {
+            return no_store_private(next.run(req).await);
+        }
+        return login_redirect(&full_next);
+    }
+
     let is_polaris_tool_ui = (path == "/tools/polaris" || path.starts_with("/tools/polaris/"))
         && !orbit_tool_polaris::is_public_llm_api_path(&path);
-    if is_veyra_tool || is_polaris_tool_ui {
+    if is_polaris_tool_ui {
         let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
             return login_redirect(&full_next);
         };
@@ -117,17 +155,8 @@ async fn require_orbit_auth(
         let impersonating =
             access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
         if !acc.is_superadmin || impersonating {
-            let label = if is_veyra_tool { "Veyra" } else { "Polaris" };
-            return access::forbidden_page(label, &user.email);
+            return access::forbidden_page("Polaris", &user.email);
         }
-        let (mut parts, body) = req.into_parts();
-        if is_veyra_tool {
-            parts.extensions.insert(orbit_tool_veyra::VeyraActor {
-                email: user.email,
-                name: user.name,
-            });
-        }
-        let req = axum::http::Request::from_parts(parts, body);
         return no_store_private(next.run(req).await);
     }
 

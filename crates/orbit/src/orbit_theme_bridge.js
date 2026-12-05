@@ -324,6 +324,8 @@
   }
 
   function buildDock() {
+    var locPath = (window.location && window.location.pathname) || "";
+    if (/\/(login|sign-in|sign-up|auth)(\/|$)/i.test(locPath)) return;
     if (
       !window.__reactRouterDataRouter ||
       !document.body ||
