@@ -778,6 +778,49 @@ pub(crate) async fn create_with_attachments(
 
 // ---------- avatars ----------
 
+/// Validate raster image magic bytes for avatars (SVG intentionally rejected to prevent XSS).
+pub fn detect_avatar_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
+/// Maximum avatar size accepted by Orbit/Pulsar avatar endpoints (5 MiB).
+pub const MAX_AVATAR_BYTES: usize = 5 * 1024 * 1024;
+
+/// Store raw uploaded image bytes as the record's `avatar`, replacing the previous one.
+pub async fn set_avatar_bytes(
+    db: &PgPool,
+    record_type: &str,
+    record_id: i64,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<String, ApiError> {
+    if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
+        return Err(ApiError::bad("Ukuran avatar harus antara 1 byte dan 5 MB"));
+    }
+    let ct = detect_avatar_mime(bytes).ok_or_else(|| {
+        ApiError::bad("Format avatar harus berupa PNG, JPEG, WEBP, atau GIF")
+    })?;
+    let fname = clean_name(if filename.trim().is_empty() {
+        "avatar"
+    } else {
+        filename
+    });
+    let (blob_id, _) = save_blob(db, bytes, &fname, ct).await?;
+    let old = swap_attachment(db, record_type, record_id, "avatar", Some(blob_id)).await?;
+    purge_blobs(db, &old).await;
+    Ok(blob_url(blob_id, &fname))
+}
+
 /// Store an uploaded image as the record's `avatar`, replacing the previous one. Returns its URL.
 pub(crate) async fn set_avatar(
     db: &PgPool,
@@ -785,30 +828,20 @@ pub(crate) async fn set_avatar(
     record_id: i64,
     field: Field<'_>,
 ) -> Result<String, ApiError> {
-    let ct = clean_ct(field.content_type());
-    if !ct.starts_with("image/") {
-        return Err(ApiError::bad("Avatar must be an image"));
-    }
     let fname = clean_name(field.file_name().unwrap_or("avatar"));
     let bytes = field.bytes().await.map_err(mp_err)?;
-    if bytes.len() > MAX_BYTES {
-        return Err(ApiError::bad("File is too large (max 40 MB)"));
-    }
-    let (blob_id, _) = save_blob(db, &bytes, &fname, &ct).await?;
-    let old = swap_attachment(db, record_type, record_id, "avatar", Some(blob_id)).await?;
-    purge_blobs(db, &old).await;
-    Ok(blob_url(blob_id, &fname))
+    set_avatar_bytes(db, record_type, record_id, &fname, &bytes).await
 }
 
 /// URL of the record's avatar, or "" when none.
-pub(crate) async fn avatar_url(db: &PgPool, record_type: &str, record_id: i64) -> String {
+pub async fn avatar_url(db: &PgPool, record_type: &str, record_id: i64) -> String {
     avatar_urls_batch(db, record_type, &[record_id])
         .await
         .remove(&record_id)
         .unwrap_or_default()
 }
 
-pub(crate) async fn avatar_urls_batch(
+pub async fn avatar_urls_batch(
     db: &PgPool,
     record_type: &str,
     record_ids: &[i64],
@@ -839,7 +872,7 @@ pub(crate) async fn avatar_urls_batch(
 }
 
 /// Detach and purge the record's avatar.
-pub(crate) async fn remove_avatar(
+pub async fn remove_avatar(
     db: &PgPool,
     record_type: &str,
     record_id: i64,
@@ -898,6 +931,22 @@ mod tests {
         assert_eq!(record_table_for_blob("Account"), Some("AccountSelf"));
         assert_eq!(record_table_for_blob("User"), None);
         assert_eq!(record_table_for_blob("UnknownModel"), None);
+    }
+
+    #[test]
+    fn avatar_magic_bytes_accepts_raster_and_rejects_svg() {
+        assert_eq!(
+            detect_avatar_mime(b"\x89PNG\r\n\x1a\n\x00\x00"),
+            Some("image/png")
+        );
+        assert_eq!(detect_avatar_mime(b"\xff\xd8\xff\xe0abc"), Some("image/jpeg"));
+        assert_eq!(detect_avatar_mime(b"GIF89a..."), Some("image/gif"));
+        assert_eq!(
+            detect_avatar_mime(b"RIFF\x00\x00\x00\x00WEBP"),
+            Some("image/webp")
+        );
+        assert_eq!(detect_avatar_mime(b"<svg onload=alert(1)>"), None);
+        assert_eq!(detect_avatar_mime(b""), None);
     }
 }
 

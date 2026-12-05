@@ -131,6 +131,24 @@ pub async fn ensure_saturn_user(
     .execute(&st.saturn.db)
     .await?;
 
+    if let Ok(Some(pid)) = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT id::bigint FROM users WHERE lower(email) = $1 AND provider = 'email' ORDER BY id ASC LIMIT 1",
+    )
+    .bind(&norm)
+    .fetch_optional(&st.pulsar.db)
+    .await
+        && let Some(pid) = pid
+    {
+        let avatar_url = pulsar::storage::avatar_url(&st.pulsar.db, "User", pid).await;
+        if !avatar_url.is_empty() {
+            let _ = sqlx::query("UPDATE users SET avatar = $1, updated_at = now() WHERE id = $2")
+                .bind(&avatar_url)
+                .bind(uid)
+                .execute(&st.saturn.db)
+                .await;
+        }
+    }
+
     Ok(uid)
 }
 
@@ -143,6 +161,18 @@ async fn me(
         .await
         .ok_or_else(pulsar::common::ApiError::unauthorized)?;
     let acc = access::resolve_access(&st, &user.email).await;
+    let pulsar_uid: Option<i64> = sqlx::query_scalar(
+        "SELECT id::bigint FROM users WHERE lower(email) = $1 AND provider = 'email' ORDER BY id ASC LIMIT 1",
+    )
+    .bind(user.email.trim().to_ascii_lowercase())
+    .fetch_optional(&st.pulsar.db)
+    .await
+    .ok()
+    .flatten();
+    let avatar_url = match pulsar_uid {
+        Some(pid) => pulsar::storage::avatar_url(&st.pulsar.db, "User", pid).await,
+        None => String::new(),
+    };
     let imp = access::verify_impersonator_cookie(&parts.headers, &st.saturn.cfg.secret_key)
         .filter(|c| c.target_email.eq_ignore_ascii_case(&user.email))
         .map(|c| {
@@ -175,6 +205,7 @@ async fn me(
     let mut res = Json(json!({
         "email": user.email,
         "name": user.name,
+        "avatar_url": avatar_url,
         "is_superadmin": acc.is_superadmin,
         "apps": acc.grants(),
         "venus_role": acc.venus_role,

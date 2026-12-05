@@ -625,7 +625,11 @@ assert d["url"].startswith(f"/apps/saturn/{sys.argv[2]}/projects/"), d
 print("✔ Applied ClickUp template sales-crm ->", d["url"])' "$APPLY_BODY" "$WS_SLUG"
 
 # Orbit Multi-User Access Control, Mercury Isolation, Saturn/Venus Role Hardening & Cross-App Impersonation
-curl -sf "$BASE/api/v1/orbit/session-bar.js" | grep -q "orbit-impersonation-bar" || fail "GET /api/v1/orbit/session-bar.js missing banner script"
+SESSION_BAR_JS=$(curl -sf "$BASE/api/v1/orbit/session-bar.js")
+grep -q "orbit-impersonation-bar" <<<"$SESSION_BAR_JS" || fail "GET /api/v1/orbit/session-bar.js missing banner script"
+grep -q "orbit-master-link" <<<"$SESSION_BAR_JS" || fail "GET /api/v1/orbit/session-bar.js missing orbit-master-link"
+grep -q "logo_thumbnail.svg" <<<"$SESSION_BAR_JS" || fail "GET /api/v1/orbit/session-bar.js missing logo_thumbnail.svg"
+if grep -q "Orbit Tools" <<<"$SESSION_BAR_JS"; then fail "GET /api/v1/orbit/session-bar.js should use logo, not text Orbit Tools"; fi
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)
@@ -766,7 +770,51 @@ sys.exit(0 if ok else 1)
   sleep 0.2
 done
 [[ "$LOGS_OK" == 1 ]] || fail "Orbit login logs missing expected events (success/failed/impersonate/sign_out)"
-echo "✔ Orbit Login Logs API recorded success, failed, impersonate & sign_out events"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -X DELETE "$BASE/api/v1/orbit/admin/login-logs")" == "403" ]] || fail "Expected 403 on User A DELETE /admin/login-logs"
+curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/login-logs" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("cleared") is True and d.get("deleted", 0) >= 1, d'
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/admin/login-logs" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+s = d.get("summary") or {}
+assert d.get("logs") == [], d
+assert s.get("retention_days") == 7 and s.get("max_size_bytes") == 10485760, s'
+echo "✔ Orbit Login Logs API recorded events, cleared cleanly & verified 10MB/7d policy"
+
+# Verify centralized user avatar upload/sync across /master/#access -> Pulsar & Saturn
+[[ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE/api/v1/orbit/admin/users/1/avatar")" == "401" ]] || fail "Expected 401 on unauthenticated POST /admin/users/1/avatar"
+[[ "$(curl -s -b "$UA_JAR" -o /dev/null -w '%{http_code}' -F "avatar=@${PNG_TMP};type=image/png;filename=avatar.png" "$BASE/api/v1/orbit/admin/users/1/avatar")" == "403" ]] || fail "Expected 403 on User A POST /admin/users/1/avatar"
+AV_URL=$(curl -sf -b "$JAR" -F "avatar=@${PNG_TMP};type=image/png;filename=avatar.png" "$BASE/api/v1/orbit/admin/users/1/avatar" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+u = d.get("avatar_url") or ""
+assert u.startswith("/rails/active_storage/blobs/redirect/"), d
+print(u)')
+AV_CT=$(curl -sf -L -b "$JAR" -o /dev/null -w '%{http_code}:%{content_type}' "$BASE$AV_URL")
+[[ "$AV_CT" == "200:image/png"* ]] || fail "Expected 200 image/png on $AV_URL, got $AV_CT"
+curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("avatar_url") == sys.argv[1], d' "$AV_URL"
+curl -sf "${AUTH[@]}" "$BASE/api/v1/profile" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("avatar_url") == sys.argv[1], d' "$AV_URL"
+curl -sf "${AUTH[@]}" "$PA/agents" | python3 -c '
+import sys, json
+agents = json.load(sys.stdin)
+assert any(a["id"] == 1 and a.get("thumbnail") == sys.argv[1] and a.get("avatar_url") == sys.argv[1] for a in agents), agents' "$AV_URL"
+curl -sf -b "$JAR" "$BASE/api/users/me/" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("avatar_url") == sys.argv[1], d' "$AV_URL"
+curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/1/avatar" | python3 -c '
+import sys, json
+d = json.load(sys.stdin)
+assert d.get("avatar_url") == "", d'
+echo "✔ Centralized user avatar upload/delete & Pulsar/Saturn sync verified"
 
 psql "$P_URL" -c "DELETE FROM orbit_mercury_accounts WHERE id = $ADMIN_MID;" >/dev/null
 curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/$UA_ID" >/dev/null || fail "Cleanup delete User A failed"
