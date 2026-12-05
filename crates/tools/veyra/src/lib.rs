@@ -127,6 +127,65 @@ pub fn mint_ticket_with_secret(
     Some(format!("{payload_b64}.{sig_hex}"))
 }
 
+pub fn has_veyra_session_cookie(headers: &HeaderMap) -> bool {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .any(|raw| {
+            raw.split(';').any(|part| {
+                let p = part.trim();
+                p.strip_prefix("veyra_session=")
+                    .is_some_and(|val| !val.trim().is_empty())
+            })
+        })
+}
+
+pub fn is_external_api_or_auth_request(
+    method: &axum::http::Method,
+    path: &str,
+    query: Option<&str>,
+    headers: &HeaderMap,
+) -> bool {
+    let sub = path.strip_prefix("/tools/veyra").unwrap_or(path);
+    if matches!(
+        sub,
+        "/login"
+            | "/api/auth/login"
+            | "/api/auth/logout"
+            | "/api/auth/me"
+            | "/health"
+            | "/actuator/health"
+            | "/ready"
+            | "/metrics"
+            | "/actuator/prometheus"
+            | "/stats"
+            | "/favicon.svg"
+            | "/favicon.ico"
+            | "/brand/mark.svg"
+            | "/api/lookup"
+            | "/api/tokens"
+            | "/api/users"
+    ) || sub.starts_with("/api/lookup/")
+        || sub.starts_with("/api/tokens/")
+        || sub.starts_with("/api/users/")
+    {
+        return true;
+    }
+    if sub.is_empty() || sub == "/" {
+        return is_root_api_call(method, query, headers);
+    }
+    sub != "/ui"
+}
+
+fn is_root_api_call(method: &axum::http::Method, query: Option<&str>, headers: &HeaderMap) -> bool {
+    *method == axum::http::Method::POST
+        || headers.contains_key(header::AUTHORIZATION)
+        || headers.contains_key("x-api-key")
+        || headers.contains_key("x-geoip-address")
+        || query.is_some_and(|q| q.split('&').any(|p| p.starts_with("apikey=")))
+}
+
 pub fn router(cfg: Arc<VeyraConfig>) -> Router {
     let sub = Router::new()
         .route("/", any(proxy_root))
@@ -146,7 +205,12 @@ async fn proxy_root(
     actor: Option<Extension<VeyraActor>>,
     req: Request,
 ) -> Response {
-    forward(cfg, actor.map(|e| e.0), "/ui", req).await
+    let target = if is_root_api_call(req.method(), req.uri().query(), req.headers()) {
+        "/"
+    } else {
+        "/ui"
+    };
+    forward(cfg, actor.map(|e| e.0), target, req).await
 }
 
 async fn proxy_path(
@@ -194,9 +258,12 @@ async fn forward(
         Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
     };
 
+    let is_orbit_superadmin = actor.is_some();
     let mut req_builder = cfg.http.request(method, &url);
     req_builder = copy_request_headers(&parts.headers, req_builder);
-    req_builder = req_builder.header("accept-encoding", "identity");
+    req_builder = req_builder
+        .header("accept-encoding", "identity")
+        .header("x-veyra-proxy", "external");
 
     if let Some(a) = actor
         && let Some(ticket) = cfg.mint_superadmin_ticket(&a.email, &a.name)
@@ -248,6 +315,14 @@ async fn forward(
             out_headers.insert(header::LOCATION, hv);
             continue;
         }
+        if lower == "set-cookie"
+            && let Ok(raw_cookie) = value.to_str()
+            && let Some(rewritten_cookie) = rewrite_set_cookie_path(raw_cookie)
+            && let Ok(hv) = HeaderValue::from_str(&rewritten_cookie)
+        {
+            out_headers.append(header::SET_COOKIE, hv);
+            continue;
+        }
         if let Ok(hn) = axum::http::HeaderName::from_bytes(name.as_str().as_bytes()) {
             out_headers.append(hn, value.clone());
         }
@@ -260,7 +335,7 @@ async fn forward(
 
     if is_html {
         let text = String::from_utf8_lossy(&bytes);
-        let rewritten = rewrite_html(&text);
+        let rewritten = rewrite_html(&text, is_orbit_superadmin);
         return (status, out_headers, Body::from(rewritten)).into_response();
     }
 
@@ -298,11 +373,34 @@ fn rewrite_location(loc: &str) -> Option<String> {
     None
 }
 
-pub fn rewrite_html(html: &str) -> String {
+pub fn rewrite_set_cookie_path(raw: &str) -> Option<String> {
+    let lower = raw.to_ascii_lowercase();
+    if let Some(idx) = lower.find("; path=/") {
+        let after = idx + "; path=/".len();
+        if after == raw.len() || raw.as_bytes()[after] == b';' {
+            let mut out = String::with_capacity(raw.len() + 12);
+            out.push_str(&raw[..idx]);
+            out.push_str("; Path=/tools/veyra");
+            out.push_str(&raw[after..]);
+            return Some(out);
+        }
+    }
+    None
+}
+
+pub fn rewrite_html(html: &str, include_orbit_bar: bool) -> String {
     let mut out = html
         .replace(r#"href="/favicon.svg""#, r#"href="/tools/veyra/favicon.svg""#)
         .replace(r#"href="/favicon.ico""#, r#"href="/tools/veyra/favicon.ico""#)
-        .replace(r#"src="/brand/mark.svg""#, r#"src="/tools/veyra/brand/mark.svg""#);
+        .replace(r#"src="/brand/mark.svg""#, r#"src="/tools/veyra/brand/mark.svg""#)
+        .replace(
+            "window.location.assign('/ui')",
+            "window.location.assign('/tools/veyra/ui')",
+        )
+        .replace(
+            "window.location.assign('/login')",
+            "window.location.assign('/tools/veyra/login')",
+        );
 
     const PREFIX_SHIM: &str = r#"<script>(function(){var P="/tools/veyra";var origFetch=window.fetch;function rw(u){if(typeof u!=="string")return u;if(!u.startsWith("/")||u.startsWith("//")||u.startsWith(P+"/")||u===P||u.startsWith("/api/v1/orbit/")||u.startsWith("/apps/")||u.startsWith("/master/"))return u;return P+u;}window.fetch=function(input,init){if(typeof input==="string")return origFetch.call(this,rw(input),init);return origFetch.call(this,input,init);};})();</script>"#;
 
@@ -312,11 +410,13 @@ pub fn rewrite_html(html: &str) -> String {
         out.insert_str(0, PREFIX_SHIM);
     }
 
-    const FOOTER_SCRIPTS: &str = r#"<script src="/api/v1/orbit/session-bar.js" defer></script>"#;
-    if let Some(pos) = out.rfind("</body>") {
-        out.insert_str(pos, FOOTER_SCRIPTS);
-    } else {
-        out.push_str(FOOTER_SCRIPTS);
+    if include_orbit_bar {
+        const FOOTER_SCRIPTS: &str = r#"<script src="/api/v1/orbit/session-bar.js" defer></script>"#;
+        if let Some(pos) = out.rfind("</body>") {
+            out.insert_str(pos, FOOTER_SCRIPTS);
+        } else {
+            out.push_str(FOOTER_SCRIPTS);
+        }
     }
     out
 }
@@ -348,11 +448,45 @@ mod tests {
         mac.update(b64.as_bytes());
         assert_eq!(hex::encode(mac.finalize().into_bytes()), sig);
 
-        let html = r#"<html><head><link href="/favicon.svg"></head><body><img src="/brand/mark.svg"></body></html>"#;
-        let rewritten = rewrite_html(html);
-        assert!(rewritten.contains(r#"href="/tools/veyra/favicon.svg""#));
-        assert!(rewritten.contains(r#"src="/tools/veyra/brand/mark.svg""#));
-        assert!(rewritten.contains(r#"window.fetch=function"#));
-        assert!(rewritten.contains("/api/v1/orbit/session-bar.js"));
+        let html = r#"<html><head><link href="/favicon.svg"></head><body><img src="/brand/mark.svg"><script>window.location.assign('/ui');window.location.assign('/login');</script></body></html>"#;
+        let with_bar = rewrite_html(html, true);
+        assert!(with_bar.contains(r#"href="/tools/veyra/favicon.svg""#));
+        assert!(with_bar.contains(r#"src="/tools/veyra/brand/mark.svg""#));
+        assert!(with_bar.contains("window.location.assign('/tools/veyra/ui')"));
+        assert!(with_bar.contains("window.location.assign('/tools/veyra/login')"));
+        assert!(with_bar.contains(r#"window.fetch=function"#));
+        assert!(with_bar.contains("/api/v1/orbit/session-bar.js"));
+
+        let without_bar = rewrite_html(html, false);
+        assert!(!without_bar.contains("/api/v1/orbit/session-bar.js"));
+        assert!(without_bar.contains("window.location.assign('/tools/veyra/ui')"));
+
+        assert_eq!(
+            rewrite_set_cookie_path("veyra_session=abc; Path=/; HttpOnly; SameSite=Lax")
+                .as_deref(),
+            Some("veyra_session=abc; Path=/tools/veyra; HttpOnly; SameSite=Lax")
+        );
+
+        let mut hdrs = HeaderMap::new();
+        hdrs.insert(header::COOKIE, HeaderValue::from_static("veyra_session=tok123"));
+        assert!(has_veyra_session_cookie(&hdrs));
+        assert!(is_external_api_or_auth_request(
+            &axum::http::Method::GET,
+            "/tools/veyra/login",
+            None,
+            &HeaderMap::new()
+        ));
+        assert!(is_external_api_or_auth_request(
+            &axum::http::Method::GET,
+            "/tools/veyra/8.8.8.8",
+            None,
+            &HeaderMap::new()
+        ));
+        assert!(!is_external_api_or_auth_request(
+            &axum::http::Method::GET,
+            "/tools/veyra/",
+            None,
+            &HeaderMap::new()
+        ));
     }
 }
