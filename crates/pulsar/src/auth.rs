@@ -286,7 +286,7 @@ pub(crate) fn hash_password(password: &str) -> Result<String, ApiError> {
         .map_err(|_| ApiError::bad("hash"))
 }
 
-pub(crate) async fn hash_password_async(password: String) -> Result<String, ApiError> {
+pub async fn hash_password_async(password: String) -> Result<String, ApiError> {
     tokio::task::spawn_blocking(move || hash_password(&password))
         .await
         .map_err(|_| ApiError::bad("hash"))?

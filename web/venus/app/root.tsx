@@ -17,6 +17,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <link rel="icon" type="image/svg+xml" href="/venus/venus-mark.svg" />
         <link rel="shortcut icon" href="/venus/favicon.ico" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script src="/api/v1/orbit/session-bar.js" defer />
         <Meta />
         <Links />
       </head>

@@ -22,6 +22,7 @@ pub struct AccountRow {
 #[derive(Clone, Debug)]
 pub struct StoredAccount {
     pub id: i64,
+    pub owner_email: String,
     pub email: String,
     pub display_name: String,
     pub jmap_username: String,
@@ -80,11 +81,20 @@ pub fn decrypt_secret(vault_key: &str, encoded: &str) -> anyhow::Result<String> 
     String::from_utf8(plaintext).context("vault plaintext is not valid UTF-8")
 }
 
+pub fn normalize_owner(owner_email: &str) -> String {
+    owner_email.trim().to_ascii_lowercase()
+}
+
+pub fn prefs_key_for_owner(owner_email: &str) -> String {
+    format!("user:{}", normalize_owner(owner_email))
+}
+
 pub async fn ensure_schema(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query(
         "CREATE TABLE IF NOT EXISTS orbit_mercury_accounts (
             id BIGSERIAL PRIMARY KEY,
-            email TEXT NOT NULL UNIQUE,
+            owner_email TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL,
             display_name TEXT NOT NULL DEFAULT '',
             jmap_username TEXT NOT NULL,
             encrypted_password TEXT NOT NULL,
@@ -92,6 +102,49 @@ pub async fn ensure_schema(pool: &PgPool) -> anyhow::Result<()> {
             created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
             updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
         )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "ALTER TABLE orbit_mercury_accounts
+         ADD COLUMN IF NOT EXISTS owner_email TEXT NOT NULL DEFAULT ''",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query("ALTER TABLE orbit_mercury_accounts DROP CONSTRAINT IF EXISTS orbit_mercury_accounts_email_key")
+        .execute(pool)
+        .await?;
+    let has_legacy: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM orbit_mercury_accounts WHERE trim(owner_email) = '')",
+    )
+    .fetch_one(pool)
+    .await?;
+    if has_legacy {
+        let has_users: bool = sqlx::query_scalar("SELECT to_regclass('public.users') IS NOT NULL")
+            .fetch_one(pool)
+            .await?;
+        let default_owner = if has_users {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT COALESCE(
+                    (SELECT lower(email) FROM users WHERE \"type\" = 'SuperAdmin' ORDER BY id ASC LIMIT 1),
+                    (SELECT lower(email) FROM users ORDER BY id ASC LIMIT 1),
+                    'admin@circleit.dev'
+                 )",
+            )
+            .fetch_one(pool)
+            .await?
+            .unwrap_or_else(|| "admin@circleit.dev".to_string())
+        } else {
+            "admin@circleit.dev".to_string()
+        };
+        sqlx::query("UPDATE orbit_mercury_accounts SET owner_email = $1 WHERE trim(owner_email) = ''")
+            .bind(normalize_owner(&default_owner))
+            .execute(pool)
+            .await?;
+    }
+    sqlx::query(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_orbit_mercury_accounts_owner_email
+         ON orbit_mercury_accounts (lower(owner_email), lower(email))",
     )
     .execute(pool)
     .await?;
@@ -260,48 +313,71 @@ pub fn sanitize_prefs(mut prefs: MercuryPrefs) -> MercuryPrefs {
 
 const PREFS_GLOBAL_KEY: &str = "global";
 
-pub async fn get_prefs(pool: &PgPool) -> Result<MercuryPrefs, sqlx::Error> {
-    let row: Option<String> = sqlx::query_scalar("SELECT value FROM orbit_mercury_prefs WHERE key = $1")
-        .bind(PREFS_GLOBAL_KEY)
+pub async fn get_prefs(
+    pool: &PgPool,
+    owner_email: &str,
+    fallback_legacy_global: bool,
+) -> Result<MercuryPrefs, sqlx::Error> {
+    let key = prefs_key_for_owner(owner_email);
+    let mut row: Option<String> = sqlx::query_scalar("SELECT value FROM orbit_mercury_prefs WHERE key = $1")
+        .bind(&key)
         .fetch_optional(pool)
         .await?;
+    if row.is_none() && fallback_legacy_global {
+        row = sqlx::query_scalar("SELECT value FROM orbit_mercury_prefs WHERE key = $1")
+            .bind(PREFS_GLOBAL_KEY)
+            .fetch_optional(pool)
+            .await?;
+    }
     let parsed = row
         .and_then(|raw| serde_json::from_str::<MercuryPrefs>(&raw).ok())
         .unwrap_or_default();
     Ok(sanitize_prefs(parsed))
 }
 
-pub async fn save_prefs(pool: &PgPool, prefs: MercuryPrefs) -> anyhow::Result<MercuryPrefs> {
+pub async fn save_prefs(pool: &PgPool, owner_email: &str, prefs: MercuryPrefs) -> anyhow::Result<MercuryPrefs> {
     let clean = sanitize_prefs(prefs);
     let encoded = serde_json::to_string(&clean)?;
     if encoded.len() > 262_144 {
         bail!("mercury preferences payload exceeds 256 KiB limit");
     }
+    let key = prefs_key_for_owner(owner_email);
     sqlx::query(
         "INSERT INTO orbit_mercury_prefs (key, value, updated_at)
          VALUES ($1, $2, now())
          ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()",
     )
-    .bind(PREFS_GLOBAL_KEY)
+    .bind(&key)
     .bind(&encoded)
     .execute(pool)
     .await?;
     Ok(clean)
 }
 
-pub async fn list_accounts(pool: &PgPool) -> Result<Vec<StoredAccount>, sqlx::Error> {
-    let rows: Vec<(i64, String, String, String, String, bool)> = sqlx::query_as(
-        "SELECT id, email, display_name, jmap_username, encrypted_password, is_default
+pub async fn count_accounts(pool: &PgPool, owner_email: &str) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar("SELECT count(*)::bigint FROM orbit_mercury_accounts WHERE lower(owner_email) = $1")
+        .bind(normalize_owner(owner_email))
+        .fetch_one(pool)
+        .await
+}
+
+pub async fn list_accounts(pool: &PgPool, owner_email: &str) -> Result<Vec<StoredAccount>, sqlx::Error> {
+    let owner = normalize_owner(owner_email);
+    let rows: Vec<(i64, String, String, String, String, String, bool)> = sqlx::query_as(
+        "SELECT id, owner_email, email, display_name, jmap_username, encrypted_password, is_default
          FROM orbit_mercury_accounts
+         WHERE lower(owner_email) = $1
          ORDER BY is_default DESC, id ASC",
     )
+    .bind(&owner)
     .fetch_all(pool)
     .await?;
     Ok(rows
         .into_iter()
         .map(
-            |(id, email, display_name, jmap_username, encrypted_password, is_default)| StoredAccount {
+            |(id, owner_email, email, display_name, jmap_username, encrypted_password, is_default)| StoredAccount {
                 id,
+                owner_email,
                 email,
                 display_name,
                 jmap_username,
@@ -312,18 +388,21 @@ pub async fn list_accounts(pool: &PgPool) -> Result<Vec<StoredAccount>, sqlx::Er
         .collect())
 }
 
-pub async fn get_account(pool: &PgPool, id: i64) -> Result<Option<StoredAccount>, sqlx::Error> {
-    let row: Option<(i64, String, String, String, String, bool)> = sqlx::query_as(
-        "SELECT id, email, display_name, jmap_username, encrypted_password, is_default
+pub async fn get_account(pool: &PgPool, owner_email: &str, id: i64) -> Result<Option<StoredAccount>, sqlx::Error> {
+    let owner = normalize_owner(owner_email);
+    let row: Option<(i64, String, String, String, String, String, bool)> = sqlx::query_as(
+        "SELECT id, owner_email, email, display_name, jmap_username, encrypted_password, is_default
          FROM orbit_mercury_accounts
-         WHERE id = $1",
+         WHERE id = $1 AND lower(owner_email) = $2",
     )
     .bind(id)
+    .bind(&owner)
     .fetch_optional(pool)
     .await?;
     Ok(row.map(
-        |(id, email, display_name, jmap_username, encrypted_password, is_default)| StoredAccount {
+        |(id, owner_email, email, display_name, jmap_username, encrypted_password, is_default)| StoredAccount {
             id,
+            owner_email,
             email,
             display_name,
             jmap_username,
@@ -333,33 +412,45 @@ pub async fn get_account(pool: &PgPool, id: i64) -> Result<Option<StoredAccount>
     ))
 }
 
+#[allow(clippy::too_many_arguments)]
 pub async fn upsert_account(
     pool: &PgPool,
     vault_key: &str,
+    owner_email: &str,
     email: &str,
     display_name: &str,
     jmap_username: &str,
     password: &str,
     is_default: bool,
 ) -> anyhow::Result<AccountRow> {
+    let owner = normalize_owner(owner_email);
+    if owner.is_empty() {
+        bail!("owner_email is required for Mercury vault");
+    }
+    let norm_email = email.trim().to_ascii_lowercase();
     let encrypted = encrypt_secret(vault_key, password)?;
     let mut tx = pool.begin().await?;
     let existing_default: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM orbit_mercury_accounts WHERE is_default = TRUE AND lower(email) <> lower($1))",
+        "SELECT EXISTS (
+            SELECT 1 FROM orbit_mercury_accounts
+            WHERE lower(owner_email) = $1 AND is_default = TRUE AND lower(email) <> lower($2)
+         )",
     )
-    .bind(email)
+    .bind(&owner)
+    .bind(&norm_email)
     .fetch_one(&mut *tx)
     .await?;
     let effective_default = is_default || !existing_default;
     if effective_default {
-        sqlx::query("UPDATE orbit_mercury_accounts SET is_default = FALSE WHERE is_default = TRUE")
+        sqlx::query("UPDATE orbit_mercury_accounts SET is_default = FALSE WHERE lower(owner_email) = $1 AND is_default = TRUE")
+            .bind(&owner)
             .execute(&mut *tx)
             .await?;
     }
     let row: (i64, String, String, String, bool) = sqlx::query_as(
-        "INSERT INTO orbit_mercury_accounts (email, display_name, jmap_username, encrypted_password, is_default, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, now(), now())
-         ON CONFLICT (email) DO UPDATE SET
+        "INSERT INTO orbit_mercury_accounts (owner_email, email, display_name, jmap_username, encrypted_password, is_default, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, now(), now())
+         ON CONFLICT (lower(owner_email), lower(email)) DO UPDATE SET
            display_name = EXCLUDED.display_name,
            jmap_username = EXCLUDED.jmap_username,
            encrypted_password = EXCLUDED.encrypted_password,
@@ -367,7 +458,8 @@ pub async fn upsert_account(
            updated_at = now()
          RETURNING id, email, display_name, jmap_username, is_default",
     )
-    .bind(email)
+    .bind(&owner)
+    .bind(&norm_email)
     .bind(display_name)
     .bind(jmap_username)
     .bind(&encrypted)
@@ -384,9 +476,10 @@ pub async fn upsert_account(
     })
 }
 
-pub async fn delete_account(pool: &PgPool, id: i64) -> Result<bool, sqlx::Error> {
-    let res = sqlx::query("DELETE FROM orbit_mercury_accounts WHERE id = $1")
+pub async fn delete_account(pool: &PgPool, owner_email: &str, id: i64) -> Result<bool, sqlx::Error> {
+    let res = sqlx::query("DELETE FROM orbit_mercury_accounts WHERE id = $1 AND lower(owner_email) = $2")
         .bind(id)
+        .bind(normalize_owner(owner_email))
         .execute(pool)
         .await?;
     Ok(res.rows_affected() > 0)
@@ -483,5 +576,14 @@ mod tests {
         assert_eq!(cleaned.favorites.len(), 1);
         assert_eq!(cleaned.favorites[0].name, "Inbox Utama");
         assert_eq!(cleaned.favorites[0].role.as_deref(), Some("inbox"));
+    }
+
+    #[test]
+    fn prefs_key_normalizes_and_isolates_owners() {
+        assert_eq!(prefs_key_for_owner(" UserA@CircleIT.DEV "), "user:usera@circleit.dev");
+        assert_ne!(
+            prefs_key_for_owner("usera@circleit.dev"),
+            prefs_key_for_owner("admin@circleit.dev")
+        );
     }
 }

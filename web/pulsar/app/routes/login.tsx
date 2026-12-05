@@ -2,7 +2,13 @@ import { LockKeyhole, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { AuthShell } from "~/components/next/AuthShell";
-import { type Profile, authResponse, exchangeSaturnSession, syncSaturnSession } from "~/lib/api";
+import {
+  type Profile,
+  type SyncSaturnResult,
+  authResponse,
+  exchangeSaturnSession,
+  syncSaturnSession,
+} from "~/lib/api";
 import { t } from "~/lib/i18n";
 
 function safeNextPath(raw: string | null): string | null {
@@ -26,10 +32,15 @@ export default function Login() {
   const [useBackup, setUseBackup] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
 
-  function finishLogin(me: Profile, canLeavePulsar: boolean) {
+  function finishLogin(me: Profile, sync: SyncSaturnResult) {
     const next = safeNextPath(searchParams.get("next"));
+    const canLeavePulsar = sync.synced;
     if (next && (next.startsWith("/pulsar/") || canLeavePulsar)) {
       window.location.assign(next);
+      return;
+    }
+    if (sync.apps && !sync.apps.pulsar) {
+      window.location.assign(sync.default_path || "/master/");
       return;
     }
     nav(`/accounts/${me.account_id}/conversations`, { replace: true });
@@ -58,7 +69,7 @@ export default function Login() {
       if (!oauthErr) {
         let live = true;
         exchangeSaturnSession().then((me) => {
-          if (live && me) finishLogin(me, true);
+          if (live && me) finishLogin(me, { synced: true });
         });
         return () => {
           live = false;
@@ -78,8 +89,8 @@ export default function Login() {
     })
       .then((res) => authResponse(res))
       .then(async (me) => {
-        const synced = await syncSaturnSession();
-        if (active) finishLogin(me, synced);
+        const sync = await syncSaturnSession();
+        if (active) finishLogin(me, sync);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : "SSO login failed");
@@ -115,8 +126,8 @@ export default function Login() {
         }
       }
       const me = await authResponse(res);
-      const synced = await syncSaturnSession();
-      finishLogin(me, synced);
+      const sync = await syncSaturnSession();
+      finishLogin(me, sync);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
       setWiggle(true);
@@ -142,8 +153,8 @@ export default function Login() {
         ),
       });
       const me = await authResponse(res);
-      const synced = await syncSaturnSession();
-      finishLogin(me, synced);
+      const sync = await syncSaturnSession();
+      finishLogin(me, sync);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Invalid verification code");
       setWiggle(true);

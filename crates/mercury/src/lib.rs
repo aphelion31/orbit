@@ -5,14 +5,14 @@ pub mod vault;
 use axum::{
     Json, Router,
     body::{Body, Bytes, to_bytes},
-    extract::{DefaultBodyLimit, Path, Query, Request, State},
+    extract::{DefaultBodyLimit, Extension, Path, Query, Request, State},
     http::{HeaderName, HeaderValue, StatusCode, header},
     middleware,
     response::{Html, IntoResponse, Redirect, Response},
     routing::{any, delete, get, patch, post},
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 use sqlx::PgPool;
 use std::{
     path::PathBuf,
@@ -30,6 +30,23 @@ static MERCURY_HTML: LazyLock<String> = LazyLock::new(|| {
         .replace("/*__MERCURY_CSS__*/", MERCURY_CSS)
         .replace("/*__MERCURY_JS__*/", MERCURY_JS)
 });
+
+#[derive(Clone, Debug)]
+pub struct MercuryOwner {
+    pub email: String,
+    pub is_superadmin: bool,
+}
+
+fn require_owner(ext: Option<Extension<MercuryOwner>>) -> Result<MercuryOwner, (StatusCode, String)> {
+    let Some(Extension(mut owner)) = ext else {
+        return Err((StatusCode::UNAUTHORIZED, "Unauthorized".to_string()));
+    };
+    owner.email = vault::normalize_owner(&owner.email);
+    if owner.email.is_empty() {
+        return Err((StatusCode::UNAUTHORIZED, "Unauthorized".to_string()));
+    }
+    Ok(owner)
+}
 
 #[derive(Clone)]
 pub struct AppState {
@@ -89,11 +106,12 @@ impl AppState {
 
     async fn account_session(
         &self,
+        owner_email: &str,
         account_id: i64,
     ) -> Result<(vault::StoredAccount, String, jmap::JmapSession), (StatusCode, String)> {
         let pool = self.vault_or_503()?;
         let upstream = self.jmap_upstream_or_503()?;
-        let acct = vault::get_account(pool, account_id)
+        let acct = vault::get_account(pool, owner_email, account_id)
             .await
             .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?
             .ok_or_else(|| (StatusCode::NOT_FOUND, "Email account not found".to_string()))?;
@@ -105,15 +123,20 @@ impl AppState {
         Ok((acct, password, session))
     }
 
-    /// Verifies credentials live against Stalwart JMAP, encrypts with AES-256-GCM, and saves to the vault.
+    /// Verifies credentials live against Stalwart JMAP, encrypts with AES-256-GCM, and saves to the owner's vault.
     pub async fn upsert_account_verified(
         &self,
+        owner_email: &str,
         email: &str,
         password: &str,
         display_name: Option<&str>,
         username: Option<&str>,
         is_default: bool,
     ) -> Result<vault::AccountRow, (StatusCode, String)> {
+        let owner = vault::normalize_owner(owner_email);
+        if owner.is_empty() {
+            return Err((StatusCode::UNAUTHORIZED, "Unauthorized".to_string()));
+        }
         let email = email.trim().to_lowercase();
         if !email.contains('@') || email.len() > 254 {
             return Err((
@@ -144,6 +167,7 @@ impl AppState {
         vault::upsert_account(
             pool,
             &self.vault_key,
+            &owner,
             &email,
             &display,
             &jmap_username,
@@ -237,7 +261,7 @@ async fn mercury_ui() -> Response {
     res
 }
 
-async fn status_handler(State(st): State<AppState>) -> Json<Value> {
+async fn status_handler(State(st): State<AppState>, owner: Option<Extension<MercuryOwner>>) -> Response {
     let (db_status, tables, latency_ms) = match &st.db {
         Some(pool) => {
             let started = Instant::now();
@@ -266,10 +290,10 @@ async fn status_handler(State(st): State<AppState>) -> Json<Value> {
     };
 
     let connected_accounts = match &st.vault_db {
-        Some(pool) => sqlx::query_scalar::<_, i64>("SELECT count(*)::bigint FROM orbit_mercury_accounts")
-            .fetch_one(pool)
-            .await
-            .unwrap_or(0),
+        Some(pool) => match require_owner(owner) {
+            Ok(ow) => vault::count_accounts(pool, &ow.email).await.unwrap_or(0),
+            Err(e) => return err_resp(e),
+        },
         None => 0,
     };
 
@@ -285,6 +309,7 @@ async fn status_handler(State(st): State<AppState>) -> Json<Value> {
         "latency_ms": latency_ms,
         "connected_accounts": connected_accounts,
     }))
+    .into_response()
 }
 
 #[derive(Serialize)]
@@ -346,7 +371,7 @@ async fn summarize_account(st: AppState, acct: vault::StoredAccount) -> (usize, 
     )
 }
 
-async fn list_accounts_handler(State(st): State<AppState>) -> Response {
+async fn list_accounts_handler(State(st): State<AppState>, owner: Option<Extension<MercuryOwner>>) -> Response {
     let Some(pool) = st.vault_db.as_ref() else {
         return Json(json!({
             "jmap_configured": st.jmap_upstream.is_some(),
@@ -354,7 +379,11 @@ async fn list_accounts_handler(State(st): State<AppState>) -> Response {
         }))
         .into_response();
     };
-    let rows = match vault::list_accounts(pool).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let rows = match vault::list_accounts(pool, &owner.email).await {
         Ok(r) => r,
         Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     };
@@ -392,9 +421,18 @@ struct CreateAccountBody {
     is_default: bool,
 }
 
-async fn upsert_account_handler(State(st): State<AppState>, Json(body): Json<CreateAccountBody>) -> Response {
+async fn upsert_account_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Json(body): Json<CreateAccountBody>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
     match st
         .upsert_account_verified(
+            &owner.email,
             &body.email,
             &body.password,
             body.display_name.as_deref(),
@@ -408,20 +446,36 @@ async fn upsert_account_handler(State(st): State<AppState>, Json(body): Json<Cre
     }
 }
 
-async fn delete_account_handler(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
+async fn delete_account_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path(id): Path<i64>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
     let pool = match st.vault_or_503() {
         Ok(p) => p,
         Err(e) => return err_resp(e),
     };
-    match vault::delete_account(pool, id).await {
+    match vault::delete_account(pool, &owner.email, id).await {
         Ok(true) => Json(json!({ "deleted": true })).into_response(),
         Ok(false) => err_resp((StatusCode::NOT_FOUND, "Email account not found".to_string())),
         Err(e) => err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     }
 }
 
-async fn mailboxes_handler(State(st): State<AppState>, Path(id): Path<i64>) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+async fn mailboxes_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path(id): Path<i64>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -452,10 +506,15 @@ struct MessagesQuery {
 
 async fn messages_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Query(query): Query<MessagesQuery>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -558,7 +617,11 @@ async fn fetch_account_unified(
     }
 }
 
-async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<UnifiedInboxQuery>) -> Response {
+async fn unified_inbox_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Query(query): Query<UnifiedInboxQuery>,
+) -> Response {
     let Some(pool) = st.vault_db.as_ref() else {
         return Json(json!({
             "total": 0,
@@ -567,7 +630,11 @@ async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<U
         }))
         .into_response();
     };
-    let accounts = match vault::list_accounts(pool).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let accounts = match vault::list_accounts(pool, &owner.email).await {
         Ok(a) => a,
         Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     };
@@ -653,8 +720,16 @@ async fn unified_inbox_handler(State(st): State<AppState>, Query(query): Query<U
     .into_response()
 }
 
-async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id)): Path<(i64, String)>) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+async fn message_detail_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path((id, email_id)): Path<(i64, String)>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -670,8 +745,16 @@ async fn message_detail_handler(State(st): State<AppState>, Path((id, email_id))
     }
 }
 
-async fn thread_detail_handler(State(st): State<AppState>, Path((id, thread_id)): Path<(i64, String)>) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+async fn thread_detail_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path((id, thread_id)): Path<(i64, String)>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -700,10 +783,15 @@ struct ActionBody {
 
 async fn message_action_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path((id, email_id)): Path<(i64, String)>,
     Json(body): Json<ActionBody>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -736,10 +824,15 @@ async fn message_action_handler(
 
 async fn bulk_action_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Json(body): Json<jmap::BulkActionRequest>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -764,10 +857,15 @@ struct CreateMailboxBody {
 
 async fn create_mailbox_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Json(body): Json<CreateMailboxBody>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -795,10 +893,15 @@ struct RenameMailboxBody {
 
 async fn rename_mailbox_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path((id, mailbox_id)): Path<(i64, String)>,
     Json(body): Json<RenameMailboxBody>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -819,8 +922,16 @@ async fn rename_mailbox_handler(
     }
 }
 
-async fn delete_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id)): Path<(i64, String)>) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+async fn delete_mailbox_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path((id, mailbox_id)): Path<(i64, String)>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -842,9 +953,14 @@ async fn delete_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id
 
 async fn mark_mailbox_read_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path((id, mailbox_id)): Path<(i64, String)>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -864,8 +980,16 @@ async fn mark_mailbox_read_handler(
     }
 }
 
-async fn empty_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id)): Path<(i64, String)>) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+async fn empty_mailbox_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Path((id, mailbox_id)): Path<(i64, String)>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -887,10 +1011,15 @@ async fn empty_mailbox_handler(State(st): State<AppState>, Path((id, mailbox_id)
 
 async fn save_draft_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Json(body): Json<jmap::SendRequest>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -914,11 +1043,16 @@ async fn save_draft_handler(
 
 async fn blob_upload_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Query(q): Query<BlobQuery>,
     body: Bytes,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -951,22 +1085,34 @@ async fn blob_upload_handler(
     }
 }
 
-async fn get_prefs_handler(State(st): State<AppState>) -> Response {
+async fn get_prefs_handler(State(st): State<AppState>, owner: Option<Extension<MercuryOwner>>) -> Response {
     let Some(pool) = st.vault_db.as_ref() else {
         return Json(json!({ "prefs": vault::MercuryPrefs::default() })).into_response();
     };
-    match vault::get_prefs(pool).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    match vault::get_prefs(pool, &owner.email, owner.is_superadmin).await {
         Ok(prefs) => Json(json!({ "prefs": prefs })).into_response(),
         Err(e) => err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
     }
 }
 
-async fn save_prefs_handler(State(st): State<AppState>, Json(body): Json<vault::MercuryPrefs>) -> Response {
+async fn save_prefs_handler(
+    State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
+    Json(body): Json<vault::MercuryPrefs>,
+) -> Response {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
     let pool = match st.vault_or_503() {
         Ok(p) => p,
         Err(e) => return err_resp(e),
     };
-    match vault::save_prefs(pool, body).await {
+    match vault::save_prefs(pool, &owner.email, body).await {
         Ok(prefs) => Json(json!({ "prefs": prefs })).into_response(),
         Err(e) => err_resp((StatusCode::BAD_REQUEST, e.to_string())),
     }
@@ -974,10 +1120,15 @@ async fn save_prefs_handler(State(st): State<AppState>, Json(body): Json<vault::
 
 async fn send_email_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path(id): Path<i64>,
     Json(body): Json<jmap::SendRequest>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -1019,10 +1170,15 @@ pub(crate) fn is_safe_inline_image_mime(ct: &str) -> bool {
 
 async fn blob_download_handler(
     State(st): State<AppState>,
+    owner: Option<Extension<MercuryOwner>>,
     Path((id, blob_id)): Path<(i64, String)>,
     Query(q): Query<BlobQuery>,
 ) -> Response {
-    let (acct, password, session) = match st.account_session(id).await {
+    let owner = match require_owner(owner) {
+        Ok(o) => o,
+        Err(e) => return err_resp(e),
+    };
+    let (acct, password, session) = match st.account_session(&owner.email, id).await {
         Ok(v) => v,
         Err(e) => return err_resp(e),
     };
@@ -1230,6 +1386,7 @@ pub fn router(state: AppState) -> Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     #[tokio::test]
     async fn router_builds_cleanly() {

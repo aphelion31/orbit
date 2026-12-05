@@ -172,13 +172,23 @@ export async function authResponse(res: Response) {
   return data.data as Profile;
 }
 
-export async function syncSaturnSession(): Promise<boolean> {
+export type SyncSaturnResult = {
+  synced: boolean;
+  is_superadmin?: boolean;
+  apps?: { pulsar: boolean; saturn: boolean; mercury: boolean; venus: boolean };
+  default_path?: string;
+};
+
+export async function syncSaturnSession(): Promise<SyncSaturnResult> {
   try {
-    await api("/api/v1/orbit/auth/sync_saturn", { method: "POST", credentials: "include" });
-    return true;
+    const data = await api<SyncSaturnResult>("/api/v1/orbit/auth/sync_saturn", {
+      method: "POST",
+      credentials: "include",
+    });
+    return { ...data, synced: true };
   } catch {
     // non-fatal if Saturn user is disabled or unavailable
-    return false;
+    return { synced: false };
   }
 }
 
