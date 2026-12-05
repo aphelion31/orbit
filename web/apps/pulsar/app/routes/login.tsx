@@ -34,13 +34,12 @@ export default function Login() {
 
   function finishLogin(me: Profile, sync: SyncSaturnResult) {
     const next = safeNextPath(searchParams.get("next"));
-    const canLeavePulsar = sync.synced;
-    if (next && (next.startsWith("/apps/pulsar/") || canLeavePulsar)) {
-      window.location.assign(next);
+    if (sync.synced) {
+      window.location.assign(next || "/master/");
       return;
     }
-    if (sync.apps && !sync.apps.pulsar) {
-      window.location.assign(sync.default_path || "/master/");
+    if (next && next.startsWith("/apps/pulsar/")) {
+      window.location.assign(next);
       return;
     }
     nav(`/accounts/${me.account_id}/conversations`, { replace: true });

@@ -2,7 +2,15 @@ import { useLocation } from "react-router";
 
 export default function OrbitFloatingHub() {
   const { pathname } = useLocation();
-  if (pathname.startsWith("/widget")) return null;
+  if (
+    pathname.startsWith("/widget") ||
+    pathname.startsWith("/login") ||
+    pathname.startsWith("/auth/") ||
+    pathname.startsWith("/installation/") ||
+    pathname.startsWith("/super_admin/sign_in")
+  ) {
+    return null;
+  }
   return (
     <a
       id="orbit-master-link"
