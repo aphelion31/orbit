@@ -87,6 +87,115 @@ impl PolarisConfig {
         let now = chrono::Utc::now().timestamp().max(0) as u64;
         mint_jwt_with_secret(secret, now)
     }
+
+    pub async fn probe_db_status(&self) -> Value {
+        let (size_bytes, size_pretty) = read_sqlite_size(opt_env("POLARIS_DB_PATH").as_deref()).await;
+        let Some(base) = self.base_url.as_deref() else {
+            return json!({
+                "key": "polaris",
+                "name": "data.sqlite",
+                "app": "Polaris · LLM Router",
+                "engine": "SQLite",
+                "status": "unavailable",
+                "size_bytes": size_bytes,
+                "size_pretty": size_pretty,
+                "tables": 17,
+                "extensions": ["WAL"],
+                "detail": "POLARIS_BASE_URL not configured",
+                "latency_ms": Value::Null,
+            });
+        };
+
+        let started = Instant::now();
+        let health_val = match tokio::time::timeout(
+            Duration::from_millis(1500),
+            self.http.get(format!("{base}/api/health")).send(),
+        )
+        .await
+        {
+            Ok(Ok(resp)) if resp.status().is_success() => resp
+                .bytes()
+                .await
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Value>(&b).ok()),
+            _ => None,
+        };
+        let elapsed = started.elapsed().as_millis().min(u64::MAX as u128) as u64;
+
+        let Some(val) = health_val else {
+            return json!({
+                "key": "polaris",
+                "name": "data.sqlite",
+                "app": "Polaris · LLM Router",
+                "engine": "SQLite",
+                "status": "unavailable",
+                "size_bytes": size_bytes,
+                "size_pretty": size_pretty,
+                "tables": 17,
+                "extensions": ["WAL"],
+                "detail": "polaris upstream unreachable",
+                "latency_ms": Value::Null,
+            });
+        };
+
+        let db_ok = val["checks"]["db"].as_str() == Some("ok") || val["ok"].as_bool() == Some(true);
+        let detail = if let (Some(active), Some(total)) = (
+            val["checks"]["connections"]["active"].as_u64(),
+            val["checks"]["connections"]["total"].as_u64(),
+        ) {
+            format!("SQLite WAL · {active}/{total} provider conn")
+        } else {
+            "SQLite WAL".to_string()
+        };
+
+        json!({
+            "key": "polaris",
+            "name": "data.sqlite",
+            "app": "Polaris · LLM Router",
+            "engine": "SQLite",
+            "status": if db_ok { "ok" } else { "unavailable" },
+            "size_bytes": size_bytes,
+            "size_pretty": size_pretty,
+            "tables": 17,
+            "extensions": ["WAL"],
+            "detail": detail,
+            "latency_ms": elapsed,
+        })
+    }
+}
+
+async fn read_sqlite_size(path: Option<&str>) -> (Option<u64>, Option<String>) {
+    let Some(path) = path else {
+        return (None, None);
+    };
+    let Ok(meta) = tokio::fs::metadata(path).await else {
+        return (None, None);
+    };
+    let mut total = meta.len();
+    if let Ok(wal_meta) = tokio::fs::metadata(format!("{path}-wal")).await {
+        total = total.saturating_add(wal_meta.len());
+    }
+    (Some(total), Some(format_bytes_pretty(total)))
+}
+
+fn format_bytes_pretty(bytes: u64) -> String {
+    if bytes == 0 {
+        return "0 B".to_string();
+    }
+    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
+    let mut val = bytes as f64;
+    let mut idx = 0usize;
+    while val >= 1024.0 && idx < UNITS.len() - 1 {
+        val /= 1024.0;
+        idx += 1;
+    }
+    if idx == 0 {
+        format!("{bytes} B")
+    } else if val >= 10.0 {
+        format!("{:.0} {}", val, UNITS[idx])
+    } else {
+        format!("{:.1} {}", val, UNITS[idx])
+    }
 }
 
 pub fn mint_jwt_with_secret(secret: &[u8], now_secs: u64) -> Option<String> {
@@ -138,6 +247,12 @@ pub fn router(cfg: Arc<PolarisConfig>) -> Router {
 }
 
 async fn proxy_root(State(cfg): State<Arc<PolarisConfig>>, req: Request) -> Response {
+    if matches!(
+        *req.method(),
+        axum::http::Method::GET | axum::http::Method::HEAD
+    ) {
+        return Redirect::to("/tools/polaris/dashboard/").into_response();
+    }
     forward(cfg, "/dashboard/", req).await
 }
 
@@ -169,6 +284,7 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         Ok(m) => m,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
+    let is_head = method == reqwest::Method::HEAD;
     let query = parts
         .uri
         .query()
@@ -257,6 +373,10 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         return (status, out_headers, Body::from_stream(stream)).into_response();
     }
 
+    if is_head {
+        return (status, out_headers, Body::empty()).into_response();
+    }
+
     let bytes = match upstream_resp.bytes().await {
         Ok(b) => b,
         Err(_) => return StatusCode::BAD_GATEWAY.into_response(),
@@ -272,7 +392,12 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
     }
     if content_type.starts_with("text/css") {
         let text = String::from_utf8_lossy(&bytes);
-        return (status, out_headers, Body::from(rewrite_css(&text))).into_response();
+        let is_theme_css = target_path.ends_with("polaris-theme.css");
+        return (status, out_headers, Body::from(rewrite_css(&text, is_theme_css))).into_response();
+    }
+    if content_type.starts_with("text/plain") && target_path.ends_with(".txt") {
+        let text = String::from_utf8_lossy(&bytes);
+        return (status, out_headers, Body::from(rewrite_rsc_txt(&text))).into_response();
     }
 
     (status, out_headers, Body::from(bytes)).into_response()
@@ -328,11 +453,16 @@ pub fn rewrite_html(html: &str) -> String {
     let mut out = html
         .replace(r#"href="/_next/"#, r#"href="/tools/polaris/_next/"#)
         .replace(r#"src="/_next/"#, r#"src="/tools/polaris/_next/"#)
+        .replace(r#"src="/dashboard/"#, r#"src="/tools/polaris/dashboard/"#)
         .replace(r#"href="/dashboard"#, r#"href="/tools/polaris/dashboard"#)
         .replace(r#"href="/login"#, r#"href="/tools/polaris/login"#)
         .replace(r#"href="/favicon"#, r#"href="/tools/polaris/favicon"#)
         .replace(r#"src="/favicon"#, r#"src="/tools/polaris/favicon"#)
-        .replace(r#"src="/providers/"#, r#"src="/tools/polaris/providers/"#);
+        .replace(r#"src="/providers/"#, r#"src="/tools/polaris/providers/"#)
+        .replace(r#"\"/_next/"#, r#"\"/tools/polaris/_next/"#)
+        .replace(r#"\"/providers/"#, r#"\"/tools/polaris/providers/"#)
+        .replace(r#"\"/favicon"#, r#"\"/tools/polaris/favicon"#)
+        .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')");
 
     const CLIENT_SHIM: &str = concat!(
         "<script>(function(){",
@@ -343,7 +473,7 @@ pub fn rewrite_html(html: &str) -> String {
         "return P+u;",
         "}",
         "var oFetch=window.fetch;",
-        "if(oFetch){window.fetch=function(i,o){if(typeof i==='string')return oFetch.call(this,rw(i),o);return oFetch.call(this,i,o);};}",
+        "if(oFetch){window.fetch=function(i,o){if(typeof i==='string')return oFetch.call(this,rw(i),o);if(i instanceof URL&&i.origin===location.origin){var np=rw(i.pathname);if(np!==i.pathname){var u2=new URL(i.href);u2.pathname=np;return oFetch.call(this,u2,o);}}return oFetch.call(this,i,o);};}",
         "var oOpen=XMLHttpRequest.prototype.open;",
         "XMLHttpRequest.prototype.open=function(m,u){var args=Array.prototype.slice.call(arguments);args[1]=rw(u);return oOpen.apply(this,args);};",
         "var OrigES=window.EventSource;",
@@ -369,6 +499,13 @@ pub fn rewrite_html(html: &str) -> String {
     out
 }
 
+pub fn rewrite_rsc_txt(txt: &str) -> String {
+    txt.replace(r#""/_next/"#, r#""/tools/polaris/_next/"#)
+        .replace(r#""/providers/"#, r#""/tools/polaris/providers/"#)
+        .replace(r#""/favicon"#, r#""/tools/polaris/favicon"#)
+        .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')")
+}
+
 pub fn rewrite_js(js: &str) -> String {
     js.replace(r#"d.p="/_next/""#, r#"d.p="/tools/polaris/_next/""#)
         .replace(r#"addPathPrefix)(e,"")"#, r#"addPathPrefix)(e,"/tools/polaris")"#)
@@ -386,11 +523,27 @@ pub fn rewrite_js(js: &str) -> String {
             r#"window.location.replace('/tools/polaris/login')"#,
         )
         .replace(
+            r#"window.location.assign("/login")"#,
+            r#"window.location.assign("/tools/polaris/login")"#,
+        )
+        .replace(
+            r#"window.location.assign("/dashboard")"#,
+            r#"window.location.assign("/tools/polaris/dashboard")"#,
+        )
+        .replace(
+            r#"window.location.pathname.indexOf("/login") === 0"#,
+            r#"(window.location.pathname.endsWith("/login")||window.location.pathname.indexOf("/tools/polaris/login")===0)"#,
+        )
+        .replace(r#"storageKey:"theme""#, r#"storageKey:"polaris.theme""#)
+        .replace(
             r#"'/api/auth/session'"#,
             r#"'/tools/polaris/api/auth/session'"#,
         )
         .replace(r#"src="/favicon.svg""#, r#"src="/tools/polaris/favicon.svg""#)
         .replace(r#""/favicon.svg""#, r#""/tools/polaris/favicon.svg""#)
+        .replace(r#""/providers/"#, r#""/tools/polaris/providers/"#)
+        .replace(r#"'/providers/"#, r#"'/tools/polaris/providers/"#)
+        .replace("`/providers/", "`/tools/polaris/providers/")
         .replace(
             r#"pathname.indexOf("/login")"#,
             r#"pathname.indexOf("/tools/polaris/login")"#,
@@ -405,8 +558,14 @@ pub fn rewrite_js(js: &str) -> String {
         )
 }
 
-pub fn rewrite_css(css: &str) -> String {
-    css.replace("url(/_next/", "url(/tools/polaris/_next/")
+pub fn rewrite_css(css: &str, append_light_fix: bool) -> String {
+    let mut out = css
+        .replace("url(/_next/", "url(/tools/polaris/_next/")
+        .replace(",.neu-inset{", ",.dark .neu-inset{");
+    if append_light_fix {
+        out.push_str("\nhtml:not(.dark) .neu-inset{background-color:var(--color-surface-2);box-shadow:var(--shadow-soft);border-color:var(--color-border);}\n");
+    }
+    out
 }
 
 fn opt_env(key: &str) -> Option<String> {
@@ -453,8 +612,34 @@ mod tests {
             rewrite_location("/dashboard/providers").as_deref(),
             Some("/tools/polaris/dashboard/providers")
         );
-        let js = rewrite_js(r#"d.p="/_next/";addPathPrefix)(e,"");"#);
+        let js = rewrite_js(
+            r#"d.p="/_next/";addPathPrefix)(e,"");storageKey:"theme";src="/providers/codex.png";window.location.assign("/dashboard");"#,
+        );
         assert!(js.contains(r#"d.p="/tools/polaris/_next/""#));
         assert!(js.contains(r#"addPathPrefix)(e,"/tools/polaris")"#));
+        assert!(js.contains(r#"storageKey:"polaris.theme""#));
+        assert!(js.contains(r#""/tools/polaris/providers/codex.png""#));
+        assert!(js.contains(r#"window.location.assign("/tools/polaris/dashboard")"#));
+
+        let html = rewrite_html(
+            r#"<html><head></head><body><script>localStorage.getItem('theme')</script><script src="/dashboard/session.js"></script><script>self.__next_f.push([1,"{\"href\":\"/_next/static/css/app.css\",\"src\":\"/providers/x.svg\"}"])</script></body></html>"#,
+        );
+        assert!(html.contains(r#"src="/tools/polaris/dashboard/session.js""#));
+        assert!(html.contains(r#"\"/tools/polaris/_next/static/css/app.css"#));
+        assert!(html.contains(r#"\"/tools/polaris/providers/x.svg"#));
+        assert!(html.contains("localStorage.getItem('polaris.theme')"));
+        assert!(html.contains("i instanceof URL&&i.origin===location.origin"));
+
+        let rsc = rewrite_rsc_txt(
+            r#"1:["$","link",{"href":"/_next/static/css/a.css"}]\n2:{"src":"/providers/a.png","fn":"localStorage.getItem('theme')"}"#,
+        );
+        assert!(rsc.contains(r#""/tools/polaris/_next/static/css/a.css""#));
+        assert!(rsc.contains(r#""/tools/polaris/providers/a.png""#));
+        assert!(rsc.contains("localStorage.getItem('polaris.theme')"));
+
+        let css = rewrite_css(r#"@font-face{src:url(/_next/static/a.woff2)}.dark pre,.neu-inset{background:#0e0e12}"#, true);
+        assert!(css.contains("url(/tools/polaris/_next/static/a.woff2)"));
+        assert!(css.contains(",.dark .neu-inset{"));
+        assert!(css.contains("html:not(.dark) .neu-inset{"));
     }
 }

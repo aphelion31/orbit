@@ -2,6 +2,7 @@ mod access;
 mod auth_bridge;
 mod bridge;
 mod databases;
+mod login_logs;
 mod templates;
 mod theme;
 
@@ -112,6 +113,15 @@ async fn require_orbit_auth(
 
     if path == "/master/auth" || path.starts_with("/master/auth/") {
         return next.run(req).await;
+    }
+
+    if method == axum::http::Method::POST
+        && matches!(
+            path.as_str(),
+            "/auth/sign_in" | "/auth/sign-in/" | "/auth/sign-in" | "/super_admin/sign_in"
+        )
+    {
+        return intercept_login_attempt(st, path, req, next).await;
     }
 
     if matches!(
@@ -400,6 +410,146 @@ async fn require_orbit_auth(
     next.run(req).await
 }
 
+async fn intercept_login_attempt(
+    st: OrbitState,
+    path: String,
+    req: axum::http::Request<axum::body::Body>,
+    next: middleware::Next,
+) -> Response {
+    let ip_address = login_logs::extract_client_ip(req.headers());
+    let user_agent = login_logs::extract_user_agent(req.headers());
+    let (parts, body) = req.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, 16 * 1024).await else {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    };
+
+    let (attempted_email, is_mfa) = if path == "/auth/sign-in/" || path == "/auth/sign-in" {
+        let form_email = login_logs::extract_form_email(&bytes);
+        if form_email.is_empty() {
+            let json_email = serde_json::from_slice::<serde_json::Value>(&bytes)
+                .ok()
+                .and_then(|v| v["email"].as_str().map(str::to_string))
+                .unwrap_or_default();
+            (json_email, false)
+        } else {
+            (form_email, false)
+        }
+    } else {
+        let json_val = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+        let email = json_val
+            .as_ref()
+            .and_then(|v| v["email"].as_str())
+            .map(str::to_string)
+            .or_else(|| {
+                parts
+                    .headers
+                    .get("email")
+                    .and_then(|v| v.to_str().ok())
+                    .map(str::to_string)
+            })
+            .unwrap_or_default();
+        let mfa = json_val
+            .as_ref()
+            .is_some_and(|v| v.get("mfa_token").is_some_and(|m| !m.is_null()));
+        (email, mfa)
+    };
+
+    let rebuilt = axum::http::Request::from_parts(parts, axum::body::Body::from(bytes));
+    let res = next.run(rebuilt).await;
+    let status = res.status().as_u16();
+    let uid_hdr = res
+        .headers()
+        .get("uid")
+        .and_then(|v| v.to_str().ok())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    let location = res
+        .headers()
+        .get(axum::http::header::LOCATION)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("");
+    let sets_saturn_session = res
+        .headers()
+        .get_all(axum::http::header::SET_COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .any(|c| c.contains("session-id=") && !c.contains("session-id=;"));
+
+    let email = uid_hdr.unwrap_or(attempted_email);
+    let record: Option<(&'static str, &'static str, Option<String>)> = match path.as_str() {
+        "/auth/sign_in" => {
+            let method = if is_mfa { "mfa" } else { "password" };
+            if status == 200 {
+                Some(("login_success", method, None))
+            } else if status == 206 {
+                Some(("mfa_challenge", "password", Some("MFA required".to_string())))
+            } else {
+                let reason = match status {
+                    429 => "rate_limited",
+                    403 => "pending_or_rejected",
+                    _ => "invalid_credentials",
+                };
+                Some(("login_failed", method, Some(reason.to_string())))
+            }
+        }
+        "/auth/sign-in/" | "/auth/sign-in" => {
+            if let Some(err_code) = extract_query_param(location, "error_code") {
+                Some(("login_failed", "saturn_form", Some(err_code)))
+            } else if status == 429 {
+                Some(("login_failed", "saturn_form", Some("rate_limited".to_string())))
+            } else if status >= 400 {
+                Some(("login_failed", "saturn_form", Some("invalid_credentials".to_string())))
+            } else if sets_saturn_session {
+                Some(("login_success", "saturn_form", None))
+            } else {
+                None
+            }
+        }
+        "/super_admin/sign_in" => {
+            let has_err = extract_query_param(location, "error").is_some();
+            if (status == 200 || ((300..400).contains(&status) && !has_err)) && !has_err {
+                Some(("login_success", "super_admin", None))
+            } else {
+                Some(("login_failed", "super_admin", Some("invalid_credentials".to_string())))
+            }
+        }
+        _ => None,
+    };
+
+    if let Some((event, method, reason)) = record {
+        login_logs::spawn_record(
+            st,
+            login_logs::LoginLogInput {
+                email,
+                user_name: None,
+                event,
+                method,
+                status_code: status,
+                reason,
+                ip_address,
+                user_agent,
+                meta: json!({ "path": path }),
+            },
+        );
+    }
+
+    res
+}
+
+fn extract_query_param(url: &str, key: &str) -> Option<String> {
+    let (_, query) = url.split_once('?')?;
+    for pair in query.split('&') {
+        if let Some((k, v)) = pair.split_once('=')
+            && k == key
+            && !v.trim().is_empty()
+        {
+            return Some(v.trim().to_string());
+        }
+    }
+    None
+}
+
 async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: middleware::Next) -> Response {
     let path = req.uri().path().to_owned();
     let mut res = next.run(req).await;
@@ -455,7 +605,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
         .nest("/api/v1/orbit/templates", templates::routes())
-        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()).merge(access::routes()))
+        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()).merge(access::routes()).merge(login_logs::routes()))
         .with_state(state.clone());
 
     let venus_router = Router::new()
@@ -563,6 +713,7 @@ async fn main() -> anyhow::Result<()> {
     saturn::migrate(&saturn_db).await?;
     mercury::ensure_vault_schema(&pulsar_db).await?;
     access::ensure_schema(&pulsar_db).await?;
+    login_logs::ensure_schema(&pulsar_db).await?;
     venus::migrate(&venus_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
@@ -963,6 +1114,7 @@ mod tests {
             "/api/v1/mercury/accounts",
             "/api/v1/mercury/status",
             "/api/v1/orbit/databases",
+            "/api/v1/orbit/admin/login-logs",
         ] {
             let resp = raw_http_get(addr, api_path).await;
             assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
