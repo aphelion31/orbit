@@ -459,7 +459,10 @@ async fn lookup_link(st: &KlyroState, domain: &str, key: &str) -> Option<CachedL
 }
 
 fn no_cache_redirect(target: &str, do_index: bool) -> Response {
-    let mut res = Redirect::to(target).into_response();
+    let mut res = match HeaderValue::try_from(target) {
+        Ok(loc) => (StatusCode::FOUND, [(header::LOCATION, loc)]).into_response(),
+        Err(_) => Redirect::to(target).into_response(),
+    };
     let h = res.headers_mut();
     h.insert(
         header::CACHE_CONTROL,
