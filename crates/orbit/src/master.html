@@ -66,6 +66,7 @@
       --venus: #C89228;
       --veyra: #4A3B8F;
       --polaris: #2563EB;
+      --klyro: #D93860;
     }
 
     html[data-orbit-radius="sm"] {
@@ -99,6 +100,7 @@
       --venus: #E5AC44;
       --veyra: #A494F9;
       --polaris: #60A5FA;
+      --klyro: #F46B8B;
     }
 
     *, *::before, *::after {
@@ -654,6 +656,7 @@
     .app-cell.is-venus { --app-color: var(--venus); }
     .app-cell.is-veyra { --app-color: var(--veyra); }
     .app-cell.is-polaris { --app-color: var(--polaris); }
+    .app-cell.is-klyro { --app-color: var(--klyro); }
 
     .app-col {
       display: flex;
@@ -776,12 +779,16 @@
 
     .tools-plate {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       background-color: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-plate);
       overflow: hidden;
       transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+
+    @media (max-width: 980px) {
+      .tools-plate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
 
     @media (max-width: 720px) {
@@ -2067,11 +2074,11 @@
         <div>
           <h3 class="sec-title" style="margin:0;">Infrastructure &amp; AI Tools</h3>
           <p class="masthead-desc" style="margin:4px 0 0;">
-            Layanan infrastruktur internal khusus SuperAdmin Orbit: geolokasi IP &amp; manajemen token API (Veyra) serta gateway LLM multi-provider (Polaris).
+            Layanan infrastruktur internal khusus SuperAdmin Orbit: geolokasi IP &amp; token API (Veyra), gateway LLM multi-provider (Polaris), serta short link &amp; QR (Klyro).
           </p>
         </div>
         <div class="sec-head-right">
-          <span class="sec-meta" id="tools-count-meta">2 tools · SuperAdmin</span>
+          <span class="sec-meta" id="tools-count-meta">3 tools · SuperAdmin</span>
           <button id="tools-db-refresh" class="ctrl-btn compact" type="button" hidden>Refresh DB</button>
         </div>
       </div>
@@ -2145,6 +2152,43 @@
           <div class="card-db-strip" data-tool-db="polaris" hidden>
             <div class="card-db-top">
               <span class="card-db-left"><span class="db-dot"></span><span class="card-db-name">data.sqlite</span><span class="card-db-engine">SQLite</span></span>
+              <span class="card-db-size">--</span>
+            </div>
+            <div class="card-db-meta">memeriksa...</div>
+          </div>
+        </div>
+
+        <div class="app-col" data-tool="klyro">
+          <a class="app-cell is-klyro" href="/tools/klyro/">
+            <div>
+              <div class="app-head">
+                <div class="app-ident">
+                  <img class="app-mark" src="/api/v1/orbit/tools/klyro-mark.svg" alt="Klyro" />
+                  <div>
+                    <div class="app-name-row">
+                      <h4 class="app-name">Klyro</h4>
+                      <span class="ver-pill" data-ver="klyro">v...</span>
+                    </div>
+                    <div class="app-role">URL Shortener &amp; Link Management</div>
+                  </div>
+                </div>
+                <svg class="icon app-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </div>
+              <p class="app-desc">
+                One link. Anywhere. — short link <code>go.circleit.dev</code>, QR SVG, UTM builder, geo/device targeting &amp; analitik klik berbasis Veyra.
+              </p>
+            </div>
+            <div class="app-foot">
+              <span class="app-mount"><span class="app-dot"></span>/tools/klyro/</span>
+              <span class="app-open">Buka</span>
+            </div>
+          </a>
+          <div class="card-db-strip" data-tool-db="klyro" hidden>
+            <div class="card-db-top">
+              <span class="card-db-left"><span class="db-dot"></span><span class="card-db-name">db_orbit_klyro</span><span class="card-db-engine">PostgreSQL</span></span>
               <span class="card-db-size">--</span>
             </div>
             <div class="card-db-meta">memeriksa...</div>

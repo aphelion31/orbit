@@ -2474,12 +2474,13 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "orbit"
-version = "2.4.1"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "axum",
  "chrono",
  "mercury",
+ "orbit-tool-klyro",
  "orbit-tool-polaris",
  "orbit-tool-veyra",
  "pulsar",
@@ -2494,6 +2495,35 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "venus",
+]
+
+[[package]]
+name = "orbit-tool-klyro"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "argon2",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "dashmap",
+ "hex",
+ "hmac 0.12.1",
+ "idna",
+ "orbit-tool-veyra",
+ "qrcode",
+ "rand 0.8.8",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "url",
+ "uuid",
 ]
 
 [[package]]

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <clipPath id="sq-klyro">
+      <rect width="1024" height="1024" rx="224"/>
+    </clipPath>
+    <linearGradient id="bg-klyro" x1="120" y1="80" x2="904" y2="944" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9F1239"/>
+      <stop offset="100%" stop-color="#D93860"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#sq-klyro)">
+    <rect width="1024" height="1024" fill="url(#bg-klyro)"/>
+    <!-- Subtle orbital link rings -->
+    <circle cx="512" cy="512" r="340" stroke="#F5EFE4" stroke-opacity="0.14" stroke-width="14"/>
+    <circle cx="512" cy="512" r="244" stroke="#F5EFE4" stroke-opacity="0.2" stroke-width="10" stroke-dasharray="22 20"/>
+    <!-- Vertical pill pillar of K -->
+    <rect x="272" y="216" width="128" height="592" rx="64" fill="#F5EFE4"/>
+    <!-- Interlocking diagonal chain arms forming crisp geometric K -->
+    <path d="M448 512 L640 320 C676 284 734 284 770 320 C806 356 806 414 770 450 L628 592" stroke="#F5EFE4" stroke-width="116" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="0.9"/>
+    <path d="M474 486 L724 736" stroke="#F5EFE4" stroke-width="124" stroke-linecap="round"/>
+    <!-- Precision link node -->
+    <circle cx="512" cy="512" r="38" fill="#9F1239"/>
+  </g>
+</svg>

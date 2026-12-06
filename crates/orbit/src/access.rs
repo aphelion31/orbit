@@ -71,6 +71,7 @@ pub fn routes() -> Router<OrbitState> {
         .route("/session-bar.js", get(session_bar_js))
         .route("/tools/veyra-mark.svg", get(tool_veyra_mark))
         .route("/tools/polaris-mark.svg", get(tool_polaris_mark))
+        .route("/tools/klyro-mark.svg", get(tool_klyro_mark))
         .route("/admin/meta", get(admin_meta))
         .route("/admin/users", get(list_users).post(create_user))
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
@@ -425,6 +426,16 @@ async fn tool_polaris_mark() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=2592000"),
         ],
         include_str!("../../../web/tools/polaris-mark.svg"),
+    )
+}
+
+async fn tool_klyro_mark() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=2592000"),
+        ],
+        include_str!("../../../web/tools/klyro-mark.svg"),
     )
 }
 

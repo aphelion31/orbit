@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "2.4.1"
+version = "2.5.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
@@ -11,6 +11,7 @@ mercury = { path = "../apps/mercury" }
 venus = { path = "../apps/venus" }
 orbit-tool-veyra = { path = "../tools/veyra" }
 orbit-tool-polaris = { path = "../tools/polaris" }
+orbit-tool-klyro = { path = "../tools/klyro" }
 
 anyhow = "1"
 axum = { version = "0.8", features = ["ws", "macros", "multipart"] }

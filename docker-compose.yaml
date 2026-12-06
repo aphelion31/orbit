@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:2.4.1
+    image: orbit-axum:2.5.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -56,6 +56,7 @@ services:
       SATURN_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_saturn
       MERCURY_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_mercury
       VENUS_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_venus
+      KLYRO_DATABASE_URL: postgres://${POSTGRES_USER:-orbit}:${POSTGRES_PASSWORD}@postgres:5432/db_orbit_klyro
       ORBIT_AUTO_CREATE_DB: ${ORBIT_AUTO_CREATE_DB:-1}
       BIND: 0.0.0.0:3000
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
@@ -66,6 +67,9 @@ services:
       SATURN_WEB_DIR: /srv/orbit/web/apps/saturn
       VENUS_WEB_DIR: /srv/orbit/web/apps/venus/build/client
       VENUS_COLLECT_API_ENDPOINT: /apps/venus/api/send
+      KLYRO_WEB_DIR: /srv/orbit/web/tools/klyro/build/client
+      KLYRO_DEFAULT_DOMAIN: ${KLYRO_DEFAULT_DOMAIN:-go.circleit.dev}
+      KLYRO_SHORT_DOMAINS: ${KLYRO_SHORT_DOMAINS:-go.circleit.dev}
       VEYRA_BASE_URL: ${VEYRA_BASE_URL:-}
       VEYRA_API_KEY: ${VEYRA_API_KEY:-}
       VEYRA_SSO_SECRET: ${VEYRA_SSO_SECRET:-}
@@ -103,7 +107,7 @@ services:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:2.4.1
+    image: orbit-mercury:2.5.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -142,7 +146,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:2.4.1
+    image: orbit-nginx:2.5.0
     pull_policy: build
     restart: unless-stopped
     init: true

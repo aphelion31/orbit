@@ -10,3 +10,8 @@ cd "$ROOT/web/apps/venus"
 bun install --frozen-lockfile
 bun run typecheck
 bun run build
+
+cd "$ROOT/web/tools/klyro"
+bun install --frozen-lockfile
+bun run typecheck
+bun run build
