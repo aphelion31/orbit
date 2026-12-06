@@ -971,6 +971,40 @@ async fn main() -> anyhow::Result<()> {
             );
             return Ok(());
         }
+        Some("set-avatar") => {
+            let email = args
+                .get(2)
+                .map(String::as_str)
+                .ok_or_else(|| anyhow::anyhow!("Usage: orbit set-avatar <email> <image-file>"))?;
+            let path = args
+                .get(3)
+                .map(String::as_str)
+                .ok_or_else(|| anyhow::anyhow!("Usage: orbit set-avatar <email> <image-file>"))?;
+            let bytes = std::fs::read(path)?;
+            let uid: i64 = sqlx::query_scalar(
+                "SELECT id::bigint FROM users WHERE lower(email) = lower($1) AND provider = 'email' ORDER BY id ASC LIMIT 1",
+            )
+            .bind(email.trim())
+            .fetch_optional(&pulsar_db)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("User not found: {email}"))?;
+            let fname = std::path::Path::new(path)
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("avatar.png");
+            let url = pulsar::storage::set_avatar_bytes(&pulsar_db, "User", uid, fname, &bytes)
+                .await
+                .map_err(|e| anyhow::anyhow!("set_avatar_bytes failed: {:?}", e))?;
+            let _ = sqlx::query(
+                "UPDATE users SET avatar = $1, avatar_asset_id = NULL, updated_at = now() WHERE lower(email) = lower($2)",
+            )
+            .bind(&url)
+            .bind(email.trim())
+            .execute(&saturn_db)
+            .await;
+            println!("Updated avatar for {email} (user_id={uid}): {url}");
+            return Ok(());
+        }
         _ => {}
     }
 
@@ -982,7 +1016,7 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
-        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris}}/)"
+        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,klyro}}/)"
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
