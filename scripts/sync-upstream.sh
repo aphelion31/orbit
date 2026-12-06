@@ -155,7 +155,7 @@ def reapply_saturn_web_patches() -> None:
     orbit_loader_html = (
         '<div class="orbit-loader" role="status" aria-label="Loading Orbit Saturn">'
         '<div class="orbit-loader-badge"><div class="orbit-loader-ring"></div>'
-        '<img src="/pulsar/brand-assets/saturn-mark.svg" alt="Saturn" width="24" height="24" class="orbit-loader-logo"/>'
+        '<img src="/apps/pulsar/brand-assets/saturn-mark.svg" alt="Saturn" width="24" height="24" class="orbit-loader-logo"/>'
         '</div><span class="orbit-loader-label">Orbit \u00b7 Saturn</span></div>'
     )
 
@@ -167,7 +167,7 @@ def reapply_saturn_web_patches() -> None:
     )
     for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html"))):
         txt = Path(p).read_text()
-        new_txt = txt.replace('"basename":"/"', '"basename":"/saturn"')
+        new_txt = txt.replace('"basename":"/"', '"basename":"/apps/saturn"')
         if 'id="orbit-loader-css"' not in new_txt and "</head>" in new_txt:
             new_txt = new_txt.replace("</head>", orbit_loader_css + "</head>", 1)
         if 'class="orbit-loader"' not in new_txt:
@@ -182,7 +182,7 @@ def reapply_saturn_web_patches() -> None:
 
     patched_401 = 0
     old_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
-    new_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/saturn`&&e!==`/saturn/`){let n=e.replace(/^\\/saturn/,``);window.location.replace(`/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
+    new_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/apps/saturn`&&e!==`/apps/saturn/`){let n=e.replace(/^\\/apps\\/saturn/,``);window.location.replace(`/apps/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
     for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
         txt = Path(p).read_text()
         if old_401 in txt:
@@ -198,7 +198,7 @@ def reapply_saturn_web_patches() -> None:
         return (
             f"{var_name}={wrap_fn}(function(){{return(0,{jsx}.jsxs)(`div`,{{className:`orbit-loader`,role:`status`,\"aria-label\":`Loading Orbit Saturn`,"
             f"children:[(0,{jsx}.jsxs)(`div`,{{className:`orbit-loader-badge`,children:[(0,{jsx}.jsx)(`div`,{{className:`orbit-loader-ring`}}),"
-            f"(0,{jsx}.jsx)(`img`,{{src:`/pulsar/brand-assets/logo_thumbnail.svg`,alt:`Orbit`,width:24,height:24,className:`orbit-loader-logo`}})]}}),"
+            f"(0,{jsx}.jsx)(`img`,{{src:`/apps/pulsar/brand-assets/saturn-mark.svg`,alt:`Saturn`,width:24,height:24,className:`orbit-loader-logo`}})]}}),"
             f"(0,{jsx}.jsx)(`span`,{{className:`orbit-loader-label`,children:`Orbit \\u00b7 Saturn`}})]}})}})"
         )
 
