@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:2.4.0
+    image: orbit-axum:2.4.1
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -73,6 +73,7 @@ services:
       POLARIS_BASE_URL: ${POLARIS_BASE_URL:-}
       POLARIS_JWT_SECRET: ${POLARIS_JWT_SECRET:-}
       POLARIS_DB_PATH: ${POLARIS_DB_PATH:-}
+      POLARIS_VERSION: ${POLARIS_VERSION:-0.3.0}
       MERCURY_JMAP_URL: http://mercury:8080
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn
@@ -102,7 +103,7 @@ services:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:2.4.0
+    image: orbit-mercury:2.4.1
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -141,7 +142,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:2.4.0
+    image: orbit-nginx:2.4.1
     pull_policy: build
     restart: unless-stopped
     init: true
