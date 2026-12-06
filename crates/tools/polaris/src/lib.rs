@@ -490,20 +490,26 @@ pub fn rewrite_html(html: &str) -> String {
         r#"<link rel="preload" href="/tools/polaris/_next/static/media/material-symbols-outlined.ec1fa111.woff2" as="font" type="font/woff2" crossorigin=""/>"#,
         "<script>(function(){",
         "var P='/tools/polaris';",
+        "function rwPath(p){",
+        "if(!p.startsWith('/')||p.startsWith('//')||p.startsWith(P+'/')||p===P||p.startsWith(P+'?')||p.startsWith(P+'#')||p.startsWith('/api/v1/orbit/')||p.startsWith('/apps/')||p.startsWith('/master/'))return p;",
+        "return P+p;",
+        "}",
         "function rw(u){",
         "if(typeof u!=='string')return u;",
-        "if(!u.startsWith('/')||u.startsWith('//')||u.startsWith(P+'/')||u===P||u.startsWith('/api/v1/orbit/')||u.startsWith('/apps/')||u.startsWith('/master/'))return u;",
-        "return P+u;",
+        "if(u.startsWith('/'))return rwPath(u);",
+        "var o=location.origin;",
+        "if(u.startsWith(o+'/'))return o+rwPath(u.slice(o.length));",
+        "return u;",
         "}",
         "var oFetch=window.fetch;",
-        "if(oFetch){window.fetch=function(i,o){if(typeof i==='string')return oFetch.call(this,rw(i),o);if(i instanceof URL&&i.origin===location.origin){var np=rw(i.pathname);if(np!==i.pathname){var u2=new URL(i.href);u2.pathname=np;return oFetch.call(this,u2,o);}}return oFetch.call(this,i,o);};}",
+        "if(oFetch){window.fetch=function(i,o){if(typeof i==='string')return oFetch.call(this,rw(i),o);if(i instanceof URL&&i.origin===location.origin){var np=rwPath(i.pathname);if(np!==i.pathname){var u2=new URL(i.href);u2.pathname=np;return oFetch.call(this,u2,o);}}if(typeof Request!=='undefined'&&i instanceof Request){var nu=rw(i.url);if(nu!==i.url)return oFetch.call(this,new Request(nu,i),o);}return oFetch.call(this,i,o);};}",
         "var oOpen=XMLHttpRequest.prototype.open;",
         "XMLHttpRequest.prototype.open=function(m,u){var args=Array.prototype.slice.call(arguments);args[1]=rw(u);return oOpen.apply(this,args);};",
         "var OrigES=window.EventSource;",
         "if(OrigES){window.EventSource=function(u,c){return new OrigES(rw(u),c);};window.EventSource.prototype=OrigES.prototype;}",
         "var oPush=history.pushState,oRep=history.replaceState;",
-        "history.pushState=function(s,t,u){if(typeof u==='string'&&u.startsWith('/')&&!u.startsWith(P))u=rw(u);return oPush.call(this,s,t,u);};",
-        "history.replaceState=function(s,t,u){if(typeof u==='string'&&u.startsWith('/')&&!u.startsWith(P))u=rw(u);return oRep.call(this,s,t,u);};",
+        "history.pushState=function(s,t,u){if(typeof u==='string')u=rw(u);return oPush.call(this,s,t,u);};",
+        "history.replaceState=function(s,t,u){if(typeof u==='string')u=rw(u);return oRep.call(this,s,t,u);};",
         "})();</script>"
     );
 
@@ -657,6 +663,8 @@ mod tests {
         assert!(html.contains(r#"\"/tools/polaris/providers/x.svg"#));
         assert!(html.contains("localStorage.getItem('polaris.theme')"));
         assert!(html.contains("i instanceof URL&&i.origin===location.origin"));
+        assert!(html.contains("u.startsWith(o+'/')"));
+        assert!(html.contains("i instanceof Request"));
 
         let rsc = rewrite_rsc_txt(
             r#"1:["$","link",{"href":"/_next/static/css/a.css"}]\n2:{"src":"/providers/a.png","fn":"localStorage.getItem('theme')"}"#,
