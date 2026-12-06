@@ -333,12 +333,23 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
 
     let status = StatusCode::from_u16(upstream_resp.status().as_u16())
         .unwrap_or(StatusCode::BAD_GATEWAY);
+    let content_type = upstream_resp
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let is_rewritable = !streaming
+        && !is_head
+        && (content_type.starts_with("text/html")
+            || content_type.contains("javascript")
+            || content_type.starts_with("text/css")
+            || (content_type.starts_with("text/plain") && target_path.ends_with(".txt")));
     let mut out_headers = HeaderMap::new();
-    let mut content_type = String::new();
 
     for (name, value) in upstream_resp.headers() {
         let lower = name.as_str().to_ascii_lowercase();
-        if !streaming
+        if is_rewritable
             && matches!(
                 lower.as_str(),
                 "connection" | "transfer-encoding" | "content-length" | "content-encoding"
@@ -346,13 +357,8 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         {
             continue;
         }
-        if streaming && matches!(lower.as_str(), "connection" | "transfer-encoding") {
+        if !is_rewritable && matches!(lower.as_str(), "connection" | "transfer-encoding") {
             continue;
-        }
-        if lower == "content-type"
-            && let Ok(ct) = value.to_str()
-        {
-            content_type = ct.to_ascii_lowercase();
         }
         if !streaming
             && lower == "location"
@@ -368,13 +374,13 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         }
     }
 
-    if streaming {
-        let stream = upstream_resp.bytes_stream().map_err(std::io::Error::other);
-        return (status, out_headers, Body::from_stream(stream)).into_response();
-    }
-
     if is_head {
         return (status, out_headers, Body::empty()).into_response();
+    }
+
+    if !is_rewritable {
+        let stream = upstream_resp.bytes_stream().map_err(std::io::Error::other);
+        return (status, out_headers, Body::from_stream(stream)).into_response();
     }
 
     let bytes = match upstream_resp.bytes().await {
@@ -395,12 +401,8 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         let is_theme_css = target_path.ends_with("polaris-theme.css");
         return (status, out_headers, Body::from(rewrite_css(&text, is_theme_css))).into_response();
     }
-    if content_type.starts_with("text/plain") && target_path.ends_with(".txt") {
-        let text = String::from_utf8_lossy(&bytes);
-        return (status, out_headers, Body::from(rewrite_rsc_txt(&text))).into_response();
-    }
-
-    (status, out_headers, Body::from(bytes)).into_response()
+    let text = String::from_utf8_lossy(&bytes);
+    (status, out_headers, Body::from(rewrite_rsc_txt(&text))).into_response()
 }
 
 fn copy_request_headers(
@@ -449,22 +451,43 @@ pub fn rewrite_location(loc: &str) -> Option<String> {
     None
 }
 
+const FONT_LOADED_SAFE_BODY: &str = "var m='24px '+String.fromCharCode(34)+'Material Symbols Outlined'+String.fromCharCode(34);var k=function(){if(d.fonts.check(m)){f();return;}d.fonts.load(m).then(function(ls){if(ls&&ls.length){f();}else{setTimeout(k,150);}}).catch(function(){});};d.fonts.ready.then(k);window.addEventListener('load',k,{once:true});";
+
+fn rewrite_font_loaded_guard(input: &str) -> String {
+    input
+        .replace(
+            r#"d.fonts.load('24px "Material Symbols Outlined"').then(f).catch(f);setTimeout(f,3000)"#,
+            FONT_LOADED_SAFE_BODY,
+        )
+        .replace(
+            r#"d.fonts.load('24px \"Material Symbols Outlined\"').then(f).catch(f);setTimeout(f,3000)"#,
+            FONT_LOADED_SAFE_BODY,
+        )
+        .replace(
+            r#"d.fonts.load('24px \\\"Material Symbols Outlined\\\"').then(f).catch(f);setTimeout(f,3000)"#,
+            FONT_LOADED_SAFE_BODY,
+        )
+}
+
 pub fn rewrite_html(html: &str) -> String {
-    let mut out = html
-        .replace(r#"href="/_next/"#, r#"href="/tools/polaris/_next/"#)
-        .replace(r#"src="/_next/"#, r#"src="/tools/polaris/_next/"#)
-        .replace(r#"src="/dashboard/"#, r#"src="/tools/polaris/dashboard/"#)
-        .replace(r#"href="/dashboard"#, r#"href="/tools/polaris/dashboard"#)
-        .replace(r#"href="/login"#, r#"href="/tools/polaris/login"#)
-        .replace(r#"href="/favicon"#, r#"href="/tools/polaris/favicon"#)
-        .replace(r#"src="/favicon"#, r#"src="/tools/polaris/favicon"#)
-        .replace(r#"src="/providers/"#, r#"src="/tools/polaris/providers/"#)
-        .replace(r#"\"/_next/"#, r#"\"/tools/polaris/_next/"#)
-        .replace(r#"\"/providers/"#, r#"\"/tools/polaris/providers/"#)
-        .replace(r#"\"/favicon"#, r#"\"/tools/polaris/favicon"#)
-        .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')");
+    let mut out = rewrite_font_loaded_guard(
+        &html
+            .replace(r#"href="/_next/"#, r#"href="/tools/polaris/_next/"#)
+            .replace(r#"src="/_next/"#, r#"src="/tools/polaris/_next/"#)
+            .replace(r#"src="/dashboard/"#, r#"src="/tools/polaris/dashboard/"#)
+            .replace(r#"href="/dashboard"#, r#"href="/tools/polaris/dashboard"#)
+            .replace(r#"href="/login"#, r#"href="/tools/polaris/login"#)
+            .replace(r#"href="/favicon"#, r#"href="/tools/polaris/favicon"#)
+            .replace(r#"src="/favicon"#, r#"src="/tools/polaris/favicon"#)
+            .replace(r#"src="/providers/"#, r#"src="/tools/polaris/providers/"#)
+            .replace(r#"\"/_next/"#, r#"\"/tools/polaris/_next/"#)
+            .replace(r#"\"/providers/"#, r#"\"/tools/polaris/providers/"#)
+            .replace(r#"\"/favicon"#, r#"\"/tools/polaris/favicon"#)
+            .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')"),
+    );
 
     const CLIENT_SHIM: &str = concat!(
+        r#"<link rel="preload" href="/tools/polaris/_next/static/media/material-symbols-outlined.ec1fa111.woff2" as="font" type="font/woff2" crossorigin=""/>"#,
         "<script>(function(){",
         "var P='/tools/polaris';",
         "function rw(u){",
@@ -500,10 +523,12 @@ pub fn rewrite_html(html: &str) -> String {
 }
 
 pub fn rewrite_rsc_txt(txt: &str) -> String {
-    txt.replace(r#""/_next/"#, r#""/tools/polaris/_next/"#)
-        .replace(r#""/providers/"#, r#""/tools/polaris/providers/"#)
-        .replace(r#""/favicon"#, r#""/tools/polaris/favicon"#)
-        .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')")
+    rewrite_font_loaded_guard(
+        &txt.replace(r#""/_next/"#, r#""/tools/polaris/_next/"#)
+            .replace(r#""/providers/"#, r#""/tools/polaris/providers/"#)
+            .replace(r#""/favicon"#, r#""/tools/polaris/favicon"#)
+            .replace("localStorage.getItem('theme')", "localStorage.getItem('polaris.theme')"),
+    )
 }
 
 pub fn rewrite_js(js: &str) -> String {
@@ -562,6 +587,9 @@ pub fn rewrite_css(css: &str, append_light_fix: bool) -> String {
     let mut out = css
         .replace("url(/_next/", "url(/tools/polaris/_next/")
         .replace(",.neu-inset{", ",.dark .neu-inset{");
+    if out.contains(".material-symbols-outlined") {
+        out.push_str("\nhtml:not(.fonts-loaded) .material-symbols-outlined{opacity:0!important;display:inline-block;width:1em;height:1em;overflow:hidden;vertical-align:middle;}\n");
+    }
     if append_light_fix {
         out.push_str("\nhtml:not(.dark) .neu-inset{background-color:var(--color-surface-2);box-shadow:var(--shadow-soft);border-color:var(--color-border);}\n");
     }
@@ -637,9 +665,23 @@ mod tests {
         assert!(rsc.contains(r#""/tools/polaris/providers/a.png""#));
         assert!(rsc.contains("localStorage.getItem('polaris.theme')"));
 
-        let css = rewrite_css(r#"@font-face{src:url(/_next/static/a.woff2)}.dark pre,.neu-inset{background:#0e0e12}"#, true);
+        let css = rewrite_css(r#"@font-face{src:url(/_next/static/a.woff2)}.material-symbols-outlined{opacity:0}.dark pre,.neu-inset{background:#0e0e12}"#, true);
         assert!(css.contains("url(/tools/polaris/_next/static/a.woff2)"));
         assert!(css.contains(",.dark .neu-inset{"));
         assert!(css.contains("html:not(.dark) .neu-inset{"));
+        assert!(css.contains("html:not(.fonts-loaded) .material-symbols-outlined{opacity:0!important;display:inline-block;width:1em;height:1em;overflow:hidden;vertical-align:middle;}"));
+
+        let html_fonts = rewrite_html(
+            r#"<html><head><script>var d=document,r=d.documentElement,f=function(){r.classList.add('fonts-loaded')};if(d.fonts&&d.fonts.load){d.fonts.load('24px "Material Symbols Outlined"').then(f).catch(f);setTimeout(f,3000)}else{f()}</script></head><body><script>d.fonts.load('24px \"Material Symbols Outlined\"').then(f).catch(f);setTimeout(f,3000)</script><script>self.__next_f.push([1,"{\"__html\":\"d.fonts.load('24px \\\"Material Symbols Outlined\\\"').then(f).catch(f);setTimeout(f,3000)\"}"])</script></body></html>"#,
+        );
+        assert!(html_fonts.contains(r#"href="/tools/polaris/_next/static/media/material-symbols-outlined.ec1fa111.woff2" as="font""#));
+        assert!(!html_fonts.contains("setTimeout(f,3000)"));
+        assert!(html_fonts.contains("if(ls&&ls.length){f();}"));
+
+        let rsc_fonts = rewrite_rsc_txt(
+            r#"0:{"__html":"if(d.fonts&&d.fonts.load){d.fonts.load('24px \"Material Symbols Outlined\"').then(f).catch(f);setTimeout(f,3000)}else{f()}"}"#,
+        );
+        assert!(!rsc_fonts.contains("setTimeout(f,3000)"));
+        assert!(rsc_fonts.contains("if(ls&&ls.length){f();}"));
     }
 }

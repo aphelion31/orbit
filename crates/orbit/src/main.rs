@@ -206,7 +206,32 @@ async fn require_orbit_auth(
         if !acc.is_superadmin || impersonating {
             return access::forbidden_page("Polaris", &user.email);
         }
-        return no_store_private(next.run(req).await);
+        let mut res = next.run(req).await;
+        if res.status() == StatusCode::OK {
+            if path.starts_with("/tools/polaris/_next/static/") {
+                res.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("private, max-age=31536000, immutable"),
+                );
+                res.headers_mut().insert(
+                    axum::http::header::VARY,
+                    axum::http::HeaderValue::from_static("Cookie"),
+                );
+                return res;
+            }
+            if path.starts_with("/tools/polaris/providers/") || path.starts_with("/tools/polaris/favicon") {
+                res.headers_mut().insert(
+                    axum::http::header::CACHE_CONTROL,
+                    axum::http::HeaderValue::from_static("private, max-age=604800"),
+                );
+                res.headers_mut().insert(
+                    axum::http::header::VARY,
+                    axum::http::HeaderValue::from_static("Cookie"),
+                );
+                return res;
+            }
+        }
+        return no_store_private(res);
     }
 
     let is_klyro_tool = path == "/tools/klyro" || path.starts_with("/tools/klyro/");
