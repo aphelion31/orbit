@@ -14,7 +14,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Venus · Orbit Analytics</title>
-        <link rel="icon" type="image/svg+xml" href="/apps/venus/apps/venus-mark.svg" />
+        <link rel="icon" type="image/svg+xml" href="/apps/venus/venus-mark.svg" />
         <link rel="shortcut icon" href="/apps/venus/favicon.ico" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script src="/api/v1/orbit/session-bar.js" defer />
@@ -48,7 +48,7 @@ export function HydrateFallback() {
       <div className="orbit-loader-badge">
         <div className="orbit-loader-ring" />
         <img
-          src="/apps/venus/apps/venus-mark.svg"
+          src="/apps/venus/venus-mark.svg"
           alt="Venus"
           width={24}
           height={24}

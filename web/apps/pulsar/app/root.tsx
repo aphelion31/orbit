@@ -15,7 +15,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Orbit · Pulsar CS Desk</title>
-        <link rel="icon" type="image/svg+xml" href="/apps/pulsar/brand-assets/apps/pulsar-mark.svg" />
+        <link rel="icon" type="image/svg+xml" href="/apps/pulsar/brand-assets/pulsar-mark.svg" />
         <link rel="icon" type="image/png" sizes="32x32" href="/apps/pulsar/favicon-32x32.png" />
         <link rel="shortcut icon" href="/favicon.ico" />
         <link rel="apple-touch-icon" sizes="180x180" href="/apps/pulsar/apple-touch-icon.png" />
@@ -53,7 +53,7 @@ export function HydrateFallback() {
       <div className="orbit-loader-badge">
         <div className="orbit-loader-ring" />
         <img
-          src="/apps/pulsar/brand-assets/apps/pulsar-mark.svg"
+          src="/apps/pulsar/brand-assets/pulsar-mark.svg"
           alt="Pulsar"
           width={24}
           height={24}
