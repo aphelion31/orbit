@@ -24,6 +24,7 @@ pub const DEFAULT_PULSAR_DB: &str = "db_orbit_pulsar";
 pub const DEFAULT_SATURN_DB: &str = "db_orbit_saturn";
 pub const DEFAULT_MERCURY_DB: &str = "db_orbit_mercury";
 pub const DEFAULT_VENUS_DB: &str = "db_orbit_venus";
+pub const DEFAULT_KLYRO_DB: &str = "db_orbit_klyro";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DbMeta {
@@ -31,6 +32,7 @@ pub struct DbMeta {
     pub saturn_name: String,
     pub mercury_name: String,
     pub venus_name: String,
+    pub klyro_name: String,
     pub auto_create: bool,
 }
 
@@ -41,6 +43,7 @@ impl Default for DbMeta {
             saturn_name: DEFAULT_SATURN_DB.to_string(),
             mercury_name: DEFAULT_MERCURY_DB.to_string(),
             venus_name: DEFAULT_VENUS_DB.to_string(),
+            klyro_name: DEFAULT_KLYRO_DB.to_string(),
             auto_create: true,
         }
     }
@@ -52,6 +55,7 @@ pub struct DbTargets {
     pub saturn_url: String,
     pub mercury_url: String,
     pub venus_url: String,
+    pub klyro_url: String,
     pub auto_create: bool,
     pub meta: DbMeta,
 }
@@ -84,6 +88,11 @@ impl DbTargets {
                 .map(|b| replace_url_database(b, DEFAULT_VENUS_DB))
                 .unwrap_or_else(|| replace_url_database(&pulsar_url, DEFAULT_VENUS_DB))
         });
+        let klyro_url = non_empty("KLYRO_DATABASE_URL").unwrap_or_else(|| {
+            base.as_deref()
+                .map(|b| replace_url_database(b, DEFAULT_KLYRO_DB))
+                .unwrap_or_else(|| replace_url_database(&pulsar_url, DEFAULT_KLYRO_DB))
+        });
         let auto_create = non_empty("ORBIT_AUTO_CREATE_DB")
             .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
             .unwrap_or(true);
@@ -93,6 +102,7 @@ impl DbTargets {
             saturn_name: extract_db_name(&saturn_url).unwrap_or_else(|| DEFAULT_SATURN_DB.to_string()),
             mercury_name: extract_db_name(&mercury_url).unwrap_or_else(|| DEFAULT_MERCURY_DB.to_string()),
             venus_name: extract_db_name(&venus_url).unwrap_or_else(|| DEFAULT_VENUS_DB.to_string()),
+            klyro_name: extract_db_name(&klyro_url).unwrap_or_else(|| DEFAULT_KLYRO_DB.to_string()),
             auto_create,
         };
 
@@ -101,6 +111,7 @@ impl DbTargets {
             saturn_url,
             mercury_url,
             venus_url,
+            klyro_url,
             auto_create,
             meta,
         }
@@ -226,6 +237,7 @@ pub async fn ensure_databases(targets: &DbTargets) -> anyhow::Result<()> {
     // Leave Mercury DB completely empty (no tables/migrations) so Stalwart owns schema bootstrap/import.
     ensure_one_database(&targets.mercury_url, false).await?;
     ensure_one_database(&targets.venus_url, false).await?;
+    ensure_one_database(&targets.klyro_url, false).await?;
     Ok(())
 }
 
@@ -312,6 +324,7 @@ pub(crate) async fn get_databases(
         st.db_meta.saturn_name.clone(),
         st.db_meta.mercury_name.clone(),
         st.db_meta.venus_name.clone(),
+        st.db_meta.klyro_name.clone(),
     ];
 
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
@@ -343,14 +356,20 @@ pub(crate) async fn get_databases(
         }
     };
 
-    let (p_probe, s_probe, m_probe, v_probe, veyra_db, polaris_db) = tokio::join!(
+    let (p_probe, s_probe, m_probe, v_probe, k_probe, veyra_db, polaris_db) = tokio::join!(
         probe_pool(Some(&st.pulsar.db), size_map.contains_key(&st.db_meta.pulsar_name)),
         probe_pool(Some(&st.saturn.db), size_map.contains_key(&st.db_meta.saturn_name)),
         probe_pool(st.mercury.db.as_ref(), size_map.contains_key(&st.db_meta.mercury_name)),
         probe_pool(Some(&st.venus.db), size_map.contains_key(&st.db_meta.venus_name)),
+        probe_pool(Some(&st.klyro.db), size_map.contains_key(&st.db_meta.klyro_name)),
         veyra_fut,
         polaris_fut,
     );
+
+    let (klyro_bytes, klyro_pretty) = match size_map.get(&st.db_meta.klyro_name) {
+        Some((b, p)) => (Some(*b), Some(p.clone())),
+        None => (None, None),
+    };
 
     let mut tool_databases = Vec::new();
     if let Some(v) = veyra_db {
@@ -359,6 +378,18 @@ pub(crate) async fn get_databases(
     if let Some(p) = polaris_db {
         tool_databases.push(p);
     }
+    tool_databases.push(json!({
+        "key": "klyro",
+        "name": st.db_meta.klyro_name,
+        "app": "Klyro · Short Links",
+        "engine": "PostgreSQL",
+        "status": k_probe.status,
+        "size_bytes": klyro_bytes,
+        "size_pretty": klyro_pretty,
+        "tables": k_probe.tables,
+        "extensions": k_probe.extensions,
+        "latency_ms": k_probe.latency_ms,
+    }));
 
     let entries = [
         ("pulsar", "Pulsar · CS Desk", &st.db_meta.pulsar_name, p_probe),
@@ -458,6 +489,7 @@ mod tests {
         assert_eq!(t.meta.saturn_name, "db_orbit_saturn");
         assert_eq!(t.meta.mercury_name, "db_orbit_mercury");
         assert_eq!(t.meta.venus_name, "db_orbit_venus");
+        assert_eq!(t.meta.klyro_name, "db_orbit_klyro");
         assert!(t.auto_create);
 
         let from_base = DbTargets::from_lookup(|k| match k {

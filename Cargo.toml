@@ -7,6 +7,7 @@ members = [
     "crates/apps/venus",
     "crates/tools/veyra",
     "crates/tools/polaris",
+    "crates/tools/klyro",
     "crates/orbit",
 ]
 

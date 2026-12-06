@@ -9,10 +9,12 @@ BASE="http://127.0.0.1:${PORT}"
 P_DB="${P_DB:-orbit_pulsar_smoke_$$}"
 S_DB="${S_DB:-orbit_saturn_smoke_$$}"
 V_DB="${V_DB:-orbit_venus_smoke_$$}"
+K_DB="${K_DB:-orbit_klyro_smoke_$$}"
 PG_BASE="${PG_BASE:-postgres://localhost}"
 P_URL="${PG_BASE}/${P_DB}"
 S_URL="${PG_BASE}/${S_DB}"
 V_URL="${PG_BASE}/${V_DB}"
+K_URL="${PG_BASE}/${K_DB}"
 EMAIL="admin@orbit.local"
 PASS="OrbitPass123!"
 ORG="OrbitCo"
@@ -33,6 +35,7 @@ cleanup() {
   dropdb --if-exists "$P_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$V_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$K_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -43,14 +46,16 @@ fail() {
   exit 1
 }
 
-echo "==> Creating temporary databases $P_DB, $S_DB & $V_DB"
+echo "==> Creating temporary databases $P_DB, $S_DB, $V_DB & $K_DB"
 createdb "$P_DB"
 createdb "$S_DB"
 createdb "$V_DB"
+createdb "$K_DB"
 
 export PULSAR_DATABASE_URL="$P_URL"
 export SATURN_DATABASE_URL="$S_URL"
 export VENUS_DATABASE_URL="$V_URL"
+export KLYRO_DATABASE_URL="$K_URL"
 export FRONTEND_URL="$BASE"
 export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
@@ -60,6 +65,9 @@ export PULSAR_WEB_DIR="$ROOT/web/apps/pulsar/build/client"
 export SATURN_WEB_DIR="$ROOT/web/apps/saturn"
 export VENUS_WEB_DIR="$ROOT/web/apps/venus/build/client"
 export VENUS_COLLECT_API_ENDPOINT="/apps/venus/api/send"
+export KLYRO_WEB_DIR="$ROOT/web/tools/klyro/build/client"
+export KLYRO_DEFAULT_DOMAIN="go.circleit.dev"
+export KLYRO_SHORT_DOMAINS="go.circleit.dev"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_smoke"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_smoke"
 export WA_WEB_DISABLE_CONNECT=1
@@ -96,7 +104,7 @@ python3 - <<'PY' "$HEALTH"
 import sys, json
 h = json.loads(sys.argv[1])
 assert h.get("status") == "OK", h
-assert h.get("pulsar") == "ok" and h.get("saturn") == "ok" and h.get("venus") == "ok", h
+assert h.get("pulsar") == "ok" and h.get("saturn") == "ok" and h.get("venus") == "ok" and h.get("klyro") == "ok", h
 print("✔ /health OK:", h)
 PY
 
@@ -108,7 +116,7 @@ VENUS_LEGACY_SCRIPT=$(curl -sf "$BASE/venus/script.js") || fail "GET /venus/scri
 [[ "$VENUS_LEGACY_SCRIPT" == *"/apps/venus/api/send"* ]] || fail "GET /venus/script.js missing /apps/venus/api/send"
 ROOT_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/")
 [[ "$ROOT_LOC" =~ ^30[237]\ (${BASE}/master/|/master/)$ ]] || fail "Expected 30x -> /master/ on GET /, got: $ROOT_LOC"
-for p_enc in "master/:%2Fmaster%2F" "apps/mercury/:%2Fapps%2Fmercury%2F" "apps/saturn/:%2Fapps%2Fsaturn%2F" "apps/venus/:%2Fapps%2Fvenus%2F" "tools/veyra/:%2Ftools%2Fveyra%2F" "tools/polaris/:%2Ftools%2Fpolaris%2F"; do
+for p_enc in "master/:%2Fmaster%2F" "apps/mercury/:%2Fapps%2Fmercury%2F" "apps/saturn/:%2Fapps%2Fsaturn%2F" "apps/venus/:%2Fapps%2Fvenus%2F" "tools/veyra/:%2Ftools%2Fveyra%2F" "tools/polaris/:%2Ftools%2Fpolaris%2F" "tools/klyro/:%2Ftools%2Fklyro%2F"; do
   p="${p_enc%%:*}"
   enc="${p_enc#*:}"
   ANON_LOC=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE/$p")
@@ -818,6 +826,18 @@ echo "✔ Centralized user avatar upload/delete & Pulsar/Saturn sync verified"
 
 psql "$P_URL" -c "DELETE FROM orbit_mercury_accounts WHERE id = $ADMIN_MID;" >/dev/null
 curl -sf -b "$JAR" -X DELETE "$BASE/api/v1/orbit/admin/users/$UA_ID" >/dev/null || fail "Cleanup delete User A failed"
+
+# Verify Klyro health, CRUD, short-domain host redirect, inspect card & QR SVG
+curl -sf "$BASE/tools/klyro/health" | grep -q '"service":"klyro"' || fail "GET /tools/klyro/health failed"
+KLYRO_LINK_ID=$(curl -sf -b "$JAR" -X POST "$BASE/tools/klyro/api/v1/links" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://circleit.dev/smoke","key":"smoke","utm_source":"smoke"}' | python3 -c 'import sys,json; d=json.load(sys.stdin); assert d["short_link"]=="https://go.circleit.dev/smoke", d; print(d["id"])')
+KLYRO_REDIR=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' -H "Host: go.circleit.dev" "$BASE/smoke")
+[[ "$KLYRO_REDIR" == "302 https://circleit.dev/smoke?utm_source=smoke" ]] || fail "Expected 302 with UTM from go.circleit.dev/smoke, got: $KLYRO_REDIR"
+curl -sf -H "Host: go.circleit.dev" "$BASE/smoke+" | grep -q "https://circleit.dev/smoke" || fail "Klyro + inspect page failed"
+curl -sf -b "$JAR" "$BASE/tools/klyro/api/v1/qr?url=https%3A%2F%2Fgo.circleit.dev%2Fsmoke" | grep -q "<svg" || fail "Klyro QR SVG failed"
+curl -sf -b "$JAR" -X DELETE "$BASE/tools/klyro/api/v1/links/$KLYRO_LINK_ID" >/dev/null || fail "Cleanup Klyro link failed"
+echo "✔ Klyro URL shortener, go.circleit.dev host redirect, inspect+, QR SVG & delete verified"
 
 # Verify /api/v1/orbit/auth/sign_out revokes /master/, /saturn/, /mercury/ and APIs
 curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/api/v1/orbit/auth/sign_out" >/dev/null || fail "Orbit sign_out failed"

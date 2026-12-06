@@ -723,6 +723,15 @@ mod tests {
             mcp_enabled: false,
             web_dir: "web/apps/venus/build/client".into(),
         });
+        let klyro_db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/db_orbit_klyro")
+            .expect("lazy klyro pool");
+        let veyra_cfg = Arc::new(orbit_tool_veyra::VeyraConfig::from_env());
+        let klyro = orbit_tool_klyro::KlyroState::new(
+            klyro_db,
+            orbit_tool_klyro::KlyroConfig::from_lookup(|_| None),
+            veyra_cfg.clone(),
+        );
         let st = OrbitState {
             pulsar: pulsar::common::AppState {
                 db: pulsar_db,
@@ -740,8 +749,9 @@ mod tests {
                 config: venus_cfg,
                 geoip: Default::default(),
             },
-            veyra: Arc::new(orbit_tool_veyra::VeyraConfig::from_env()),
+            veyra: veyra_cfg,
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
+            klyro,
             db_meta: crate::databases::DbMeta::default(),
         };
 

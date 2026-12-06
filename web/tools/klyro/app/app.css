@@ -1,0 +1,116 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #f6f5f0;
+  --bg-card: #ffffff;
+  --bg-muted: #eeece4;
+  --bg-hover: #e7e4da;
+  --border-subtle: rgba(19, 19, 18, 0.1);
+  --border-strong: rgba(19, 19, 18, 0.19);
+  --ink-primary: #131312;
+  --ink-secondary: #53524d;
+  --ink-muted: #7a7870;
+  --accent: #d93860;
+  --accent-hover: #be2b50;
+  --accent-active: #9f1239;
+  --accent-soft: rgba(217, 56, 96, 0.12);
+  --accent-fg: #ffffff;
+  --positive: #1e7e5c;
+  --positive-soft: rgba(30, 126, 92, 0.12);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.12);
+  --negative: #b91c1c;
+  --negative-soft: rgba(185, 28, 28, 0.12);
+  --radius-card: 12px;
+  --radius-ctrl: 8px;
+}
+
+.dark {
+  --bg-canvas: #101211;
+  --bg-card: #181b19;
+  --bg-muted: #202421;
+  --bg-hover: #282d2a;
+  --border-subtle: rgba(242, 240, 232, 0.1);
+  --border-strong: rgba(242, 240, 232, 0.19);
+  --ink-primary: #f2f0e8;
+  --ink-secondary: #b6b3a8;
+  --ink-muted: #848178;
+  --accent: #f46b8b;
+  --accent-hover: #fb829e;
+  --accent-active: #d93860;
+  --accent-soft: rgba(244, 107, 139, 0.16);
+  --accent-fg: #18090d;
+  --positive: #4cc38a;
+  --positive-soft: rgba(76, 195, 138, 0.14);
+  --warning: #e5a037;
+  --warning-soft: rgba(229, 160, 55, 0.14);
+  --negative: #f87171;
+  --negative-soft: rgba(248, 113, 113, 0.14);
+}
+
+* {
+  border-color: var(--border-subtle);
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family:
+    "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.klyro-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.klyro-btn-primary {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 500;
+  border-radius: var(--radius-ctrl);
+  transition: background-color 140ms ease;
+}
+
+.klyro-btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.klyro-btn-primary:active {
+  background-color: var(--accent-active);
+}
+
+.klyro-btn-secondary {
+  background-color: var(--bg-card);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-ctrl);
+  font-weight: 500;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.klyro-btn-secondary:hover {
+  background-color: var(--bg-muted);
+  border-color: var(--border-strong);
+}
+
+.klyro-input {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-primary);
+  border-radius: var(--radius-ctrl);
+  transition: border-color 140ms ease;
+}
+
+.klyro-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
