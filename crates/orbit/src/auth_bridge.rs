@@ -197,6 +197,13 @@ async fn me(
                 "path": "/tools/polaris/",
                 "api_base": "/tools/polaris/v1",
                 "version": polaris_version,
+            },
+            "klyro": {
+                "enabled": true,
+                "configured": true,
+                "path": "/tools/klyro/",
+                "short_domain": st.klyro.default_domain(),
+                "version": orbit_tool_klyro::VERSION,
             }
         })
     } else {
@@ -219,6 +226,7 @@ async fn me(
             "venus": venus::VERSION,
             "veyra": veyra_version,
             "polaris": polaris_version,
+            "klyro": orbit_tool_klyro::VERSION,
         },
         "tools": tools,
     }))

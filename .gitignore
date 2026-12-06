@@ -12,4 +12,9 @@ web/apps/venus/node_modules/
 web/apps/venus/build/
 web/apps/venus/.react-router/
 web/apps/venus/dist/
+web/tools/klyro/node_modules/
+web/tools/klyro/build/
+web/tools/klyro/.react-router/
+web/tools/klyro/.turbo/
+web/tools/klyro/dist/
 web/apps/mercury/

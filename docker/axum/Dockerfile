@@ -14,6 +14,13 @@ RUN bun install --frozen-lockfile
 COPY web/apps/venus .
 RUN bun run typecheck && bun run build
 
+FROM oven/bun:1.4.4-slim AS klyro-web-builder
+WORKDIR /app/web/tools/klyro
+COPY web/tools/klyro/package.json web/tools/klyro/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/tools/klyro .
+RUN bun run typecheck && bun run build
+
 FROM rust:1-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake make g++ pkg-config \
@@ -22,7 +29,7 @@ WORKDIR /app
 ARG CARGO_BUILD_JOBS
 COPY Cargo.toml Cargo.lock ./
 COPY crates crates
-COPY web/tools web/tools
+COPY web/tools/*.svg web/tools/
 RUN --mount=type=cache,target=/usr/local/cargo/registry,id=orbit-cargo-registry \
     --mount=type=cache,target=/usr/local/cargo/git,id=orbit-cargo-git \
     --mount=type=cache,target=/app/target,id=orbit-cargo-target \
@@ -43,6 +50,7 @@ WORKDIR /srv/orbit
 COPY --from=builder /usr/local/bin/orbit-built /usr/local/bin/orbit
 COPY --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
 COPY --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
+COPY --from=klyro-web-builder /app/web/tools/klyro/build/client /srv/orbit/web/tools/klyro/build/client
 COPY web/apps/saturn /srv/orbit/web/apps/saturn
 RUN install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn \
     && chown -R circleit:circleit /srv/orbit
@@ -53,6 +61,7 @@ ENV HOME=/home/circleit \
     PULSAR_WEB_DIR=/srv/orbit/web/apps/pulsar/build/client \
     SATURN_WEB_DIR=/srv/orbit/web/apps/saturn \
     VENUS_WEB_DIR=/srv/orbit/web/apps/venus/build/client \
+    KLYRO_WEB_DIR=/srv/orbit/web/tools/klyro/build/client \
     PULSAR_STORAGE_DIR=/data/storage/pulsar \
     SATURN_STORAGE_DIR=/data/storage/saturn \
     RUST_LOG=info,tower_http=warn

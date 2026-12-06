@@ -39,8 +39,12 @@ async fn health(State(st): State<OrbitState>) -> Response {
         .fetch_one(&st.venus.db)
         .await
         .is_ok();
+    let k_ok = sqlx::query_scalar::<_, i32>("SELECT 1")
+        .fetch_one(&st.klyro.db)
+        .await
+        .is_ok();
     let m_ok = mercury::probe_db(st.mercury.db.as_ref()).await;
-    let status = if p_ok && s_ok && v_ok {
+    let status = if p_ok && s_ok && v_ok && k_ok {
         StatusCode::OK
     } else {
         StatusCode::SERVICE_UNAVAILABLE
@@ -48,11 +52,12 @@ async fn health(State(st): State<OrbitState>) -> Response {
     (
         status,
         Json(json!({
-            "status": if p_ok && s_ok && v_ok { "OK" } else { "UNAVAILABLE" },
+            "status": if p_ok && s_ok && v_ok && k_ok { "OK" } else { "UNAVAILABLE" },
             "pulsar": if p_ok { "ok" } else { "error" },
             "saturn": if s_ok { "ok" } else { "error" },
             "mercury": if m_ok { "ok" } else { "unavailable" },
             "venus": if v_ok { "ok" } else { "error" },
+            "klyro": if k_ok { "ok" } else { "error" },
         })),
     )
         .into_response()
@@ -201,6 +206,39 @@ async fn require_orbit_auth(
         if !acc.is_superadmin || impersonating {
             return access::forbidden_page("Polaris", &user.email);
         }
+        return no_store_private(next.run(req).await);
+    }
+
+    let is_klyro_tool = path == "/tools/klyro" || path.starts_with("/tools/klyro/");
+    if is_klyro_tool {
+        if orbit_tool_klyro::is_public_klyro_path(&path) {
+            return next.run(req).await;
+        }
+        let is_api = path.starts_with("/tools/klyro/api/");
+        if is_api && orbit_tool_klyro::has_api_key_header(req.headers()) {
+            return no_store_private(next.run(req).await);
+        }
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            if is_api {
+                return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+            }
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        let impersonating =
+            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        if !acc.is_superadmin || impersonating {
+            if is_api {
+                return forbidden_json();
+            }
+            return access::forbidden_page("Klyro", &user.email);
+        }
+        let (mut parts, body) = req.into_parts();
+        parts.extensions.insert(orbit_tool_klyro::KlyroActor {
+            email: user.email,
+            name: user.name,
+        });
+        let req = axum::http::Request::from_parts(parts, body);
         return no_store_private(next.run(req).await);
     }
 
@@ -568,6 +606,7 @@ async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: 
         || path.starts_with("/saturn/assets/")
         || path.starts_with("/apps/venus/assets/")
         || path.starts_with("/venus/assets/")
+        || path.starts_with("/tools/klyro/assets/")
         || path.starts_with("/god-mode/assets/")
         || path.starts_with("/spaces/assets/")
         || ((path.starts_with("/apps/mercury/") || path.starts_with("/mercury/"))
@@ -598,6 +637,22 @@ async fn static_cache_headers(req: axum::http::Request<axum::body::Body>, next: 
         );
     }
     res
+}
+
+async fn klyro_short_domain_dispatch(
+    State(st): State<OrbitState>,
+    req: axum::http::Request<axum::body::Body>,
+    next: middleware::Next,
+) -> Response {
+    if let Some(host) = req
+        .headers()
+        .get(axum::http::header::HOST)
+        .and_then(|v| v.to_str().ok())
+        && st.klyro.is_short_domain(host)
+    {
+        return orbit_tool_klyro::dispatch_short_domain(st.klyro.clone(), req).await;
+    }
+    next.run(req).await
 }
 
 pub fn build_router(state: OrbitState) -> Router {
@@ -632,6 +687,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .merge(orbit_api)
         .merge(orbit_tool_veyra::router(state.veyra.clone()))
         .merge(orbit_tool_polaris::router(state.polaris.clone()))
+        .merge(orbit_tool_klyro::router(state.klyro.clone()))
         .merge(mercury::router(state.mercury.clone()))
         .merge(pulsar::router(state.pulsar.clone()))
         .merge(saturn::api_router(state.saturn.clone()))
@@ -642,7 +698,8 @@ pub fn build_router(state: OrbitState) -> Router {
 
     core_router
         .merge(venus_router)
-        .layer(middleware::from_fn_with_state(state, require_orbit_auth))
+        .layer(middleware::from_fn_with_state(state.clone(), require_orbit_auth))
+        .layer(middleware::from_fn_with_state(state, klyro_short_domain_dispatch))
         .layer(middleware::from_fn(static_cache_headers))
         .layer(middleware::from_fn(saturn::web::security_headers))
         .layer(middleware::from_fn(saturn::web::peer_header))
@@ -671,6 +728,7 @@ async fn main() -> anyhow::Result<()> {
             saturn = %db_targets.meta.saturn_name,
             mercury = %db_targets.meta.mercury_name,
             venus = %db_targets.meta.venus_name,
+            klyro = %db_targets.meta.klyro_name,
             "orbit databases initialized"
         );
         return Ok(());
@@ -708,6 +766,10 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(max_conns)
         .connect(&db_targets.venus_url)
         .await?;
+    let klyro_db = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(max_conns)
+        .connect(&db_targets.klyro_url)
+        .await?;
 
     pulsar::migrate(&pulsar_db).await?;
     saturn::migrate(&saturn_db).await?;
@@ -715,6 +777,7 @@ async fn main() -> anyhow::Result<()> {
     access::ensure_schema(&pulsar_db).await?;
     login_logs::ensure_schema(&pulsar_db).await?;
     venus::migrate(&venus_db).await?;
+    orbit_tool_klyro::migrate(&klyro_db).await?;
 
     let frontend_url = std::env::var("FRONTEND_URL")
         .or_else(|_| std::env::var("WEB_URL"))
@@ -799,6 +862,9 @@ async fn main() -> anyhow::Result<()> {
 
     let veyra_cfg = Arc::new(orbit_tool_veyra::VeyraConfig::from_env());
     let polaris_cfg = Arc::new(orbit_tool_polaris::PolarisConfig::from_env());
+    let klyro_cfg = orbit_tool_klyro::KlyroConfig::from_env();
+    let klyro_state = orbit_tool_klyro::KlyroState::new(klyro_db.clone(), klyro_cfg, veyra_cfg.clone());
+    orbit_tool_klyro::seed_default_domains(&klyro_state).await?;
 
     let orbit_state = OrbitState {
         pulsar: pulsar_state.clone(),
@@ -807,6 +873,7 @@ async fn main() -> anyhow::Result<()> {
         venus: venus_state.clone(),
         veyra: veyra_cfg,
         polaris: polaris_cfg,
+        klyro: klyro_state,
         db_meta: db_targets.meta.clone(),
     };
 
@@ -929,6 +996,7 @@ async fn main() -> anyhow::Result<()> {
     pulsar_db.close().await;
     saturn_db.close().await;
     venus_db.close().await;
+    klyro_db.close().await;
     if let Some(m_db) = mercury_db {
         m_db.close().await;
     }
@@ -1023,13 +1091,23 @@ mod tests {
             config: venus_cfg,
             geoip: Default::default(),
         };
+        let klyro_db = sqlx::postgres::PgPoolOptions::new()
+            .connect_lazy("postgres://localhost/db_orbit_klyro")
+            .expect("lazy klyro pool");
+        let veyra_cfg = Arc::new(orbit_tool_veyra::VeyraConfig::from_env());
+        let klyro_state = orbit_tool_klyro::KlyroState::new(
+            klyro_db,
+            orbit_tool_klyro::KlyroConfig::from_lookup(|_| None),
+            veyra_cfg.clone(),
+        );
         OrbitState {
             pulsar: pulsar_state,
             saturn: saturn_state,
             mercury: mercury_state,
             venus: venus_state,
-            veyra: Arc::new(orbit_tool_veyra::VeyraConfig::from_env()),
+            veyra: veyra_cfg,
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
+            klyro: klyro_state,
             db_meta: databases::DbMeta::default(),
         }
     }
@@ -1096,6 +1174,7 @@ mod tests {
             ("/apps/venus/dashboard", "location: /master/auth/login?next=%2fapps%2fvenus%2fdashboard"),
             ("/tools/veyra/", "location: /master/auth/login?next=%2ftools%2fveyra%2f"),
             ("/tools/polaris/", "location: /master/auth/login?next=%2ftools%2fpolaris%2f"),
+            ("/tools/klyro/", "location: /master/auth/login?next=%2ftools%2fklyro%2f"),
             ("/apps/pulsar/login?next=%2Fmaster%2F", "location: /master/auth/login?next=%2fmaster%2f"),
         ] {
             let resp = raw_http_get(addr, path).await;
@@ -1116,9 +1195,29 @@ mod tests {
             "/api/v1/mercury/status",
             "/api/v1/orbit/databases",
             "/api/v1/orbit/admin/login-logs",
+            "/tools/klyro/api/v1/links",
         ] {
             let resp = raw_http_get(addr, api_path).await;
             assert!(resp.starts_with("HTTP/1.1 401 "), "api_path={api_path} resp={resp}");
+        }
+
+        let klyro_health = raw_http_get(addr, "/tools/klyro/health").await;
+        assert!(klyro_health.starts_with("HTTP/1.1 200 "), "resp={klyro_health}");
+        assert!(klyro_health.contains("\"service\":\"klyro\""));
+
+        // Host header matching go.circleit.dev must bypass Orbit auth cleanly.
+        {
+            use tokio::io::{AsyncReadExt, AsyncWriteExt};
+            let mut stream = tokio::net::TcpStream::connect(addr).await.expect("connect loopback");
+            stream
+                .write_all(b"GET /robots.txt HTTP/1.1\r\nHost: go.circleit.dev\r\nConnection: close\r\n\r\n")
+                .await
+                .expect("write");
+            let mut raw = Vec::new();
+            stream.read_to_end(&mut raw).await.expect("read");
+            let text = String::from_utf8_lossy(&raw);
+            assert!(text.starts_with("HTTP/1.1 200 "), "go.circleit.dev resp={text}");
+            assert!(text.contains("User-agent: *"));
         }
 
         let auth_resp = raw_http_get(addr, "/master/auth/login").await;

@@ -12,6 +12,13 @@ RUN bun install --frozen-lockfile
 COPY web/apps/venus .
 RUN bun run build
 
+FROM oven/bun:1.4.4-slim AS klyro-web-builder
+WORKDIR /app/web/tools/klyro
+COPY web/tools/klyro/package.json web/tools/klyro/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY web/tools/klyro .
+RUN bun run build
+
 FROM nginx:1.30.7-alpine
 
 RUN addgroup -S circleit && adduser -S -u 1001 -G circleit circleit
@@ -19,6 +26,7 @@ RUN addgroup -S circleit && adduser -S -u 1001 -G circleit circleit
 COPY ./docker/nginx/nginx.conf /etc/nginx/nginx.conf
 COPY --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
 COPY --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
+COPY --from=klyro-web-builder /app/web/tools/klyro/build/client /srv/orbit/web/tools/klyro/build/client
 COPY web/apps/saturn /srv/orbit/web/apps/saturn
 
 RUN find /srv/orbit/web -type f -size +512c \
