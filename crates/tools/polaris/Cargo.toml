@@ -1,6 +1,6 @@
 [package]
 name = "orbit-tool-polaris"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Orbit reverse-proxy, SuperAdmin SSO cookie bridge & streaming LLM API pass-through for Polaris"
 

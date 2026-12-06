@@ -754,6 +754,7 @@ async fn main() -> anyhow::Result<()> {
             mercury = %db_targets.meta.mercury_name,
             venus = %db_targets.meta.venus_name,
             klyro = %db_targets.meta.klyro_name,
+            polaris = %db_targets.meta.polaris_name,
             "orbit databases initialized"
         );
         return Ok(());

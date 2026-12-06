@@ -25,6 +25,7 @@ pub const DEFAULT_SATURN_DB: &str = "db_orbit_saturn";
 pub const DEFAULT_MERCURY_DB: &str = "db_orbit_mercury";
 pub const DEFAULT_VENUS_DB: &str = "db_orbit_venus";
 pub const DEFAULT_KLYRO_DB: &str = "db_orbit_klyro";
+pub const DEFAULT_POLARIS_DB: &str = "db_orbit_polaris";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DbMeta {
@@ -33,6 +34,7 @@ pub struct DbMeta {
     pub mercury_name: String,
     pub venus_name: String,
     pub klyro_name: String,
+    pub polaris_name: String,
     pub auto_create: bool,
 }
 
@@ -44,6 +46,7 @@ impl Default for DbMeta {
             mercury_name: DEFAULT_MERCURY_DB.to_string(),
             venus_name: DEFAULT_VENUS_DB.to_string(),
             klyro_name: DEFAULT_KLYRO_DB.to_string(),
+            polaris_name: DEFAULT_POLARIS_DB.to_string(),
             auto_create: true,
         }
     }
@@ -56,6 +59,7 @@ pub struct DbTargets {
     pub mercury_url: String,
     pub venus_url: String,
     pub klyro_url: String,
+    pub polaris_url: String,
     pub auto_create: bool,
     pub meta: DbMeta,
 }
@@ -93,6 +97,11 @@ impl DbTargets {
                 .map(|b| replace_url_database(b, DEFAULT_KLYRO_DB))
                 .unwrap_or_else(|| replace_url_database(&pulsar_url, DEFAULT_KLYRO_DB))
         });
+        let polaris_url = non_empty("POLARIS_DATABASE_URL").unwrap_or_else(|| {
+            base.as_deref()
+                .map(|b| replace_url_database(b, DEFAULT_POLARIS_DB))
+                .unwrap_or_else(|| replace_url_database(&pulsar_url, DEFAULT_POLARIS_DB))
+        });
         let auto_create = non_empty("ORBIT_AUTO_CREATE_DB")
             .map(|v| !matches!(v.to_ascii_lowercase().as_str(), "0" | "false" | "no" | "off"))
             .unwrap_or(true);
@@ -103,6 +112,7 @@ impl DbTargets {
             mercury_name: extract_db_name(&mercury_url).unwrap_or_else(|| DEFAULT_MERCURY_DB.to_string()),
             venus_name: extract_db_name(&venus_url).unwrap_or_else(|| DEFAULT_VENUS_DB.to_string()),
             klyro_name: extract_db_name(&klyro_url).unwrap_or_else(|| DEFAULT_KLYRO_DB.to_string()),
+            polaris_name: extract_db_name(&polaris_url).unwrap_or_else(|| DEFAULT_POLARIS_DB.to_string()),
             auto_create,
         };
 
@@ -112,6 +122,7 @@ impl DbTargets {
             mercury_url,
             venus_url,
             klyro_url,
+            polaris_url,
             auto_create,
             meta,
         }
@@ -230,7 +241,7 @@ async fn ensure_one_database(url: &str, require_pgvector: bool) -> anyhow::Resul
     Ok(())
 }
 
-/// Ensures `db_orbit_pulsar` (+ pgvector), `db_orbit_saturn`, empty `db_orbit_mercury`, and `db_orbit_venus` exist.
+/// Ensures `db_orbit_pulsar` (+ pgvector), `db_orbit_saturn`, empty `db_orbit_mercury`, `db_orbit_venus`, `db_orbit_klyro`, and `db_orbit_polaris` exist.
 pub async fn ensure_databases(targets: &DbTargets) -> anyhow::Result<()> {
     ensure_one_database(&targets.pulsar_url, true).await?;
     ensure_one_database(&targets.saturn_url, false).await?;
@@ -238,6 +249,7 @@ pub async fn ensure_databases(targets: &DbTargets) -> anyhow::Result<()> {
     ensure_one_database(&targets.mercury_url, false).await?;
     ensure_one_database(&targets.venus_url, false).await?;
     ensure_one_database(&targets.klyro_url, false).await?;
+    ensure_one_database(&targets.polaris_url, false).await?;
     Ok(())
 }
 
@@ -325,6 +337,7 @@ pub(crate) async fn get_databases(
         st.db_meta.mercury_name.clone(),
         st.db_meta.venus_name.clone(),
         st.db_meta.klyro_name.clone(),
+        st.db_meta.polaris_name.clone(),
     ];
 
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
@@ -348,9 +361,10 @@ pub(crate) async fn get_databases(
             None
         }
     };
+    let polaris_pg_size = size_map.get(&st.db_meta.polaris_name).cloned();
     let polaris_fut = async {
         if st.polaris.is_configured() {
-            Some(st.polaris.probe_db_status().await)
+            Some(st.polaris.probe_db_status(&st.db_meta.polaris_name, polaris_pg_size).await)
         } else {
             None
         }
@@ -490,6 +504,7 @@ mod tests {
         assert_eq!(t.meta.mercury_name, "db_orbit_mercury");
         assert_eq!(t.meta.venus_name, "db_orbit_venus");
         assert_eq!(t.meta.klyro_name, "db_orbit_klyro");
+        assert_eq!(t.meta.polaris_name, "db_orbit_polaris");
         assert!(t.auto_create);
 
         let from_base = DbTargets::from_lookup(|k| match k {
@@ -512,6 +527,10 @@ mod tests {
         assert_eq!(
             from_base.venus_url,
             "postgres://orbit:pw@db.internal:5432/db_orbit_venus"
+        );
+        assert_eq!(
+            from_base.polaris_url,
+            "postgres://orbit:pw@db.internal:5432/db_orbit_polaris"
         );
         assert!(!from_base.auto_create);
     }

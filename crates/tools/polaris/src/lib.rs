@@ -88,19 +88,22 @@ impl PolarisConfig {
         mint_jwt_with_secret(secret, now)
     }
 
-    pub async fn probe_db_status(&self) -> Value {
-        let (size_bytes, size_pretty) = read_sqlite_size(opt_env("POLARIS_DB_PATH").as_deref()).await;
+    pub async fn probe_db_status(&self, db_name: &str, pg_size: Option<(i64, String)>) -> Value {
+        let (size_bytes, size_pretty) = match pg_size {
+            Some((b, p)) => (Some(b), Some(p)),
+            None => (None, None),
+        };
         let Some(base) = self.base_url.as_deref() else {
             return json!({
                 "key": "polaris",
-                "name": "data.sqlite",
+                "name": db_name,
                 "app": "Polaris · LLM Router",
-                "engine": "SQLite",
+                "engine": "PostgreSQL",
                 "status": "unavailable",
                 "size_bytes": size_bytes,
                 "size_pretty": size_pretty,
                 "tables": 17,
-                "extensions": ["WAL"],
+                "extensions": [],
                 "detail": "POLARIS_BASE_URL not configured",
                 "latency_ms": Value::Null,
             });
@@ -125,14 +128,14 @@ impl PolarisConfig {
         let Some(val) = health_val else {
             return json!({
                 "key": "polaris",
-                "name": "data.sqlite",
+                "name": db_name,
                 "app": "Polaris · LLM Router",
-                "engine": "SQLite",
+                "engine": "PostgreSQL",
                 "status": "unavailable",
                 "size_bytes": size_bytes,
                 "size_pretty": size_pretty,
                 "tables": 17,
-                "extensions": ["WAL"],
+                "extensions": [],
                 "detail": "polaris upstream unreachable",
                 "latency_ms": Value::Null,
             });
@@ -143,58 +146,24 @@ impl PolarisConfig {
             val["checks"]["connections"]["active"].as_u64(),
             val["checks"]["connections"]["total"].as_u64(),
         ) {
-            format!("SQLite WAL · {active}/{total} provider conn")
+            format!("PostgreSQL · {active}/{total} provider conn")
         } else {
-            "SQLite WAL".to_string()
+            "PostgreSQL".to_string()
         };
 
         json!({
             "key": "polaris",
-            "name": "data.sqlite",
+            "name": db_name,
             "app": "Polaris · LLM Router",
-            "engine": "SQLite",
+            "engine": "PostgreSQL",
             "status": if db_ok { "ok" } else { "unavailable" },
             "size_bytes": size_bytes,
             "size_pretty": size_pretty,
             "tables": 17,
-            "extensions": ["WAL"],
+            "extensions": [],
             "detail": detail,
             "latency_ms": elapsed,
         })
-    }
-}
-
-async fn read_sqlite_size(path: Option<&str>) -> (Option<u64>, Option<String>) {
-    let Some(path) = path else {
-        return (None, None);
-    };
-    let Ok(meta) = tokio::fs::metadata(path).await else {
-        return (None, None);
-    };
-    let mut total = meta.len();
-    if let Ok(wal_meta) = tokio::fs::metadata(format!("{path}-wal")).await {
-        total = total.saturating_add(wal_meta.len());
-    }
-    (Some(total), Some(format_bytes_pretty(total)))
-}
-
-fn format_bytes_pretty(bytes: u64) -> String {
-    if bytes == 0 {
-        return "0 B".to_string();
-    }
-    const UNITS: [&str; 4] = ["B", "KB", "MB", "GB"];
-    let mut val = bytes as f64;
-    let mut idx = 0usize;
-    while val >= 1024.0 && idx < UNITS.len() - 1 {
-        val /= 1024.0;
-        idx += 1;
-    }
-    if idx == 0 {
-        format!("{bytes} B")
-    } else if val >= 10.0 {
-        format!("{:.0} {}", val, UNITS[idx])
-    } else {
-        format!("{:.1} {}", val, UNITS[idx])
     }
 }
 
