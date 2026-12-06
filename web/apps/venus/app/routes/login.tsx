@@ -62,7 +62,7 @@ export default function LoginRoute() {
       <div className="venus-card w-full max-w-[380px] p-8 shadow-sm">
         <div className="mb-6 flex flex-col items-center text-center">
           <img
-            src="/apps/venus/apps/venus-mark.svg"
+            src="/apps/venus/venus-mark.svg"
             alt="Venus"
             className="h-14 w-14 rounded-2xl border border-[var(--border-subtle)] shadow-xs"
           />

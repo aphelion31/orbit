@@ -67,7 +67,7 @@ export default function Shell() {
         <div className="orbit-loader-badge">
           <div className="orbit-loader-ring" />
           <img
-            src="/apps/venus/apps/venus-mark.svg"
+            src="/apps/venus/venus-mark.svg"
             alt="Venus"
             width={24}
             height={24}
@@ -151,7 +151,7 @@ export default function Shell() {
           <div className={`mb-2 flex items-center ${collapsed ? "justify-center" : "justify-between"} px-1.5 py-1.5`}>
             {!collapsed && (
               <NavLink to="/dashboard" className="flex items-center gap-2.5">
-                <img src="/apps/venus/apps/venus-mark.svg" alt="Venus" className="h-7 w-7 rounded-lg" />
+                <img src="/apps/venus/venus-mark.svg" alt="Venus" className="h-7 w-7 rounded-lg" />
                 <span className="text-[15px] font-bold tracking-tight">venus</span>
               </NavLink>
             )}
@@ -251,7 +251,7 @@ export default function Shell() {
         {/* Compact mobile bar */}
         <header className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5 lg:hidden">
           <NavLink to="/dashboard" className="flex items-center gap-2">
-            <img src="/apps/venus/apps/venus-mark.svg" alt="Venus" className="h-6 w-6 rounded-md" />
+            <img src="/apps/venus/venus-mark.svg" alt="Venus" className="h-6 w-6 rounded-md" />
             <span className="text-sm font-bold">venus</span>
           </NavLink>
           <div className="flex items-center gap-2 text-xs">
@@ -273,7 +273,7 @@ export default function Shell() {
       </div>
 
       <a href="/master/" id="orbit-master-link" className="orbit-floating-hub" title="Orbit Hub">
-        <img src="/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" width={24} height={24} />
+        <img src="/apps/pulsar/brand-assets/logo_thumbnail.svg" alt="Orbit" width={24} height={24} />
       </a>
     </div>
   );
