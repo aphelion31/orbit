@@ -11,7 +11,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>Klyro · One link. Anywhere.</title>
-        <link rel="icon" type="image/svg+xml" href="/api/v1/orbit/tools/klyro-mark.svg" />
+        <link rel="icon" type="image/svg+xml" href="/tools/klyro/klyro-mark.svg" />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script src="/api/v1/orbit/session-bar.js" defer />
         <Meta />
@@ -32,8 +32,18 @@ export default function App() {
 
 export function HydrateFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-sm text-[var(--ink-secondary)]">
-      Loading Klyro…
+    <div className="orbit-loader" role="status" aria-label="Loading Orbit Klyro">
+      <div className="orbit-loader-badge">
+        <div className="orbit-loader-ring" />
+        <img
+          src="/tools/klyro/klyro-mark.svg"
+          alt="Klyro"
+          width={24}
+          height={24}
+          className="orbit-loader-logo"
+        />
+      </div>
+      <span className="orbit-loader-label">Orbit · Klyro</span>
     </div>
   );
 }
