@@ -5,8 +5,8 @@
 # Orbit
 
 <p>
-  <strong>Unified Customer Support Desk + Project &amp; Backlog + JMAP Webmail + Web Analytics in one compiled Rust platform.</strong><br>
-  Orbit Hub + Pulsar CS Desk + Saturn Backlog + Mercury Mail + Venus Analytics on one port (<code>:3000</code>) with 1x SSO, Argon2id security, and per-app logo default themes.
+  <strong>Unified Customer Support Desk + Project &amp; Backlog + JMAP Webmail + Web Analytics + Link &amp; Tool Hub in one compiled Rust platform.</strong><br>
+  Orbit Hub + Pulsar CS Desk + Saturn Backlog + Mercury Mail + Venus Analytics + Klyro Links (plus SSO reverse-proxies for Polaris &amp; Veyra) behind one origin on <code>:3000</code> with 1x SSO, Argon2id security, and per-app logo default themes.
 </p>
 
 [![Last Commit](https://img.shields.io/github/last-commit/aphelion31/orbit/develop?style=flat-square&logo=github)](https://github.com/aphelion31/orbit/commits/develop)
@@ -28,13 +28,13 @@
 
 </div>
 
-> **Attribution:** Orbit is not a hidden rebrand — it explicitly unifies open-source Rust projects inside one Cargo workspace while preserving each product's visual identity, brand-matched color theme, and isolated PostgreSQL schema:
-> - **Orbit Hub & Bridge** (`crates/orbit/`) mounted at **`/master/`** (`/` redirects to `/master/`) — workspace launcher with an animated **4-brand-logo ephemeris**, live **PostgreSQL Databases** health ledger (`db_orbit_pulsar`, `db_orbit_saturn`, `db_orbit_mercury`, `db_orbit_venus`), bidirectional 1x SSO, CS-to-Backlog bridge, ClickUp-style Template Center, and per-app Theme API.
-> - **Pulsar** (`crates/pulsar/`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.3, Chatwoot © Chatwoot Inc.) mounted at **`/pulsar/`** (`/app/` redirects to `/pulsar/`) — omnichannel CS desk with **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with anti-spam guardrails + Meta Cloud API), Captain AI, and **SuperAdmin Role/Approval & 6-Digit Email OTP**.
-> - **Saturn** (`crates/saturn/`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/saturn/`** (plus `/god-mode/` admin & `/spaces/` public boards) — project management, Kanban/cycles/pages, and **ClickUp-Style Template Center**.
-> - **Mercury** (`crates/mercury/`, MIT OR Apache-2.0 — pure-Rust Axum + Tokio JMAP webmail client with embedded [MailCraft](https://github.com/ZIDAN44/mailcraft) Fluent-2 UI parity, multi-account AES-256-GCM encrypted vault, full-height sandboxed reader, inline composer, Favorites & drag-drop folders; paired with `orbit-mercury` [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile) powered by [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` AGPL-3.0 on `db_orbit_mercury`) mounted at **`/mercury/`**.
-> - **Venus** (`crates/apps/venus/`, MIT — Rust + React Router rewrite of [Umami](https://github.com/umami-software/umami) v3.5.1 backed by `db_orbit_venus`) mounted at **`/venus/`** — privacy-first web & product analytics (KPI overview, funnels, retention, session replays, heatmaps, UTMs, goals, realtime stream, MCP tools, and cookie-free `script.js`).
-> - **Klyro** (`crates/tools/klyro/`, [Dub](https://github.com/dubinc/dub.link)-parity Rust + React Router SPA backed by `db_orbit_klyro`) mounted at **`/tools/klyro/`** and **`go.circleit.dev`** — URL shortener & link management (*"One link. Anywhere."*) with QR SVG/PNG, UTM presets, Argon2id password locks, expiry, device/geo/A-B targeting via internal Veyra GeoIP, HMAC webhooks, and Bearer API keys.
+> **Attribution:** Orbit explicitly unifies open-source Rust projects inside one Cargo workspace (plus isolated tool sidecars) while preserving each product's visual identity, brand-matched color theme, and isolated PostgreSQL schema (`db_orbit_*`):
+> - **Orbit Hub &amp; Bridge** (`crates/orbit/`) mounted at **`/master/`** (`/` redirects to `/master/`) — workspace launcher with an animated ephemeris, live **PostgreSQL Databases** health ledger (`db_orbit_pulsar`, `db_orbit_saturn`, `db_orbit_mercury`, `db_orbit_venus`, `db_orbit_klyro`, `db_orbit_polaris`, plus Veyra `db_veyra` + `6/6 MMDB`), bidirectional 1x SSO, CS-to-Backlog bridge, ClickUp-style Template Center, RBAC/impersonation, and login audit logs.
+> - **Pulsar** (`crates/apps/pulsar/`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.3, Chatwoot © Chatwoot Inc.) mounted at **`/apps/pulsar/`** (`/pulsar/` &amp; `/app/` aliases) — omnichannel CS desk with **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with anti-spam guardrails + Meta Cloud API), Captain AI, and **SuperAdmin Role/Approval &amp; 6-Digit Email OTP**.
+> - **Saturn** (`crates/apps/saturn/`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/apps/saturn/`** (plus `/god-mode/` admin &amp; `/spaces/` public boards; assets under `/apps/saturn/assets/`) — project management, Kanban/cycles/pages, and **ClickUp-Style Template Center**.
+> - **Mercury** (`crates/apps/mercury/`, MIT OR Apache-2.0 — pure-Rust Axum + Tokio JMAP webmail client with embedded [MailCraft](https://github.com/ZIDAN44/mailcraft) Fluent-2 UI parity, multi-account AES-256-GCM encrypted vault, full-height sandboxed reader, inline composer, Favorites &amp; drag-drop folders; paired with `orbit-mercury` [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile) powered by [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` AGPL-3.0 on `db_orbit_mercury`) mounted at **`/apps/mercury/`**.
+> - **Venus** (`crates/apps/venus/`, MIT — Rust + React Router rewrite of [Umami](https://github.com/umami-software/umami) v3.5.1 backed by `db_orbit_venus`) mounted at **`/apps/venus/`** — privacy-first web &amp; product analytics (KPI overview, funnels, retention, session replays, click/scroll heatmaps via `/api/record`, CWV performance, JS errors, UTMs, goals, realtime stream, MCP tools, and cookie-free `/apps/venus/script.js`).
+> - **Tools (`crates/tools/`)**: **Klyro** ([Dub](https://github.com/dubinc/dub.link)-parity embedded short-link engine at `/tools/klyro/` &amp; `go.circleit.dev` backed by `db_orbit_klyro`), **Polaris** (SuperAdmin SSO reverse-proxy + streaming `/tools/polaris/v1/*` LLM pass-through to standalone [`polaris`](https://github.com/aphelion31/polaris) on `db_orbit_polaris`), and **Veyra** (SuperAdmin SSO reverse-proxy &amp; internal GeoIP client for standalone [`veyra`](https://github.com/aphelion31/veyra) on `db_veyra` + `6/6 MMDB`).
 
 ---
 
@@ -47,11 +47,13 @@
 | Product | Color | Astronomical / Mythological Root | Meaning | Philosophy &amp; Role | Mount Path |
 | --- | --- | --- | --- | --- | --- |
 | <img src="docs/brand/orbit-mark.svg" alt="Orbit" width="24" align="absmiddle"> **Orbit** | `#2E9B78` | Lintasan benda langit mengelilingi benda langit lain | Keterhubungan, ekosistem, pergerakan, pusat koordinasi | Induk platform yang menyatukan seluruh aplikasi bekerja dalam satu ekosistem | `/master/` (`/`) |
-| <img src="docs/brand/pulsar-mark.svg" alt="Pulsar" width="24" align="absmiddle"> **Pulsar** | `#3B7AF5` | Bintang neutron yang berputar sangat cepat dan memancarkan gelombang radiasi secara berkala | Sinyal, komunikasi, frekuensi, respons | Pusat komunikasi yang terus menerima dan mengirim sinyal (**Customer Support** — rewrite Chatwoot) | `/pulsar/` (`/app/`) |
-| <img src="docs/brand/saturn-mark.svg" alt="Saturn" width="24" align="absmiddle"> **Saturn** | `#C96E32` | Planet keenam dari Matahari yang terkenal dengan sistem cincinnya | Struktur, keteraturan, sistem, organisasi | Segala pekerjaan tersusun dan terorganisasi (**Project Management** — rewrite Plane) | `/saturn/` |
-| <img src="docs/brand/mercury-mark.svg" alt="Mercury" width="24" align="absmiddle"> **Mercury** | `#17859C` | Planet terdekat Matahari sekaligus dewa pembawa pesan dalam mitologi Romawi | Kecepatan, pengantaran pesan, koneksi langsung | Pengantar pesan yang gesit dan terhubung dalam ekosistem Orbit (**Email** — pure-Rust Fluent-2 + Stalwart JMAP) | `/mercury/` |
-| <img src="docs/brand/venus-mark.svg" alt="Venus" width="24" align="absmiddle"> **Venus** | `#C89228` | Planet paling terang di langit malam, simbol cahaya pengamatan dan kejelasan | Visibilitas, kejernihan data, observasi | Lensa analitik yang menerangi trafik dan perilaku produk (**Web Analytics** — rewrite Umami) | `/venus/` |
+| <img src="docs/brand/pulsar-mark.svg" alt="Pulsar" width="24" align="absmiddle"> **Pulsar** | `#3B7AF5` | Bintang neutron yang berputar sangat cepat dan memancarkan gelombang radiasi secara berkala | Sinyal, komunikasi, frekuensi, respons | Pusat komunikasi yang terus menerima dan mengirim sinyal (**Customer Support** — rewrite Chatwoot) | `/apps/pulsar/` (`/app/`) |
+| <img src="docs/brand/saturn-mark.svg" alt="Saturn" width="24" align="absmiddle"> **Saturn** | `#C96E32` | Planet keenam dari Matahari yang terkenal dengan sistem cincinnya | Struktur, keteraturan, sistem, organisasi | Segala pekerjaan tersusun dan terorganisasi (**Project Management** — rewrite Plane) | `/apps/saturn/` |
+| <img src="docs/brand/mercury-mark.svg" alt="Mercury" width="24" align="absmiddle"> **Mercury** | `#17859C` | Planet terdekat Matahari sekaligus dewa pembawa pesan dalam mitologi Romawi | Kecepatan, pengantaran pesan, koneksi langsung | Pengantar pesan yang gesit dan terhubung dalam ekosistem Orbit (**Email** — pure-Rust Fluent-2 + Stalwart JMAP) | `/apps/mercury/` |
+| <img src="docs/brand/venus-mark.svg" alt="Venus" width="24" align="absmiddle"> **Venus** | `#C89228` | Planet paling terang di langit malam, simbol cahaya pengamatan dan kejelasan | Visibilitas, kejernihan data, observasi | Lensa analitik yang menerangi trafik dan perilaku produk (**Web Analytics** — rewrite Umami) | `/apps/venus/` |
 | <img src="docs/brand/klyro-mark.svg" alt="Klyro" width="24" align="absmiddle"> **Klyro** | `#D93860` | Ringkas, jernih, dan lintas ruang (**One link. Anywhere.**) | Ketepatan arah, kecepatan distribusi, keterkelolaan | Penyingkat & pengelola tautan berkecepatan tinggi dengan QR, UTM, targeting & analitik klik (**URL Shortener**) | `/tools/klyro/` (`go.circleit.dev`) |
+| <img src="web/tools/polaris-mark.svg" alt="Polaris" width="24" align="absmiddle"> **Polaris** | `#DC4E62` | Bintang Utara sebagai penunjuk arah navigasi | Konsistensi arah, routing multi-model, observabilitas kuota | Router AI multi-provider terpadu + dashboard kuota (`axiom/polaris` via Orbit SuperAdmin SSO) | `/tools/polaris/` |
+| **Veyra** | `#4A3B8F` | Verifikasi dan kejelasan identitas jaringan | Ketelitian identifikasi, kecerdasan IP & reputasi | Mesin geolokasi IP, ASN, RDAP, threat & MMDB berkecepatan sub-milidetik (`axiom/veyra` via Orbit SSO) | `/tools/veyra/` |
 
 ---
 
@@ -64,11 +66,14 @@ Every workspace crate has its own fast, feature-focused walkthrough video record
 | Crate | App / Role | Mount | Default Logo Theme | Rust Source | Unit Tests | Standalone Demo |
 | --- | --- | --- | --- | --- | --- | --- |
 | [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `6` `.rs` · `4,782` LOC | `12` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (20s) |
-| [`crates/pulsar`](crates/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `72` `.rs` · `59,279` LOC | `76` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (14s) |
-| [`crates/saturn`](crates/saturn) | Saturn Project &amp; Backlog + Templates | `/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,394` LOC | `59` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (14s) |
-| [`crates/mercury`](crates/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,256` LOC | `12` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (15s) |
-| [`crates/venus`](crates/venus) | Venus Web &amp; Product Analytics | `/venus/` | `Venus Gold` (`#C89228`) | `21` `.rs` · `15,224` LOC | `26` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (13s) |
-| **Total Workspace** | **5 Unified Crates on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`142` `.rs` · `121,935` LOC** | **`185` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (73s) |
+| [`crates/apps/pulsar`](crates/apps/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/apps/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `72` `.rs` · `59,279` LOC | `76` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (14s) |
+| [`crates/apps/saturn`](crates/apps/saturn) | Saturn Project &amp; Backlog + Templates | `/apps/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,394` LOC | `59` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (14s) |
+| [`crates/apps/mercury`](crates/apps/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/apps/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,256` LOC | `12` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (15s) |
+| [`crates/apps/venus`](crates/apps/venus) | Venus Web &amp; Product Analytics | `/apps/venus/` | `Venus Gold` (`#C89228`) | `21` `.rs` · `15,224` LOC | `26` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (13s) |
+| [`crates/tools/klyro`](crates/tools/klyro) | Klyro URL Shortener &amp; Targeting | `/tools/klyro/` | `Klyro Crimson` (`#D93860`) | Embedded crate | Included in workspace | — |
+| [`crates/tools/polaris`](crates/tools/polaris) | Polaris LLM Router SSO Reverse Proxy | `/tools/polaris/` | `Polaris Rose` (`#DC4E62`) | Sidecar proxy | Included in workspace | — |
+| [`crates/tools/veyra`](crates/tools/veyra) | Veyra IP Intelligence SSO Reverse Proxy | `/tools/veyra/` | `Veyra Indigo` (`#4A3B8F`) | Sidecar proxy | Included in workspace | — |
+| **Core 5-Crate Baseline** | **Unified Core on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`142` `.rs` · `121,935` LOC** | **`185` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (73s) |
 
 </div>
 
@@ -142,11 +147,11 @@ docker compose up --build -d
 ```
 
 - **Orbit Hub:** `http://localhost:3000/master/` (`/` redirects here)
-- **Pulsar CS Desk:** `http://localhost:3000/pulsar/` (`/app/` redirects here)
-- **Saturn Project & Backlog:** `http://localhost:3000/saturn/` (`http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
-- **Mercury Mail (JMAP):** `http://localhost:3000/mercury/` (pure-Rust Axum JMAP webmail + embedded MailCraft Fluent-2 UI with multi-account AES-256-GCM vault, backed by `orbit-mercury` Stalwart `v0.16` on `db_orbit_mercury`)
-- **Venus Analytics:** `http://localhost:3000/venus/` (Umami-compatible web & product analytics backed by `db_orbit_venus`, with cookie-free tracker at `/venus/script.js`)
-- **Klyro Short Links:** `http://localhost:3000/tools/klyro/` (and public short domain `https://go.circleit.dev/<slug>`, backed by `db_orbit_klyro` + internal Veyra GeoIP)
+- **Pulsar CS Desk:** `http://localhost:3000/apps/pulsar/` (`/pulsar/` &amp; `/app/` aliases)
+- **Saturn Project & Backlog:** `http://localhost:3000/apps/saturn/` (`http://localhost:3000/god-mode/` admin, `/spaces/` boards; `Templates` dock button for ClickUp-style boards)
+- **Mercury Mail (JMAP):** `http://localhost:3000/apps/mercury/` (pure-Rust Axum JMAP webmail + embedded MailCraft Fluent-2 UI with multi-account AES-256-GCM vault, backed by `orbit-mercury` Stalwart `v0.16` on `db_orbit_mercury`)
+- **Venus Analytics:** `http://localhost:3000/apps/venus/` (Umami-compatible web & product analytics backed by `db_orbit_venus`, with cookie-free tracker at `/apps/venus/script.js`)
+- **Tools:** **Klyro** at `http://localhost:3000/tools/klyro/` (`go.circleit.dev/<slug>`, `db_orbit_klyro`), **Polaris** at `http://localhost:3000/tools/polaris/` (proxied to `polaris:20127` on `db_orbit_polaris`), and **Veyra** at `http://localhost:3000/tools/veyra/` (proxied to `veyra:8080` on `db_veyra` + 6 MMDBs)
 - Compose runs **`nginx` (`:3000 -> :80`) -> `axum` (`:3000`, [`docker/axum/Dockerfile`](docker/axum/Dockerfile)) + `mercury` (`orbit-mercury`, [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile), `:8080`) -> `postgres` (`pgvector/pgvector:pg17` with [`docker/postgres/init-dbs.sql`](docker/postgres/init-dbs.sql))**, hardened with `read_only: true`, `cap_drop: [ALL]`, and `tmpfs` mounts.
 
 <details>
@@ -170,23 +175,26 @@ For Postgres-only local development, use `docker compose -f docker-compose.dev.y
 
 | Env | Default | Purpose |
 | --- | --- | --- |
-| `ORBIT_DATABASE_URL` | unset | Optional base Postgres URL used to derive all 4 `db_orbit_*` databases (`pulsar`, `saturn`, `mercury`, `venus`) |
+| `ORBIT_DATABASE_URL` | unset | Optional base Postgres URL used to derive all 6 `db_orbit_*` databases (`pulsar`, `saturn`, `mercury`, `venus`, `klyro`, `polaris`) |
 | `PULSAR_DATABASE_URL` | `postgres://localhost/db_orbit_pulsar` | Postgres connection for Pulsar (with `pgvector`) |
 | `SATURN_DATABASE_URL` | `postgres://localhost/db_orbit_saturn` | Postgres connection for Saturn |
 | `MERCURY_DATABASE_URL` | `postgres://localhost/db_orbit_mercury` | Postgres connection for Mercury / Stalwart mail store |
 | `VENUS_DATABASE_URL` | `postgres://localhost/db_orbit_venus` | Postgres connection for Venus Analytics |
 | `KLYRO_DATABASE_URL` | `postgres://localhost/db_orbit_klyro` | Postgres connection for Klyro URL shortener & analytics |
+| `POLARIS_DATABASE_URL` | `postgres://localhost/db_orbit_polaris` | Postgres connection probed for Polaris DB size on Orbit Hub |
 | `ORBIT_AUTO_CREATE_DB` | `1` | Auto-create missing `db_orbit_*` databases and required extensions (`vector`, `pgcrypto`) on startup |
 | `BIND` | `0.0.0.0:3000` | Unified HTTP + WebSocket listen address |
 | `FRONTEND_URL` / `WEB_URL` | `http://localhost:3000` | Public origin URL |
 | `SECRET_KEY` / `SECRET_KEY_BASE` | dev key | Signs sessions, widget tokens, Mercury vault secrets, and file URLs |
-| `PULSAR_WEB_DIR` | `web/pulsar/build/client` | Built Pulsar React Router SPA (`/pulsar/`) |
-| `SATURN_WEB_DIR` | `web/saturn` | Prebuilt Saturn React Router SPAs (`web`, `admin`, `space`) |
-| `VENUS_WEB_DIR` | `web/venus/build/client` | Built Venus React Router SPA (`/venus/`) |
+| `PULSAR_WEB_DIR` | `web/apps/pulsar/build/client` | Built Pulsar React Router SPA (`/apps/pulsar/`) |
+| `SATURN_WEB_DIR` | `web/apps/saturn` | Prebuilt Saturn React Router SPAs (`web`, `admin`, `space`) |
+| `VENUS_WEB_DIR` | `web/apps/venus/build/client` | Built Venus React Router SPA (`/apps/venus/`) |
 | `KLYRO_WEB_DIR` | `web/tools/klyro/build/client` | Built Klyro React Router SPA (`/tools/klyro/`) |
 | `KLYRO_DEFAULT_DOMAIN` | `go.circleit.dev` | Default short-link domain seeded and rendered by Klyro |
 | `KLYRO_SHORT_DOMAINS` | `go.circleit.dev` | Comma-separated short domains dispatched publicly by `Host` header |
-| `VENUS_COLLECT_API_ENDPOINT` | `/venus/api/send` | Ingestion endpoint rendered into `/venus/script.js` |
+| `VENUS_COLLECT_API_ENDPOINT` | `/apps/venus/api/send` | Ingestion endpoint rendered into `/apps/venus/script.js` |
+| `POLARIS_BASE_URL` / `POLARIS_JWT_SECRET` | unset | Internal upstream (`http://polaris:20127`) & HS256 JWT secret for Polaris SSO |
+| `VEYRA_BASE_URL` / `VEYRA_SSO_SECRET` | unset | Internal upstream (`http://veyra:8080`) & HMAC secret for Veyra SSO + lookup |
 | `MERCURY_JMAP_URL` | unset | Optional Stalwart JMAP upstream base URL (e.g. `http://mercury:8080`) |
 | `PULSAR_STORAGE_DIR` | `storage/pulsar` | Pulsar media & upload storage |
 | `SATURN_STORAGE_DIR` | `storage/saturn` | Saturn work-item asset storage |
