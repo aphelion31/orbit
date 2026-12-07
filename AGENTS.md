@@ -33,7 +33,7 @@ Incoming HTTP/WebSocket traffic enters `nginx` (`:80`) → `axum` (`:3000`) thro
 3. `require_orbit_auth` — centralized gate: redirects `/apps/pulsar/login*` to `/master/auth/login*`, audits login `POST`s via `login_logs`, enforces SuperAdmin + non-impersonation on `/tools/polaris/` & `/tools/klyro/` UI (allowing public LLM API / short links / `klyro_` API keys), bridges `/tools/veyra/` SSO or API/session pass-through, enforces per-app RBAC (`access::resolve_access`) on `/apps/*` SPAs & APIs, and exempts public ingest endpoints (e.g. `/apps/venus/api/{send,batch,record,config,heartbeat}`)
 4. Sub-routers (`orbit_api`, `orbit_tool_{veyra,polaris,klyro}`, `mercury`, `pulsar`, `saturn::api_router`, `saturn::spa_router`, `venus_router`)
 
-Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/architectures/`](docs/architectures/) before structural changes. Keep Orbit changes separate from sibling standalone repos (`axiom/polaris`, `axiom/veyra`, etc.).
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](docs/architectures/), and [`docs/architectures/05.APPS-AND-TOOLS.md`](docs/architectures/05.APPS-AND-TOOLS.md) before structural changes. Keep Orbit changes separate from sibling standalone repos (`axiom/polaris`, `axiom/veyra`, etc.).
 
 ## Non-negotiables
 

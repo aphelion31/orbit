@@ -8,6 +8,7 @@ Short index and invariants for Orbit `v2.8.0`. Detailed docs live under [`archit
 | [02.STRUCTURE-PROJECT.md](architectures/02.STRUCTURE-PROJECT.md) | 8-crate layout, crate versions, 6 `db_orbit_*` + `db_veyra` DB topology, env vars & scripts |
 | [03.BRIDGE-COMPAT.md](architectures/03.BRIDGE-COMPAT.md) | `/api/v1/orbit/*` bridge, 1x SSO, Polaris/Veyra/Klyro flows, Venus default telemetry & Argon2id |
 | [04.DEPLOY.md](architectures/04.DEPLOY.md) | Docker Compose stack, macOS `cargo zigbuild` -> VPS deploy flow, Cloudflare CDN notes, CLI & backups |
+| [05.APPS-AND-TOOLS.md](architectures/05.APPS-AND-TOOLS.md) | Per-app & per-tool module maps, routes, auth/SSO flows, DBs & pitfalls (Hub, Pulsar, Saturn, Mercury, Venus, Klyro, Polaris, Veyra) |
 
 Git & PR process docs live in [`github/`](github/):
 
