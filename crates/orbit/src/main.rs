@@ -448,9 +448,13 @@ async fn require_orbit_auth(
         && !matches!(
             path.as_str(),
             "/apps/venus/api/send"
+                | "/apps/venus/api/batch"
+                | "/apps/venus/api/record"
                 | "/apps/venus/api/config"
                 | "/apps/venus/api/heartbeat"
                 | "/venus/api/send"
+                | "/venus/api/batch"
+                | "/venus/api/record"
                 | "/venus/api/config"
                 | "/venus/api/heartbeat"
         )
