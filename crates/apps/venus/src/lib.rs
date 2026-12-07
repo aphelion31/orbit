@@ -321,5 +321,8 @@ mod tests {
         assert!(!rendered.contains("__COLLECT_API_ENDPOINT__"));
         assert!(rendered.contains("https://orbit.circleit.dev"));
         assert!(rendered.contains("/venus/api/send"));
+        assert!(rendered.contains("performance\")!==L"));
+        assert!(rendered.contains("errors\")!==L"));
+        assert!(rendered.contains("/api/record"));
     }
 }
