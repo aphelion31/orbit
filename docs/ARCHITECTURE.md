@@ -1,13 +1,13 @@
 # Architecture
 
-Short index. Details live under [`architectures/`](architectures/) and workflow rules under [`github/`](github/):
+Short index and invariants for Orbit `v2.8.0`. Detailed docs live under [`architectures/`](architectures/) and workflow rules under [`github/`](github/):
 
 | Doc | Covers |
 | --- | --- |
-| [01.OVERVIEW.md](architectures/01.OVERVIEW.md) | Unified Pulsar + Saturn stack, request routing, in-process bus, limits |
-| [02.STRUCTURE-PROJECT.md](architectures/02.STRUCTURE-PROJECT.md) | Workspace crates, SPA bundles, env vars, scripts, test tools |
-| [03.BRIDGE-COMPAT.md](architectures/03.BRIDGE-COMPAT.md) | Orbit bridge endpoints, 1x SSO, attachments, Argon2id + legacy auth, DB compatibility |
-| [04.DEPLOY.md](architectures/04.DEPLOY.md) | Docker Compose packaging, bare-metal `--release` run, seeding, backups |
+| [01.OVERVIEW.md](architectures/01.OVERVIEW.md) | Embedded vs proxied platform matrix, middleware/auth pipeline, `InternalEvent` bridge & limits |
+| [02.STRUCTURE-PROJECT.md](architectures/02.STRUCTURE-PROJECT.md) | 8-crate layout, crate versions, 6 `db_orbit_*` + `db_veyra` DB topology, env vars & scripts |
+| [03.BRIDGE-COMPAT.md](architectures/03.BRIDGE-COMPAT.md) | `/api/v1/orbit/*` bridge, 1x SSO, Polaris/Veyra/Klyro flows, Venus default telemetry & Argon2id |
+| [04.DEPLOY.md](architectures/04.DEPLOY.md) | Docker Compose stack, macOS `cargo zigbuild` -> VPS deploy flow, Cloudflare CDN notes, CLI & backups |
 
 Git & PR process docs live in [`github/`](github/):
 
@@ -21,26 +21,68 @@ Git & PR process docs live in [`github/`](github/):
 
 - **Account isolation in Pulsar:** every account route enforces `require_account` and filters by `account_id`.
 - **Workspace/project isolation in Saturn:** every route enforces `require_workspace` / `require_project` and `deleted_at IS NULL`.
+- **SuperAdmin & non-impersonation on internal Tools:** `/tools/polaris/` UI/management and `/tools/klyro/` UI require `is_superadmin && !impersonating`; public Polaris LLM routes (`/v1/*`, `/api/v1/*`) stream directly without injecting an admin JWT.
+- **Public telemetry exemptions for Venus:** `/apps/venus/api/{send,batch,record,config,heartbeat}` (and `/venus/api/*` aliases) bypass browser session checks so tracked sites can report analytics, CWV, errors, and heatmaps.
+- **Saturn CDN cache-bust namespace:** Saturn web bundle assets stay under `/apps/saturn/assets/` with bumped hashed manifests (`manifest-*.js`) because `/assets/*` carries 1-year immutable Cloudflare/Nginx caching.
 - **Bound SQL parameters everywhere:** always `.bind(...)`, never format request input into SQL.
 - **Argon2id with seamless migration:** hash new credentials with Argon2id (`m=19456,t=2,p=1`); verify legacy `bcrypt` / Django `pbkdf2_sha256` and upgrade on login.
-- **Preserve app brand identities:** keep Pulsar (`#3B7AF5`), Saturn (`#C96E32`), Mercury (`#17859C`), Venus (`#C89228`), and Orbit Hub (`#2E9B78`) visual identities and schemas cleanly isolated inside Orbit.
+- **Preserve app brand identities:** keep Orbit Hub (`#2E9B78`), Pulsar (`#3B7AF5`), Saturn (`#C96E32`), Mercury (`#17859C`), Venus (`#C89228`), Klyro (`#D93860`), Polaris (`#DC4E62`), and Veyra (`#4A3B8F`) visual identities and schemas cleanly isolated.
 
-## Request flow
+## System Topology & Request Flow
 
 ```mermaid
-flowchart LR
-    B[Browser :3000] -->|"/pulsar/* , /api/v1/* , /cable , /sdk.js"| P["Pulsar Engine (CS Desk)"]
-    B -->|"/saturn/* , /god-mode/* , /spaces/* , /api/workspaces/*"| S["Saturn Engine (Backlog)"]
-    B -->|"/mercury/* , /api/v1/mercury/*"| M["Mercury Webmail (Pure-Rust Fluent-2 + Stalwart JMAP)"]
-    B -->|"/venus/* , /venus/api/* , /venus/script.js"| V["Venus Analytics (Umami Rust Engine)"]
-    B -->|"/api/v1/orbit/* (1x SSO + CS->Backlog + DBs)"| O["Orbit In-Process Bridge"]
-    O -->|"InternalEvent bus (state change -> private note)"| P
-    P -->|sqlx| PDB[(db_orbit_pulsar + pgvector)]
-    S -->|sqlx| SDB[(db_orbit_saturn)]
-    M -->|"PostgreSQL + AES-256-GCM vault"| MDB[(db_orbit_mercury)]
-    V -->|sqlx| VDB[(db_orbit_venus + pgcrypto)]
-    O -->|pools| PDB
-    O -->|pools| SDB
-    O -->|stats pool| MDB
-    O -->|pools + SSO| VDB
+flowchart TB
+    Browser["Browser · orbit.circleit.dev"] -->|"HTTPS / WSS"| Nginx["orbit-nginx (:80)"]
+    ShortHost["Short Links · go.circleit.dev"] -->|"Host header"| Nginx
+    LLMClient["CLI / SDK · /tools/polaris/v1/*"] -->|"Bearer NINEROUTER_KEY"| Nginx
+
+    Nginx -->|"Static assets + /cable + /live/ WS"| Axum["orbit-axum (:3000)"]
+
+    subgraph Middleware["Orbit Middleware Stack (crates/orbit/src/main.rs)"]
+        direction LR
+        KlyroHost["klyro_short_domain_dispatch"] --> AuthGate["require_orbit_auth"]
+    end
+
+    Axum --> Middleware
+
+    AuthGate -->|"/master/* , /api/v1/orbit/*"| Hub["Orbit Hub + Bridge + 1x SSO"]
+    AuthGate -->|"/apps/pulsar/* , /api/v1/*"| Pulsar["Pulsar CS Engine"]
+    AuthGate -->|"/apps/saturn/* , /god-mode/* , /spaces/*"| Saturn["Saturn Backlog Engine"]
+    AuthGate -->|"/apps/mercury/* , /api/v1/mercury/* , /jmap/*"| Mercury["Mercury JMAP Webmail"]
+    AuthGate -->|"/apps/venus/* , /apps/venus/script.js"| Venus["Venus Analytics Engine"]
+    AuthGate -->|"/tools/klyro/* , /tools/klyro/api/*"| Klyro["Klyro Short-Link Engine"]
+    AuthGate -->|"/tools/polaris/* + HS256 auth_token"| PolarisProxy["orbit-tool-polaris Proxy"]
+    AuthGate -->|"/tools/veyra/* + SSO ticket"| VeyraProxy["orbit-tool-veyra Proxy"]
+
+    Hub -->|"InternalEvent broadcast -> private note"| Pulsar
+    Mercury -->|"JMAP HTTP :8080"| Stalwart["orbit-mercury (Stalwart v0.16)"]
+    Klyro -->|"Geo lookup :8080"| VeyraSidecar["veyra-axum (:8080 · axiom/veyra)"]
+    VeyraProxy -->|"HTTP + x-orbit-superadmin"| VeyraSidecar
+    PolarisProxy -->|"HTTP / SSE + auth_token or API Key"| PolarisSidecar["polaris (:20127 · axiom/polaris)"]
+
+    subgraph OrbitPG["orbit-postgres (pgvector/pgvector:pg17)"]
+        direction TB
+        PDB[("db_orbit_pulsar + vector")]
+        SDB[("db_orbit_saturn")]
+        MDB[("db_orbit_mercury")]
+        VDB[("db_orbit_venus")]
+        KDB[("db_orbit_klyro")]
+        PLDB[("db_orbit_polaris")]
+    end
+
+    subgraph VeyraStore["Standalone Veyra Storage"]
+        direction TB
+        VeyraPG[("veyra-postgres · db_veyra")]
+        MMDB[("6/6 MMDB GeoIP/ASN/Proxy RAM")]
+    end
+
+    Pulsar -->|sqlx| PDB
+    Saturn -->|sqlx| SDB
+    Stalwart -->|PG store| MDB
+    Venus -->|sqlx| VDB
+    Klyro -->|sqlx| KDB
+    Hub -->|"pools + DB health probe"| OrbitPG
+    PolarisSidecar -->|sqlx| PLDB
+    VeyraSidecar -->|sqlx| VeyraPG
+    VeyraSidecar -->|mmap| MMDB
 ```
