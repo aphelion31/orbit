@@ -101,7 +101,7 @@ fn js_response(body: impl Into<axum::body::Body>) -> Response {
         HeaderValue::from_static("application/javascript; charset=utf-8"),
     );
     resp.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=3600"));
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=300"));
     resp
 }
 

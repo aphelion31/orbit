@@ -165,9 +165,9 @@ def reapply_saturn_web_patches() -> None:
         r"\(0,\3\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
         r"children:\(0,\3\.jsx\)\([^,]+,\{\}\)\}\)|return\(0,([A-Za-z0-9_$]+)\.jsx\)\(`div`,\{\}\))\}\)"
     )
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html"))):
+    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html")) + glob.glob(str(ROOT / "web/apps/saturn/web/build/client/index.html"))):
         txt = Path(p).read_text()
-        new_txt = txt.replace('"basename":"/"', '"basename":"/apps/saturn"')
+        new_txt = txt.replace('"basename":"/"', '"basename":"/apps/saturn"').replace('"/assets/', '"/apps/saturn/assets/')
         if 'id="orbit-loader-css"' not in new_txt and "</head>" in new_txt:
             new_txt = new_txt.replace("</head>", orbit_loader_css + "</head>", 1)
         if 'class="orbit-loader"' not in new_txt:
@@ -178,7 +178,14 @@ def reapply_saturn_web_patches() -> None:
             )
         if new_txt != txt:
             Path(p).write_text(new_txt)
-            print(f"✔ re-applied Saturn basename=/saturn + Orbit loader in {Path(p).relative_to(ROOT)}")
+            print(f"✔ re-applied Saturn basename=/apps/saturn + /apps/saturn/assets/ + Orbit loader in {Path(p).relative_to(ROOT)}")
+
+    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/manifest-*.js")) + glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/manifest-*.js"))):
+        txt = Path(p).read_text()
+        new_txt = txt.replace('"/assets/', '"/apps/saturn/assets/')
+        if new_txt != txt:
+            Path(p).write_text(new_txt)
+            print(f"✔ re-applied Saturn /apps/saturn/assets/ prefix in {Path(p).relative_to(ROOT)}")
 
     patched_401 = 0
     old_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'

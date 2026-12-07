@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:2.7.0
+    image: orbit-axum:2.8.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -76,8 +76,8 @@ services:
       VEYRA_DB_NAME: ${VEYRA_DB_NAME:-db_veyra}
       POLARIS_BASE_URL: ${POLARIS_BASE_URL:-}
       POLARIS_JWT_SECRET: ${POLARIS_JWT_SECRET:-}
-      POLARIS_DB_PATH: ${POLARIS_DB_PATH:-}
-      POLARIS_VERSION: ${POLARIS_VERSION:-0.3.0}
+      POLARIS_DATABASE_URL: ${POLARIS_DATABASE_URL:-}
+      POLARIS_VERSION: ${POLARIS_VERSION:-1.0.0}
       MERCURY_JMAP_URL: http://mercury:8080
       PULSAR_STORAGE_DIR: /data/storage/pulsar
       SATURN_STORAGE_DIR: /data/storage/saturn
@@ -107,7 +107,7 @@ services:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:2.7.0
+    image: orbit-mercury:2.8.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -146,7 +146,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:2.7.0
+    image: orbit-nginx:2.8.0
     pull_policy: build
     restart: unless-stopped
     init: true

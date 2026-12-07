@@ -174,8 +174,10 @@ MASTER_HTML=$(curl -sf -b "$JAR" "$BASE/master/")
 [[ "$MASTER_HTML" == *'data-db-key="pulsar"'* ]] || fail "Authenticated GET /master/ missing inline pulsar db strip"
 [[ "$MASTER_HTML" == *'data-tool-db="veyra"'* ]] || fail "Authenticated GET /master/ missing inline veyra db strip"
 [[ "$MASTER_HTML" == *'data-tool-db="polaris"'* ]] || fail "Authenticated GET /master/ missing inline polaris db strip"
-curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/veyra-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/veyra-mark.svg failed"
-curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/polaris-mark.svg" | grep -qi "<svg" || fail "GET /api/v1/orbit/tools/polaris-mark.svg failed"
+VEYRA_SVG=$(curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/veyra-mark.svg") || fail "GET /api/v1/orbit/tools/veyra-mark.svg failed"
+[[ "$VEYRA_SVG" == *"<svg"* ]] || fail "GET /api/v1/orbit/tools/veyra-mark.svg missing <svg"
+POLARIS_SVG=$(curl -sf -b "$JAR" "$BASE/api/v1/orbit/tools/polaris-mark.svg") || fail "GET /api/v1/orbit/tools/polaris-mark.svg failed"
+[[ "$POLARIS_SVG" == *"<svg"* ]] || fail "GET /api/v1/orbit/tools/polaris-mark.svg missing <svg"
 curl -sf -b "$JAR" "$BASE/api/v1/orbit/auth/me" | python3 -c '
 import sys, json
 d = json.load(sys.stdin)

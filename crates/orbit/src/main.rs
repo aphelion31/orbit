@@ -448,9 +448,13 @@ async fn require_orbit_auth(
         && !matches!(
             path.as_str(),
             "/apps/venus/api/send"
+                | "/apps/venus/api/batch"
+                | "/apps/venus/api/record"
                 | "/apps/venus/api/config"
                 | "/apps/venus/api/heartbeat"
                 | "/venus/api/send"
+                | "/venus/api/batch"
+                | "/venus/api/record"
                 | "/venus/api/config"
                 | "/venus/api/heartbeat"
         )
@@ -754,6 +758,7 @@ async fn main() -> anyhow::Result<()> {
             mercury = %db_targets.meta.mercury_name,
             venus = %db_targets.meta.venus_name,
             klyro = %db_targets.meta.klyro_name,
+            polaris = %db_targets.meta.polaris_name,
             "orbit databases initialized"
         );
         return Ok(());
