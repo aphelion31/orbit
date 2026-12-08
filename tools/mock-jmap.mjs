@@ -11,12 +11,12 @@ function makeRichReleaseHtml() {
   <div style="max-width:680px;margin:0 auto;padding:24px 28px;">
     <div style="border-left:4px solid #17859C;padding:12px 16px;background:#f0fdfa;border-radius:0 8px 8px 0;margin-bottom:20px;">
       <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#0f766e;">Orbit Platform Release Summary</div>
-      <h1 style="margin:6px 0 4px;font-size:20px;color:#0f172a;">Orbit v1.18.0 Deployed &amp; Verified</h1>
-      <div style="font-size:13px;color:#475569;">Unified Hub Ephemeris · Per-App Themes · Mercury Full-Height Reader · Venus Analytics</div>
+      <h1 style="margin:6px 0 4px;font-size:20px;color:#0f172a;">Orbit v2.8.0 Deployed &amp; Verified</h1>
+      <div style="font-size:13px;color:#475569;">Unified Hub Ephemeris · Per-App Themes · Mercury Full-Height Reader · Venus Analytics · Klyro Links</div>
     </div>
 
     <p style="margin:0 0 16px;font-size:14px;">
-      Tim engineering telah menyelesaikan sinkronisasi empat database terisolasi (<strong>db_orbit_pulsar</strong>, <strong>db_orbit_saturn</strong>, <strong>db_orbit_mercury</strong>, <strong>db_orbit_venus</strong>) dalam satu binary Rust.
+      Tim engineering telah menyelesaikan sinkronisasi enam database terisolasi (<strong>db_orbit_pulsar</strong>, <strong>db_orbit_saturn</strong>, <strong>db_orbit_mercury</strong>, <strong>db_orbit_venus</strong>, <strong>db_orbit_klyro</strong>, <strong>db_orbit_polaris</strong>) dalam platform Orbit.
     </p>
 
     <table style="width:100%;border-collapse:collapse;margin:16px 0 22px;font-size:13px;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
@@ -34,24 +34,29 @@ function makeRichReleaseHtml() {
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#047857;font-weight:600;">Healthy · Ephemeris OK</td>
         </tr>
         <tr>
-          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Pulsar</strong> (<code>/pulsar/</code>)</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Pulsar</strong> (<code>/apps/pulsar/</code>)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;">Pulsar Cobalt (#3B7AF5)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#047857;font-weight:600;">Healthy · CS-to-Backlog</td>
         </tr>
         <tr>
-          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Saturn</strong> (<code>/saturn/</code>)</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Saturn</strong> (<code>/apps/saturn/</code>)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;">Saturn Terracotta (#C96E32)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#047857;font-weight:600;">Healthy · 1x SSO Synced</td>
         </tr>
         <tr>
-          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Mercury</strong> (<code>/mercury/</code>)</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Mercury</strong> (<code>/apps/mercury/</code>)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;">Mercury Teal (#17859C)</td>
           <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#047857;font-weight:600;">Healthy · Fluent-2 + JMAP</td>
         </tr>
         <tr>
-          <td style="padding:9px 12px;"><strong>Venus</strong> (<code>/venus/</code>)</td>
-          <td style="padding:9px 12px;">Venus Gold (#C89228)</td>
-          <td style="padding:9px 12px;color:#047857;font-weight:600;">Healthy · Real-Time Rust</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;"><strong>Venus</strong> (<code>/apps/venus/</code>)</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;">Venus Gold (#C89228)</td>
+          <td style="padding:9px 12px;border-bottom:1px solid #f1f5f9;color:#047857;font-weight:600;">Healthy · Real-Time Rust</td>
+        </tr>
+        <tr>
+          <td style="padding:9px 12px;"><strong>Klyro</strong> (<code>/tools/klyro/</code>)</td>
+          <td style="padding:9px 12px;">Klyro Crimson (#D93860)</td>
+          <td style="padding:9px 12px;color:#047857;font-weight:600;">Healthy · go.circleit.dev</td>
         </tr>
       </tbody>
     </table>
@@ -95,8 +100,8 @@ function createSeedStore() {
 
   const richHtml = makeRichReleaseHtml();
   const richText =
-    "Orbit v1.18.0 Deployed & Verified\n\n" +
-    "Tim engineering telah menyelesaikan sinkronisasi empat database terisolasi (db_orbit_pulsar, db_orbit_saturn, db_orbit_mercury, db_orbit_venus).\n" +
+    "Orbit v2.8.0 Deployed & Verified\n\n" +
+    "Tim engineering telah menyelesaikan sinkronisasi enam database terisolasi (db_orbit_pulsar, db_orbit_saturn, db_orbit_mercury, db_orbit_venus, db_orbit_klyro, db_orbit_polaris).\n" +
     "Checklist: Verifikasi penuh auto-height iframe reader di Mercury Mail tanpa terpotong.";
 
   const adminEmails = [
@@ -105,17 +110,17 @@ function createSeedStore() {
       threadId: "th_a_1",
       mailboxIds: { mb_a_inbox: true },
       keywords: { $seen: true, $pinned: true, "$cat:release": true },
-      subject: "Orbit v1.18.0 Release Notes & Checkout Incident Summary",
+      subject: "Orbit v2.8.0 Release Notes & Checkout Incident Summary",
       from: [{ name: "Engineering Bot", email: "releases@orbit.local" }],
       to: [{ name: "Orbit Admin", email: "admin@orbit.local" }],
       cc: [],
       bcc: [],
       replyTo: [],
-      receivedAt: "2026-12-04T09:30:00Z",
-      preview: "Orbit v1.18.0 Deployed & Verified — Unified Hub Ephemeris, Per-App Themes, Mercury Full-Height Reader & Venus Analytics.",
+      receivedAt: "2026-12-08T09:30:00Z",
+      preview: "Orbit v2.8.0 Deployed & Verified — Unified Hub Ephemeris, Per-App Themes, Mercury Full-Height Reader, Venus Analytics & Klyro Links.",
       size: 18420,
       hasAttachment: true,
-      messageId: ["<rel-1180@orbit.local>"],
+      messageId: ["<rel-280@orbit.local>"],
       inReplyTo: [],
       references: [],
       html: richHtml,
@@ -123,7 +128,7 @@ function createSeedStore() {
       attachments: [
         {
           blobId: "blob_rel_118",
-          name: "orbit-v1.18-report.pdf",
+          name: "orbit-v2.8-report.pdf",
           type: "application/pdf",
           size: 253952,
         },
@@ -131,7 +136,7 @@ function createSeedStore() {
       headers: [
         { name: "From", value: "Engineering Bot <releases@orbit.local>" },
         { name: "To", value: "Orbit Admin <admin@orbit.local>" },
-        { name: "Subject", value: "Orbit v1.18.0 Release Notes & Checkout Incident Summary" },
+        { name: "Subject", value: "Orbit v2.8.0 Release Notes & Checkout Incident Summary" },
       ],
     },
     {

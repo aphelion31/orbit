@@ -11,6 +11,8 @@ P_DB="db_orbit_pulsar_demo_$$"
 S_DB="db_orbit_saturn_demo_$$"
 M_DB="db_orbit_mercury_demo_$$"
 V_DB="db_orbit_venus_demo_$$"
+K_DB="db_orbit_klyro_demo_$$"
+PL_DB="db_orbit_polaris_demo_$$"
 PG_BASE="${PG_BASE:-postgres://localhost}"
 ORBIT_BIN="${ORBIT_BIN:-}"
 OUT_DIR="${OUT_DIR:-/tmp/orbit-readme-assets}"
@@ -34,6 +36,8 @@ cleanup() {
   dropdb --if-exists "$S_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$M_DB" >/dev/null 2>&1 || true
   dropdb --if-exists "$V_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$K_DB" >/dev/null 2>&1 || true
+  dropdb --if-exists "$PL_DB" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -42,20 +46,27 @@ createdb "$P_DB"
 createdb "$S_DB"
 createdb "$M_DB"
 createdb "$V_DB"
+createdb "$K_DB"
+createdb "$PL_DB"
 
 export PULSAR_DATABASE_URL="${PG_BASE}/${P_DB}"
 export SATURN_DATABASE_URL="${PG_BASE}/${S_DB}"
 export MERCURY_DATABASE_URL="${PG_BASE}/${M_DB}"
 export VENUS_DATABASE_URL="${PG_BASE}/${V_DB}"
+export KLYRO_DATABASE_URL="${PG_BASE}/${K_DB}"
+export POLARIS_DATABASE_URL="${PG_BASE}/${PL_DB}"
 export FRONTEND_URL="$BASE"
 export WEB_URL="$BASE"
 export BIND="127.0.0.1:${PORT}"
 export SECRET_KEY="orbit-demo-secret-key"
 export SECRET_KEY_BASE="orbit-demo-secret-key-base"
-export PULSAR_WEB_DIR="$ROOT/web/pulsar/build/client"
-export SATURN_WEB_DIR="$ROOT/web/saturn"
-export VENUS_WEB_DIR="$ROOT/web/venus/build/client"
-export VENUS_COLLECT_API_ENDPOINT="/venus/api/send"
+export PULSAR_WEB_DIR="$ROOT/web/apps/pulsar/build/client"
+export SATURN_WEB_DIR="$ROOT/web/apps/saturn"
+export VENUS_WEB_DIR="$ROOT/web/apps/venus/build/client"
+export VENUS_COLLECT_API_ENDPOINT="/apps/venus/api/send"
+export KLYRO_WEB_DIR="$ROOT/web/tools/klyro/build/client"
+export KLYRO_DEFAULT_DOMAIN="go.circleit.dev"
+export KLYRO_SHORT_DOMAINS="go.circleit.dev"
 export PULSAR_STORAGE_DIR="$ROOT/storage/pulsar_demo"
 export SATURN_STORAGE_DIR="$ROOT/storage/saturn_demo"
 export WA_WEB_DISABLE_CONNECT=1
@@ -88,7 +99,7 @@ for _ in $(seq 1 60); do
   sleep 0.25
 done
 
-BASE="$BASE" VENUS_DATABASE_URL="$VENUS_DATABASE_URL" RAW_DIR="$RAW_DIR" node "$ROOT/tools/record-demo.mjs" || {
+BASE="$BASE" VENUS_DATABASE_URL="$VENUS_DATABASE_URL" KLYRO_DATABASE_URL="$KLYRO_DATABASE_URL" RAW_DIR="$RAW_DIR" node "$ROOT/tools/record-demo.mjs" || {
   echo "--- orbit log ---" >&2
   cat "$LOG" >&2 || true
   echo "--- mock jmap log ---" >&2
@@ -146,6 +157,7 @@ render_pair "$RAW_DIR/frames-pulsar.txt" "pulsar-demo"
 render_pair "$RAW_DIR/frames-saturn.txt" "saturn-demo"
 render_pair "$RAW_DIR/frames-mercury.txt" "mercury-demo"
 render_pair "$RAW_DIR/frames-venus.txt" "venus-demo"
+render_pair "$RAW_DIR/frames-klyro.txt" "klyro-demo"
 render_pair "$RAW_DIR/frames-all.txt" "orbit-demo"
 
 echo "✔ All rendered demo assets:"

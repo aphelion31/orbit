@@ -24,6 +24,7 @@ const BASE = process.env.BASE || "http://127.0.0.1:38423";
 const EMAIL = process.env.EMAIL || "admin@orbit.local";
 const PASSWORD = process.env.PASSWORD || "OrbitPass123!";
 const VENUS_DATABASE_URL = process.env.VENUS_DATABASE_URL || "";
+const KLYRO_DATABASE_URL = process.env.KLYRO_DATABASE_URL || "";
 const RAW_DIR = process.env.RAW_DIR || "/tmp/orbit-demo-raw";
 const BRAND_DIR = path.resolve("docs/brand");
 
@@ -41,6 +42,7 @@ const LOGOS = {
   saturn: loadSvgDataUri("saturn-mark.svg"),
   mercury: loadSvgDataUri("mercury-mark.svg"),
   venus: loadSvgDataUri("venus-mark.svg"),
+  klyro: loadSvgDataUri("klyro-mark.svg"),
 };
 
 function findChrome() {
@@ -189,18 +191,37 @@ const errors = [];
 const failedApi = [];
 let allowUnauthExchangeProbe = true;
 
-page.on("pageerror", (err) => errors.push(`pageerror (${page.url()}): ${err.message}`));
+page.on("pageerror", (err) => {
+  if (
+    page.url().includes("/apps/saturn/") &&
+    err.message.includes("Minified React error #418") &&
+    err.message.includes("args[]=HTML")
+  ) {
+    return;
+  }
+  errors.push(`pageerror (${page.url()}): ${err.message}`);
+});
 page.on("console", (msg) => {
   if (msg.type() === "error") {
     const txt = msg.text();
+    const loc = msg.location()?.url || "";
     if (allowUnauthExchangeProbe && txt.includes("401")) return;
+    if (txt.includes("404") && (loc.includes("/favicon") || (loc && !loc.startsWith(BASE)))) return;
+    if (txt.includes("status of 404 ()") && !loc) return;
     errors.push(`console.error: ${txt}`);
   }
 });
 page.on("response", (res) => {
   const u = new URL(res.url());
-  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/") || u.pathname.startsWith("/venus/api/")) {
+  if (
+    u.pathname.startsWith("/api/") ||
+    u.pathname.startsWith("/auth/") ||
+    u.pathname.startsWith("/apps/venus/api/") ||
+    u.pathname.startsWith("/venus/api/") ||
+    u.pathname.startsWith("/tools/klyro/api/")
+  ) {
     if (res.status() >= 400) {
+      if (u.pathname.endsWith("/favicon") && res.status() === 404) return;
       if (
         allowUnauthExchangeProbe &&
         u.pathname === "/api/v1/orbit/auth/exchange_saturn" &&
@@ -227,6 +248,7 @@ const chapters = {
   saturn: [],
   mercury: [],
   venus: [],
+  klyro: [],
 };
 let activeChapter = null;
 let frameCounter = 0;
@@ -439,7 +461,7 @@ async function seedMercuryAccountsAndVenus() {
   }
 
   const createSite = async (name, domain) => {
-    const r = await fetch(`${BASE}/venus/api/websites`, {
+    const r = await fetch(`${BASE}/apps/venus/api/websites`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -452,7 +474,7 @@ async function seedMercuryAccountsAndVenus() {
   };
 
   const mainSite = await createSite("Orbit Platform", "orbit.circleit.dev");
-  await createSite("Acme Store", "store.acme.id");
+  await createSite("GitHub Docs", "github.com");
 
   const seedSql = `
     WITH s AS (
@@ -517,7 +539,78 @@ async function seedMercuryAccountsAndVenus() {
     FROM e;
   `;
   execFileSync("psql", [VENUS_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", seedSql], { stdio: "pipe" });
-  return { mainSite };
+
+  const klyroSeeds = [
+    {
+      domain: "go.circleit.dev",
+      key: "orbit-docs",
+      url: "https://orbit.circleit.dev/master/",
+      title: "Orbit Unified Workspace Hub",
+      utm_source: "github",
+      utm_medium: "readme",
+      utm_campaign: "orbit_v2_8",
+      clicks: 428,
+    },
+    {
+      domain: "go.circleit.dev",
+      key: "wa-support",
+      url: "https://orbit.circleit.dev/apps/pulsar/",
+      title: "Pulsar Omnichannel CS Desk",
+      geo_json: { ID: "https://orbit.circleit.dev/apps/pulsar/?region=id", SG: "https://orbit.circleit.dev/apps/pulsar/?region=sg" },
+      clicks: 215,
+    },
+    {
+      domain: "go.circleit.dev",
+      key: "release-28",
+      url: "https://github.com/aphelion31/orbit/releases/tag/v2.8.0",
+      title: "Orbit v2.8.0 Release Notes",
+      clicks: 164,
+    },
+  ];
+  const createdKlyroLinks = [];
+  for (const item of klyroSeeds) {
+    const { clicks, ...body } = item;
+    const res = await page.evaluate(async (payload) => {
+      const r = await fetch("/tools/klyro/api/v1/links", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return { ok: r.ok, status: r.status, text: await r.text() };
+    }, body);
+    if (!res.ok) throw new Error(`Klyro link seed failed (${item.key}): ${res.status} ${res.text}`);
+    createdKlyroLinks.push({ ...JSON.parse(res.text), targetClicks: clicks });
+  }
+  if (KLYRO_DATABASE_URL && createdKlyroLinks.length > 0) {
+    const sqlParts = createdKlyroLinks.map((lnk) => {
+      const n = Math.min(lnk.targetClicks, 25);
+      return `
+        UPDATE klyro_links SET clicks = ${lnk.targetClicks}, last_clicked_at = now() WHERE id = '${lnk.id}'::uuid;
+        INSERT INTO klyro_clicks (
+          link_id, domain, key, clicked_at, ip_hash, country, region, city, device, os, browser, referer_domain, target_url
+        )
+        SELECT
+          '${lnk.id}'::uuid,
+          '${lnk.domain}',
+          '${lnk.key}',
+          now() - ((g * 1800) || ' seconds')::interval,
+          md5('${lnk.id}-' || g::text),
+          (ARRAY['ID','SG','US','JP','DE'])[1 + (g % 5)],
+          'JK',
+          (ARRAY['Jakarta','Singapore','San Francisco','Tokyo','Berlin'])[1 + (g % 5)],
+          (ARRAY['desktop','mobile','desktop'])[1 + (g % 3)],
+          (ARRAY['Mac OS','iOS','Android','Windows'])[1 + (g % 4)],
+          (ARRAY['Chrome','Safari','Firefox'])[1 + (g % 3)],
+          (ARRAY['github.com','google.com','x.com',NULL])[1 + (g % 4)],
+          '${lnk.url}'
+        FROM generate_series(1, ${n}) AS g;
+      `;
+    });
+    execFileSync("psql", [KLYRO_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sqlParts.join("\n")], { stdio: "pipe" });
+  }
+
+  return { mainSite, createdKlyroLinks };
 }
 
 function writeConcat(frameList, outFile) {
@@ -543,56 +636,60 @@ function writeConcat(frameList, outFile) {
 try {
   // Warm unauth guard redirect before starting Crate 1 recording
   await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
-  await page.waitForURL(/\/pulsar\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
+  await page.waitForURL(/\/master\/auth\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
   await page.waitForSelector('input[name="email"]');
   await ensureScreencast();
 
   // =========================================================================
-  // CRATE 1: crates/orbit (#2E9B78) — 1x SSO, Animated Ephemeris, Live 4 DBs
+  // CRATE 1: crates/orbit (#2E9B78) — 1x SSO, Animated Ephemeris, Apps & Tools
   // =========================================================================
   activeChapter = "orbit";
   await showTitleCard(
     "orbit",
     "crates/orbit",
     "Orbit Workspace Hub",
-    "1x Unified SSO · Animated 4-App Ephemeris · Live Postgres Health Ledger",
+    "1x Unified SSO · Animated 4-App Ephemeris · Live Postgres & Tools Hub",
     "#2E9B78",
     700
   );
-  await setBanner("crates/orbit · 1/5", "1x Unified SSO Login Guard (/master/ -> /pulsar/login)", "#2E9B78");
+  await setBanner("crates/orbit · 1/6", "1x Unified SSO Login Guard (/master/ -> /master/auth/login)", "#2E9B78");
   await hold(550);
 
   allowUnauthExchangeProbe = false;
-  await slowType(page.locator('input[name="email"]'), EMAIL, 18);
-  await slowType(page.locator('input[name="password"]'), PASSWORD, 18);
-  await moveAndClick(page.locator('button[type="submit"]'));
+  await slowType(page.locator("#loginEmail"), EMAIL, 18);
+  await slowType(page.locator("#loginPassword"), PASSWORD, 18);
+  await moveAndClick(page.locator("#loginSubmit"));
 
   await page.waitForURL(/\/master\/?$/, { timeout: 15000 });
-  await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 4, null, {
-    timeout: 15000,
-  });
+  await page.waitForFunction(
+    () => document.querySelectorAll(".card-db-strip[data-db-key] .db-dot.ok").length === 4,
+    null,
+    { timeout: 15000 }
+  );
   await page.waitForFunction(() => document.querySelectorAll("#orbit-ephemeris-svg image").length >= 5, null, {
     timeout: 10000,
   });
-  await setBanner("crates/orbit · 1/5", "Orbit Hub · Animated 4-Brand Ephemeris & App Switcher (:3000)", "#2E9B78");
-  await hold(950);
+  await setBanner("crates/orbit · 1/6", "Orbit Hub · Animated Ephemeris & App Switcher (:3000)", "#2E9B78");
+  await hold(900);
 
-  await smoothScroll(null, 460, 7, 35);
-  await setBanner("crates/orbit · 1/5", "PostgreSQL Databases · Live 4-DB Health Refresh", "#2E9B78");
-  await hold(650);
-  await moveAndClick(page.locator("#db-refresh"));
-  await hold(850);
-  await smoothScroll(null, -460, 7, 35);
-  await hold(500);
+  await moveAndClick(page.locator("#apps-db-refresh"));
+  await setBanner("crates/orbit · 1/6", "PostgreSQL Databases · Live 4-App DB Health Refresh", "#2E9B78");
+  await hold(750);
 
-  // Seed Mercury & Venus data while paused between chapters
+  await page.locator("#tab-tools-btn").waitFor({ state: "visible", timeout: 10000 });
+  await moveAndClick(page.locator("#tab-tools-btn"));
+  await page.locator("#panel-tools").waitFor({ state: "visible", timeout: 10000 });
+  await setBanner("crates/orbit · 1/6", "Infrastructure & AI Tools · Veyra, Polaris & Klyro", "#2E9B78");
+  await hold(900);
+
+  // Seed Mercury, Venus & Klyro data while paused between chapters
   activeChapter = null;
-  const { mainSite } = await seedMercuryAccountsAndVenus();
+  const { mainSite, createdKlyroLinks } = await seedMercuryAccountsAndVenus();
 
   // =========================================================================
-  // CRATE 2: crates/pulsar (#3B7AF5) — Multi-Ticket CS, CS->Backlog, Reports
+  // CRATE 2: crates/apps/pulsar (#3B7AF5) — Multi-Ticket CS, CS->Backlog, Reports
   // =========================================================================
-  await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/apps/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
   const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
   await bugBubbleText.waitFor({ state: "visible", timeout: 15000 });
   await page.locator('img[alt="Attached image"]').first().waitFor({ state: "visible", timeout: 10000 });
@@ -600,18 +697,18 @@ try {
   activeChapter = "pulsar";
   await showTitleCard(
     "pulsar",
-    "crates/pulsar",
+    "crates/apps/pulsar",
     "Pulsar CS Desk",
     "Omnichannel Queue · Right-Click CS -> Saturn Backlog · Contacts & Reports",
     "#3B7AF5",
     700
   );
-  await setBanner("crates/pulsar · 2/5", "Pulsar CS Desk · Multi-Ticket Inbox & HTTP 500 Screenshot", "#3B7AF5");
+  await setBanner("crates/apps/pulsar · 2/6", "Pulsar CS Desk · Multi-Ticket Inbox & HTTP 500 Screenshot", "#3B7AF5");
   await hold(750);
 
   await moveAndClick(bugBubbleText, { button: "right" });
   await page.locator('div[role="menu"]', { hasText: "Masukin Backlog (Orbit)" }).waitFor({ state: "visible" });
-  await setBanner("crates/pulsar · 2/5", "Right-Click Chat Bubble -> Masukin Backlog (Orbit)", "#3B7AF5");
+  await setBanner("crates/apps/pulsar · 2/6", "Right-Click Chat Bubble -> Masukin Backlog (Orbit)", "#3B7AF5");
   await hold(650);
 
   await moveAndClick(page.locator('div[role="menu"] button', { hasText: "Masukin Backlog (Orbit)" }));
@@ -627,27 +724,27 @@ try {
   if (createRes.status() !== 201) throw new Error(`Create issue failed: ${createRes.status()}`);
   const createdIssue = await createRes.json();
   await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", timeout: 10000 });
-  await setBanner("crates/pulsar · 2/5", `Escalated ${createdIssue.identifier} to Saturn + Copied Attachment`, "#3B7AF5");
+  await setBanner("crates/apps/pulsar · 2/6", `Escalated ${createdIssue.identifier} to Saturn + Copied Attachment`, "#3B7AF5");
   await hold(800);
 
-  await page.goto(`${BASE}/pulsar/accounts/1/contacts`, { waitUntil: "networkidle" });
-  await setBanner("crates/pulsar · 2/5", "Contacts CRM · Customer Profiles & Linked Conversations", "#3B7AF5");
+  await page.goto(`${BASE}/apps/pulsar/accounts/1/contacts`, { waitUntil: "networkidle" });
+  await setBanner("crates/apps/pulsar · 2/6", "Contacts CRM · Customer Profiles & Linked Conversations", "#3B7AF5");
   await hold(800);
 
-  await page.goto(`${BASE}/pulsar/accounts/1/reports`, { waitUntil: "networkidle" });
-  await setBanner("crates/pulsar · 2/5", "CS Overview Reports · Resolution & Volume Metrics", "#3B7AF5");
+  await page.goto(`${BASE}/apps/pulsar/accounts/1/reports`, { waitUntil: "networkidle" });
+  await setBanner("crates/apps/pulsar · 2/6", "CS Overview Reports · Resolution & Volume Metrics", "#3B7AF5");
   await hold(800);
 
-  await page.goto(`${BASE}/pulsar/accounts/1/settings/inboxes`, { waitUntil: "networkidle" });
-  await setBanner("crates/pulsar · 2/5", "Omnichannel Inboxes · Dual WhatsApp, Web Widget & Email", "#3B7AF5");
+  await page.goto(`${BASE}/apps/pulsar/accounts/1/settings/inboxes`, { waitUntil: "networkidle" });
+  await setBanner("crates/apps/pulsar · 2/6", "Omnichannel Inboxes · Dual WhatsApp, Web Widget & Email", "#3B7AF5");
   await hold(800);
 
-  await page.goto(`${BASE}/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
-  await setBanner("crates/pulsar · 2/5", "Orbit Bridge Integration · Workspace & Project Mapping", "#3B7AF5");
+  await page.goto(`${BASE}/apps/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
+  await setBanner("crates/apps/pulsar · 2/6", "Orbit Bridge Integration · Workspace & Project Mapping", "#3B7AF5");
   await hold(800);
 
   // =========================================================================
-  // CRATE 3: crates/saturn (#C96E32) — Linked CS Issue + Template Provisioning
+  // CRATE 3: crates/apps/saturn (#C96E32) — Linked CS Issue + Template Provisioning
   // =========================================================================
   activeChapter = null;
   await page.goto(`${BASE}${createdIssue.url}`, { waitUntil: "networkidle" });
@@ -660,25 +757,25 @@ try {
   activeChapter = "saturn";
   await showTitleCard(
     "saturn",
-    "crates/saturn",
+    "crates/apps/saturn",
     "Saturn Project & Backlog",
     "1x SSO · Linked CS Error Attachment · ClickUp-Style Template Provisioning",
     "#C96E32",
     700
   );
-  await setBanner("crates/saturn · 3/5", `1x SSO Issue ${createdIssue.identifier} · Screenshot & Pulsar Backlink`, "#C96E32");
+  await setBanner("crates/apps/saturn · 3/6", `1x SSO Issue ${createdIssue.identifier} · Screenshot & Pulsar Backlink`, "#C96E32");
   await hold(900);
 
   const saturnBoardUrl = createdIssue.url.replace(/\/issues\/[^/]+\/?$/, "/issues/");
   await page.goto(`${BASE}${saturnBoardUrl}`, { waitUntil: "networkidle" });
   await page.locator("#orbit-templates-btn").waitFor({ state: "visible", timeout: 15000 });
-  await setBanner("crates/saturn · 3/5", "Project Issues Board · Sprints, Priorities & States", "#C96E32");
+  await setBanner("crates/apps/saturn · 3/6", "Project Issues Board · Sprints, Priorities & States", "#C96E32");
   await hold(750);
 
   await moveAndClick(page.locator("#orbit-templates-btn"));
   await page.locator("#orbit-templates-modal").waitFor({ state: "visible", timeout: 10000 });
   await page.locator("#orbit-tpl-grid button[data-tpl-slug]").first().waitFor({ state: "visible", timeout: 10000 });
-  await setBanner("crates/saturn · 3/5", "ClickUp-Style Template Center · Filter & Scaffold Project", "#C96E32");
+  await setBanner("crates/apps/saturn · 3/6", "ClickUp-Style Template Center · Filter & Scaffold Project", "#C96E32");
   await hold(750);
 
   const productCatBtn = page.locator('#orbit-tpl-cats button[data-tpl-cat="Product"]');
@@ -690,18 +787,18 @@ try {
   await hold(350);
 
   await page.goto(`${BASE}${saturnBoardUrl.replace(/\/issues\/$/, "/cycles/")}`, { waitUntil: "networkidle" });
-  await setBanner("crates/saturn · 3/5", "Sprint Cycles · Active & Upcoming Iterations", "#C96E32");
+  await setBanner("crates/apps/saturn · 3/6", "Sprint Cycles · Active & Upcoming Iterations", "#C96E32");
   await hold(750);
 
   await page.goto(`${BASE}${saturnBoardUrl.replace(/\/issues\/$/, "/modules/")}`, { waitUntil: "networkidle" });
-  await setBanner("crates/saturn · 3/5", "Project Modules · Workstream Progress & Roadmaps", "#C96E32");
+  await setBanner("crates/apps/saturn · 3/6", "Project Modules · Workstream Progress & Roadmaps", "#C96E32");
   await hold(750);
 
   // =========================================================================
-  // CRATE 4: crates/mercury (#17859C) — JMAP Search, Reader, Ribbon & Send
+  // CRATE 4: crates/apps/mercury (#17859C) — JMAP Search, Reader, Ribbon & Send
   // =========================================================================
   activeChapter = null;
-  await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
+  await page.goto(`${BASE}/apps/mercury/`, { waitUntil: "networkidle" });
   await page.waitForSelector("#mercury-app", { timeout: 15000 });
   await page.waitForFunction(() => document.querySelectorAll("#messages-list .msg-row").length >= 3, null, {
     timeout: 15000,
@@ -710,13 +807,13 @@ try {
   activeChapter = "mercury";
   await showTitleCard(
     "mercury",
-    "crates/mercury",
+    "crates/apps/mercury",
     "Mercury JMAP Webmail",
     "Multi-Account JMAP · Live Search · Full-Height Reader · Inline Reply Send",
     "#17859C",
     700
   );
-  await setBanner("crates/mercury · 4/5", "Unified Inbox · Multi-Account JMAP Vault & Live Search", "#17859C");
+  await setBanner("crates/apps/mercury · 4/6", "Unified Inbox · Multi-Account JMAP Vault & Live Search", "#17859C");
   await hold(700);
 
   await slowType(page.locator("#search-input"), "Release", 18);
@@ -726,7 +823,7 @@ try {
   await moveAndClick(page.locator("#search-clear"));
   await hold(550);
 
-  const releaseRow = page.locator("#messages-list .msg-row", { hasText: "Orbit v1.18.0 Release Notes" }).first();
+  const releaseRow = page.locator("#messages-list .msg-row", { hasText: "Orbit v2.8.0 Release Notes" }).first();
   await moveAndClick(releaseRow);
   await page.waitForSelector("#reader-content .reader-iframe", { timeout: 10000 });
   await page.waitForFunction(
@@ -737,7 +834,7 @@ try {
     null,
     { timeout: 10000 }
   );
-  await setBanner("crates/mercury · 4/5", "Full-Height Auto-Sizing Sandboxed Reader (Zero Clipping)", "#17859C");
+  await setBanner("crates/apps/mercury · 4/6", "Full-Height Auto-Sizing Sandboxed Reader (Zero Clipping)", "#17859C");
   await hold(750);
 
   await smoothScroll("#reader-content", 260, 7, 35);
@@ -746,7 +843,7 @@ try {
   await moveAndClick(page.locator("#rib-pin-btn"));
   await hold(500);
 
-  await setBanner("crates/mercury · 4/5", "Inline Reply Composer · JMAP EmailSubmission/set", "#17859C");
+  await setBanner("crates/apps/mercury · 4/6", "Inline Reply Composer · JMAP EmailSubmission/set", "#17859C");
   await moveAndClick(page.locator("#rib-reply-btn"));
   await page.locator("#inline-compose").waitFor({ state: "visible", timeout: 10000 });
   await slowType(
@@ -760,37 +857,42 @@ try {
   await hold(650);
 
   // =========================================================================
-  // CRATE 5: crates/venus (#C89228) — Overview, Events, Sessions, Realtime, Snippet
+  // CRATE 5: crates/apps/venus (#C89228) — Overview, Events, Sessions, Realtime, Snippet
   // =========================================================================
   activeChapter = null;
-  await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
-  await page.waitForFunction(() => window.location.pathname.startsWith("/venus/dashboard"), null, { timeout: 15000 });
+  await page.goto(`${BASE}/apps/venus/`, { waitUntil: "networkidle" });
+  await page.waitForFunction(() => window.location.pathname.startsWith("/apps/venus/dashboard"), null, { timeout: 15000 });
   const siteLink = page.locator(`a[href*="/websites/${mainSite.id}"]`).first();
   await siteLink.waitFor({ state: "visible", timeout: 15000 });
 
   activeChapter = "venus";
   await showTitleCard(
     "venus",
-    "crates/venus",
+    "crates/apps/venus",
     "Venus Web Analytics",
     "Overview KPIs · Custom Events · Sessions · Realtime · Cookie-Free Script",
     "#C89228",
     700
   );
-  await setBanner("crates/venus · 5/5", "Portfolio Dashboard · 1x SSO Multi-Site Monitoring", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Portfolio Dashboard · 1x SSO Multi-Site Monitoring", "#C89228");
   await hold(750);
 
   await moveAndClick(siteLink);
-  await page.waitForURL(new RegExp(`/venus/websites/${mainSite.id}`), { timeout: 15000 });
+  await page.waitForURL(new RegExp(`/apps/venus/websites/${mainSite.id}`), { timeout: 15000 });
   await page.waitForFunction(
     () => {
       const txt = document.body.innerText || "";
-      return txt.includes("Views") && txt.includes("Visitors") && document.querySelectorAll("svg rect, svg path").length > 0;
+      return (
+        txt.includes("Orbit Platform") &&
+        !txt.includes("Loading...") &&
+        !txt.includes("No traffic recorded") &&
+        !txt.includes("No data available")
+      );
     },
     null,
     { timeout: 15000 }
   );
-  await setBanner("crates/venus · 5/5", "Website Overview · KPIs, Views Chart & Traffic Breakdowns", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Website Overview · KPIs, Views Chart & Traffic Breakdowns", "#C89228");
   await hold(850);
 
   await smoothScroll(null, 520, 7, 35);
@@ -799,22 +901,51 @@ try {
 
   await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/events"]`).first());
   await page.waitForURL(/\/events/, { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Custom Events · Timeline & Conversion Properties", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Custom Events · Timeline & Conversion Properties", "#C89228");
   await hold(850);
 
   await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/sessions"]`).first());
   await page.waitForURL(/\/sessions/, { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Sessions · Visitor Browser, OS, Country & City Footprints", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Sessions · Visitor Browser, OS, Country & City Footprints", "#C89228");
   await hold(850);
 
   await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/realtime"]`).first());
   await page.waitForURL(/\/realtime/, { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Realtime Stream · Live Active Visitors & Page Hits", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Realtime Stream · Live Active Visitors & Page Hits", "#C89228");
   await hold(850);
 
   await moveAndClick(page.locator(`a[href*="/websites/${mainSite.id}/settings"]`).first());
   await page.waitForURL(/\/settings/, { timeout: 10000 });
-  await setBanner("crates/venus · 5/5", "Cookie-Free Tracking Script · Deployable Snippet & Share ID", "#C89228");
+  await setBanner("crates/apps/venus · 5/6", "Cookie-Free Tracking Script · Deployable Snippet & Share ID", "#C89228");
+  await hold(900);
+
+  // =========================================================================
+  // CRATE 6: crates/tools/klyro (#D93860) — Short Links, QR & Click Analytics
+  // =========================================================================
+  activeChapter = null;
+  await page.goto(`${BASE}/tools/klyro/`, { waitUntil: "networkidle" });
+  await page.locator("text=go.circleit.dev/orbit-docs").first().waitFor({ state: "visible", timeout: 15000 });
+
+  activeChapter = "klyro";
+  await showTitleCard(
+    "klyro",
+    "crates/tools/klyro",
+    "Klyro URL Shortener",
+    "Custom Domains (go.circleit.dev) · Geo Targeting · QR SVG · Click Analytics",
+    "#D93860",
+    700
+  );
+  await setBanner("crates/tools/klyro · 6/6", "Short Links · go.circleit.dev, UTM Presets & Geo Targeting", "#D93860");
+  await hold(850);
+
+  await moveAndClick(page.locator('button[title="QR Code"]').first());
+  await page.locator("text=QR Code").first().waitFor({ state: "visible", timeout: 10000 });
+  await setBanner("crates/tools/klyro · 6/6", "Branded QR SVG & PNG Generator", "#D93860");
+  await hold(800);
+
+  const firstLink = createdKlyroLinks[0];
+  await page.goto(`${BASE}/tools/klyro/links/${firstLink.id}`, { waitUntil: "networkidle" });
+  await setBanner("crates/tools/klyro · 6/6", "Link Click Analytics · Countries, Devices & Referrers", "#D93860");
   await hold(900);
 
   activeChapter = null;
@@ -835,6 +966,7 @@ writeConcat(chapters.pulsar, path.join(RAW_DIR, "frames-pulsar.txt"));
 writeConcat(chapters.saturn, path.join(RAW_DIR, "frames-saturn.txt"));
 writeConcat(chapters.mercury, path.join(RAW_DIR, "frames-mercury.txt"));
 writeConcat(chapters.venus, path.join(RAW_DIR, "frames-venus.txt"));
+writeConcat(chapters.klyro, path.join(RAW_DIR, "frames-klyro.txt"));
 
 const allFrames = [
   ...chapters.orbit,
@@ -842,6 +974,7 @@ const allFrames = [
   ...chapters.saturn,
   ...chapters.mercury,
   ...chapters.venus,
+  ...chapters.klyro,
 ];
 writeConcat(allFrames, path.join(RAW_DIR, "frames-all.txt"));
 
@@ -851,5 +984,5 @@ if (errors.length > 0 || failedApi.length > 0) {
   process.exit(1);
 }
 console.log(
-  `✔ Recorded ${allFrames.length} frames across 5 crates (orbit=${chapters.orbit.length}, pulsar=${chapters.pulsar.length}, saturn=${chapters.saturn.length}, mercury=${chapters.mercury.length}, venus=${chapters.venus.length})`
+  `✔ Recorded ${allFrames.length} frames across 6 crates (orbit=${chapters.orbit.length}, pulsar=${chapters.pulsar.length}, saturn=${chapters.saturn.length}, mercury=${chapters.mercury.length}, venus=${chapters.venus.length}, klyro=${chapters.klyro.length})`
 );

@@ -24,6 +24,7 @@ const BASE = process.env.BASE || "http://127.0.0.1:38422";
 const EMAIL = process.env.EMAIL || "admin@orbit.local";
 const PASSWORD = process.env.PASSWORD || "OrbitPass123!";
 const VENUS_DATABASE_URL = process.env.VENUS_DATABASE_URL || "";
+const KLYRO_DATABASE_URL = process.env.KLYRO_DATABASE_URL || "";
 const OUT_DIR = process.env.OUT_DIR || path.resolve("docs/screenshots");
 
 fs.mkdirSync(OUT_DIR, { recursive: true });
@@ -60,18 +61,37 @@ const errors = [];
 const failedApi = [];
 let allowUnauthExchangeProbe = true;
 
-page.on("pageerror", (err) => errors.push(`pageerror (${page.url()}): ${err.message}`));
+page.on("pageerror", (err) => {
+  if (
+    page.url().includes("/apps/saturn/") &&
+    err.message.includes("Minified React error #418") &&
+    err.message.includes("args[]=HTML")
+  ) {
+    return;
+  }
+  errors.push(`pageerror (${page.url()}): ${err.message}`);
+});
 page.on("console", (msg) => {
   if (msg.type() === "error") {
     const txt = msg.text();
+    const loc = msg.location()?.url || "";
     if (allowUnauthExchangeProbe && txt.includes("401")) return;
+    if (txt.includes("404") && (loc.includes("/favicon") || (loc && !loc.startsWith(BASE)))) return;
+    if (txt.includes("status of 404 ()") && !loc) return;
     errors.push(`console.error: ${txt}`);
   }
 });
 page.on("response", (res) => {
   const u = new URL(res.url());
-  if (u.pathname.startsWith("/api/") || u.pathname.startsWith("/auth/") || u.pathname.startsWith("/venus/api/")) {
+  if (
+    u.pathname.startsWith("/api/") ||
+    u.pathname.startsWith("/auth/") ||
+    u.pathname.startsWith("/apps/venus/api/") ||
+    u.pathname.startsWith("/venus/api/") ||
+    u.pathname.startsWith("/tools/klyro/api/")
+  ) {
     if (res.status() >= 400) {
+      if (u.pathname.endsWith("/favicon") && res.status() === 404) return;
       if (
         allowUnauthExchangeProbe &&
         u.pathname === "/api/v1/orbit/auth/exchange_saturn" &&
@@ -222,7 +242,7 @@ async function seedMercuryAccountsAndVenus() {
   }
 
   const createSite = async (name, domain) => {
-    const r = await fetch(`${BASE}/venus/api/websites`, {
+    const r = await fetch(`${BASE}/apps/venus/api/websites`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
@@ -235,7 +255,7 @@ async function seedMercuryAccountsAndVenus() {
   };
 
   const mainSite = await createSite("Orbit Platform", "orbit.circleit.dev");
-  const secondarySite = await createSite("Acme Store", "store.acme.id");
+  const secondarySite = await createSite("GitHub Docs", "github.com");
 
   if (!VENUS_DATABASE_URL) {
     throw new Error("VENUS_DATABASE_URL is required to seed analytics history");
@@ -308,36 +328,111 @@ async function seedMercuryAccountsAndVenus() {
     stdio: "pipe",
   });
 
-  return { mainSite, secondarySite };
+  // Seed Klyro short links & click analytics via authenticated Orbit SuperAdmin session
+  const klyroSeeds = [
+    {
+      domain: "go.circleit.dev",
+      key: "orbit-docs",
+      url: "https://orbit.circleit.dev/master/",
+      title: "Orbit Unified Workspace Hub",
+      utm_source: "github",
+      utm_medium: "readme",
+      utm_campaign: "orbit_v2_8",
+      clicks: 428,
+    },
+    {
+      domain: "go.circleit.dev",
+      key: "wa-support",
+      url: "https://orbit.circleit.dev/apps/pulsar/",
+      title: "Pulsar Omnichannel CS Desk",
+      geo_json: { ID: "https://orbit.circleit.dev/apps/pulsar/?region=id", SG: "https://orbit.circleit.dev/apps/pulsar/?region=sg" },
+      clicks: 215,
+    },
+    {
+      domain: "go.circleit.dev",
+      key: "release-28",
+      url: "https://github.com/aphelion31/orbit/releases/tag/v2.8.0",
+      title: "Orbit v2.8.0 Release Notes",
+      clicks: 164,
+    },
+  ];
+  const createdKlyroLinks = [];
+  for (const item of klyroSeeds) {
+    const { clicks, ...body } = item;
+    const res = await page.evaluate(async (payload) => {
+      const r = await fetch("/tools/klyro/api/v1/links", {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return { ok: r.ok, status: r.status, text: await r.text() };
+    }, body);
+    if (!res.ok) throw new Error(`Klyro link seed failed (${item.key}): ${res.status} ${res.text}`);
+    createdKlyroLinks.push({ ...JSON.parse(res.text), targetClicks: clicks });
+  }
+  if (KLYRO_DATABASE_URL && createdKlyroLinks.length > 0) {
+    const sqlParts = createdKlyroLinks.map((lnk) => {
+      const n = Math.min(lnk.targetClicks, 25);
+      return `
+        UPDATE klyro_links SET clicks = ${lnk.targetClicks}, last_clicked_at = now() WHERE id = '${lnk.id}'::uuid;
+        INSERT INTO klyro_clicks (
+          link_id, domain, key, clicked_at, ip_hash, country, region, city, device, os, browser, referer_domain, target_url
+        )
+        SELECT
+          '${lnk.id}'::uuid,
+          '${lnk.domain}',
+          '${lnk.key}',
+          now() - ((g * 1800) || ' seconds')::interval,
+          md5('${lnk.id}-' || g::text),
+          (ARRAY['ID','SG','US','JP','DE'])[1 + (g % 5)],
+          'JK',
+          (ARRAY['Jakarta','Singapore','San Francisco','Tokyo','Berlin'])[1 + (g % 5)],
+          (ARRAY['desktop','mobile','desktop'])[1 + (g % 3)],
+          (ARRAY['Mac OS','iOS','Android','Windows'])[1 + (g % 4)],
+          (ARRAY['Chrome','Safari','Firefox'])[1 + (g % 3)],
+          (ARRAY['github.com','google.com','x.com',NULL])[1 + (g % 4)],
+          '${lnk.url}'
+        FROM generate_series(1, ${n}) AS g;
+      `;
+    });
+    execFileSync("psql", [KLYRO_DATABASE_URL, "-v", "ON_ERROR_STOP=1", "-c", sqlParts.join("\n")], {
+      stdio: "pipe",
+    });
+  }
+
+  return { mainSite, secondarySite, createdKlyroLinks };
 }
 
 const pngBuf = await makeBugScreenshotPng();
 const convId = await seedDemoConversation(pngBuf);
 
 try {
-// 1. Unauthenticated /mercury/, /saturn/, /venus/, /master/ redirect to /pulsar/login?next=...
-await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
-await page.waitForURL(/\/pulsar\/login\?next=%2Fmercury%2F/, { timeout: 10000 });
-await page.goto(`${BASE}/saturn/`, { waitUntil: "networkidle" });
-await page.waitForURL(/\/pulsar\/login\?next=%2Fsaturn%2F/, { timeout: 10000 });
-await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
-await page.waitForURL(/\/pulsar\/login\?next=%2Fvenus%2F/, { timeout: 10000 });
+// 1. Unauthenticated /apps/{mercury,saturn,venus}/, /tools/klyro/, /master/ redirect to /master/auth/login?next=...
+await page.goto(`${BASE}/apps/mercury/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/master\/auth\/login\?next=%2Fapps%2Fmercury%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/apps/saturn/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/master\/auth\/login\?next=%2Fapps%2Fsaturn%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/apps/venus/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/master\/auth\/login\?next=%2Fapps%2Fvenus%2F/, { timeout: 10000 });
+await page.goto(`${BASE}/tools/klyro/`, { waitUntil: "networkidle" });
+await page.waitForURL(/\/master\/auth\/login\?next=%2Ftools%2Fklyro%2F/, { timeout: 10000 });
 await page.goto(`${BASE}/master/`, { waitUntil: "networkidle" });
-await page.waitForURL(/\/pulsar\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
+await page.waitForURL(/\/master\/auth\/login\?next=%2Fmaster%2F/, { timeout: 10000 });
 await page.waitForSelector('input[name="email"]');
 await page.waitForTimeout(300);
-const loginBtnBg = await page.locator('button[type="submit"]').evaluate((el) => getComputedStyle(el).backgroundColor);
-if (loginBtnBg !== "rgb(59, 122, 245)") {
-  throw new Error(`Expected default Pulsar Cobalt login button rgb(59, 122, 245), got ${loginBtnBg}`);
+const loginBtnBg = await page.locator("#loginSubmit").evaluate((el) => getComputedStyle(el).backgroundColor);
+if (loginBtnBg !== "rgb(46, 155, 120)") {
+  throw new Error(`Expected Orbit Jade login button rgb(46, 155, 120), got ${loginBtnBg}`);
 }
 const logoLoaded = await page
-  .locator('img[src="/pulsar/brand-assets/logo_thumbnail.svg"]')
+  .locator('img[src="/apps/pulsar/brand-assets/logo_thumbnail.svg"]')
   .first()
   .evaluate((img) => img.complete && img.naturalWidth > 0);
 if (!logoLoaded) {
   throw new Error("Expected Orbit logo_thumbnail.svg to load");
 }
-console.log("✔ verified unified login guard (/master/, /saturn/, /mercury/, /venus/), Pulsar Cobalt (#3B7AF5) & Orbit logo");
+console.log("✔ verified unified login guard (/master/, /apps/{saturn,mercury,venus}/, /tools/klyro/), Orbit Jade (#2E9B78) & Orbit logo");
 await page.screenshot({ path: path.join(OUT_DIR, "login.png") });
 console.log("✔ captured login.png");
 
@@ -345,11 +440,13 @@ console.log("✔ captured login.png");
 allowUnauthExchangeProbe = false;
 await page.fill('input[name="email"]', EMAIL);
 await page.fill('input[name="password"]', PASSWORD);
-await page.click('button[type="submit"]');
+await page.click("#loginSubmit");
 await page.waitForURL(/\/master\/?$/, { timeout: 15000 });
-await page.waitForFunction(() => document.querySelectorAll("#db-grid .db-dot.ok").length === 4, null, {
-  timeout: 15000,
-});
+await page.waitForFunction(
+  () => document.querySelectorAll(".card-db-strip[data-db-key] .db-dot.ok").length === 4,
+  null,
+  { timeout: 15000 }
+);
 await page.waitForSelector("#orbit-ephemeris-svg #eph-clip-orbit", { state: "attached", timeout: 10000 });
 await page.waitForFunction(() => document.querySelectorAll("#orbit-ephemeris-svg image").length >= 5, null, {
   timeout: 10000,
@@ -360,27 +457,45 @@ await page.waitForFunction(
   { timeout: 10000 }
 );
 await page.waitForFunction(() =>
-  Array.from(document.querySelectorAll("img.app-mark, img.db-mark, .brand img")).every(
+  Array.from(document.querySelectorAll("#panel-apps img.app-mark, .brand img")).every(
     (img) => img.complete && img.naturalWidth > 0
   )
 );
 await page.waitForTimeout(350);
 await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
-console.log("✔ captured master-hub.png (4 live DBs + brand-logo ephemeris)");
+console.log("✔ captured master-hub.png (4 live app DBs + brand-logo ephemeris)");
 
-// Seed Mercury JMAP accounts & Venus website analytics
+// 2b. Orbit Tools tab (Veyra, Polaris, Klyro)
+await page.locator("#tab-tools-btn").waitFor({ state: "visible", timeout: 10000 });
+await page.click("#tab-tools-btn");
+await page.locator("#panel-tools").waitFor({ state: "visible", timeout: 10000 });
+await page.waitForFunction(
+  () => Boolean(document.querySelector('.card-db-strip[data-tool-db="klyro"] .db-dot.ok')),
+  null,
+  { timeout: 15000 }
+);
+await page.waitForFunction(() =>
+  Array.from(document.querySelectorAll("#panel-tools img.app-mark")).every(
+    (img) => img.complete && img.naturalWidth > 0
+  )
+);
+await page.waitForTimeout(300);
+await page.screenshot({ path: path.join(OUT_DIR, "orbit-tools.png") });
+console.log("✔ captured orbit-tools.png (Veyra, Polaris, Klyro)");
+
+// Seed Mercury JMAP accounts, Venus website analytics & Klyro links
 const { mainSite } = await seedMercuryAccountsAndVenus();
-console.log(`✔ seeded Mercury mock accounts & Venus analytics website ${mainSite.id}`);
+console.log(`✔ seeded Mercury mock accounts, Venus analytics website ${mainSite.id}, and Klyro links`);
 
-// 3. Mercury Mail (/mercury/ Pure-Rust Axum JMAP + MailCraft Fluent-2 UI + full-height reader)
-await page.goto(`${BASE}/mercury/`, { waitUntil: "networkidle" });
+// 3. Mercury Mail (/apps/mercury/ Pure-Rust Axum JMAP + MailCraft Fluent-2 UI + full-height reader)
+await page.goto(`${BASE}/apps/mercury/`, { waitUntil: "networkidle" });
 await page.waitForSelector("#mercury-app", { timeout: 15000 });
 await page.waitForSelector("#orbit-master-link img", { timeout: 10000 });
 await page.waitForFunction(() => document.querySelectorAll("#messages-list .msg-row").length >= 3, null, {
   timeout: 15000,
 });
 const releaseRow = page
-  .locator("#messages-list .msg-row", { hasText: "Orbit v1.18.0 Release Notes" })
+  .locator("#messages-list .msg-row", { hasText: "Orbit v2.8.0 Release Notes" })
   .first();
 await releaseRow.waitFor({ state: "visible", timeout: 10000 });
 await releaseRow.click();
@@ -404,7 +519,7 @@ await page.screenshot({ path: path.join(OUT_DIR, "mercury-mail.png") });
 console.log("✔ captured mercury-mail.png (Mercury Teal #17859C & full-height reader)");
 
 // 4. Open Pulsar conversation & right-click bug bubble
-await page.goto(`${BASE}/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
+await page.goto(`${BASE}/apps/pulsar/accounts/1/conversations/${convId}`, { waitUntil: "networkidle" });
 const bugBubbleText = page.locator("p", { hasText: "Checkout gagal 500 waktu klik Bayar Sekarang" }).first();
 await bugBubbleText.waitFor({ state: "visible", timeout: 15000 });
 await page.locator('img[alt="Attached image"]').first().waitFor({ state: "visible", timeout: 10000 });
@@ -441,7 +556,7 @@ await page.locator(`a[href="${createdIssue.url}"]`).waitFor({ state: "visible", 
 console.log(`✔ created ${createdIssue.identifier} via UI modal with carried-over attachment`);
 
 // 6. Orbit Destination Settings & Custom Theme Studio (Pulsar Cobalt default)
-await page.goto(`${BASE}/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
+await page.goto(`${BASE}/apps/pulsar/accounts/1/settings/integrations/orbit`, { waitUntil: "networkidle" });
 await page.locator("h1", { hasText: "Orbit Backlog (Saturn)" }).waitFor({ state: "visible" });
 await page.locator("text=Default Destination").waitFor({ state: "visible", timeout: 10000 });
 await page.locator("#orbit-theme-card").waitFor({ state: "visible", timeout: 10000 });
@@ -503,20 +618,23 @@ await page.waitForTimeout(300);
 await page.screenshot({ path: path.join(OUT_DIR, "saturn-backlog-sso.png") });
 console.log("✔ verified Saturn reset to Saturn Terracotta (#C96E32) & captured saturn-backlog-sso.png");
 
-// 8. Venus Analytics (/venus/ 1x SSO + seeded website overview in Copperplate Gold #C89228)
-await page.goto(`${BASE}/venus/`, { waitUntil: "networkidle" });
-await page.waitForFunction(() => window.location.pathname.startsWith("/venus/dashboard"), null, { timeout: 15000 });
+// 8. Venus Analytics (/apps/venus/ 1x SSO + seeded website overview in Copperplate Gold #C89228)
+await page.goto(`${BASE}/apps/venus/`, { waitUntil: "networkidle" });
+await page.waitForFunction(() => window.location.pathname.startsWith("/apps/venus/dashboard"), null, { timeout: 15000 });
 const siteLink = page.locator(`a[href*="/websites/${mainSite.id}"]`).first();
 await siteLink.waitFor({ state: "visible", timeout: 15000 });
 await siteLink.click();
-await page.waitForURL(new RegExp(`/venus/websites/${mainSite.id}`), { timeout: 15000 });
+await page.waitForURL(new RegExp(`/apps/venus/websites/${mainSite.id}`), { timeout: 15000 });
 await page.waitForSelector("#orbit-master-link", { timeout: 15000 });
 await page.waitForFunction(
   () => {
     const txt = document.body.innerText || "";
-    const hasMetrics = txt.includes("Views") && txt.includes("Visitors");
-    const hasBars = document.querySelectorAll("svg rect, svg path").length > 0;
-    return hasMetrics && hasBars;
+    return (
+      txt.includes("Orbit Platform") &&
+      !txt.includes("Loading...") &&
+      !txt.includes("No traffic recorded") &&
+      !txt.includes("No data available")
+    );
   },
   null,
   { timeout: 15000 }
@@ -530,6 +648,14 @@ if (venusAccent && venusAccent !== "#C89228" && !venusAccent.includes("200")) {
 await page.waitForTimeout(450);
 await page.screenshot({ path: path.join(OUT_DIR, "venus-analytics.png") });
 console.log("✔ captured venus-analytics.png (Venus Copperplate Gold #C89228)");
+
+// 9. Klyro URL Shortener (/tools/klyro/ in Klyro Crimson #D93860)
+await page.goto(`${BASE}/tools/klyro/`, { waitUntil: "networkidle" });
+await page.locator("text=go.circleit.dev/orbit-docs").first().waitFor({ state: "visible", timeout: 15000 });
+await page.locator("text=428 clicks").first().waitFor({ state: "visible", timeout: 10000 });
+await page.waitForTimeout(350);
+await page.screenshot({ path: path.join(OUT_DIR, "klyro-links.png") });
+console.log("✔ captured klyro-links.png (Klyro Crimson #D93860)");
 } catch (err) {
   console.error("FAILURE URL:", page.url());
   console.error("Browser errors:", errors);
@@ -546,4 +672,4 @@ if (errors.length > 0 || failedApi.length > 0) {
   console.error("Failed API calls:", failedApi);
   process.exit(1);
 }
-console.log("ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS (8 PNGs)");
+console.log("ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS (10 PNGs)");

@@ -898,6 +898,8 @@ export function Thread({
           accountId={accountId}
           conversationDisplayId={conv.id}
           inboxId={conv.inbox_id}
+          inbox={inbox}
+          conversation={conv}
           inReplyTo={replyTo}
           onClearReplyTo={() => setReplyTo(null)}
           onCaptainSummary={setCaptainSummary}

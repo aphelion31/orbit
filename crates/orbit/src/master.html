@@ -2875,9 +2875,18 @@
           var strip = document.querySelector('.card-db-strip[data-db-key="' + db.key + '"]');
           renderDbStrip(strip, db, "PG");
         });
+        var activeToolKeys = {};
         toolList.forEach(function (db) {
+          activeToolKeys[db.key] = true;
           var strip = document.querySelector('.card-db-strip[data-tool-db="' + db.key + '"]');
-          renderDbStrip(strip, db, "DB");
+          if (strip) {
+            strip.hidden = false;
+            renderDbStrip(strip, db, "DB");
+          }
+        });
+        document.querySelectorAll('.card-db-strip[data-tool-db]').forEach(function (strip) {
+          var key = strip.getAttribute('data-tool-db');
+          if (!activeToolKeys[key]) strip.hidden = true;
         });
       }
 

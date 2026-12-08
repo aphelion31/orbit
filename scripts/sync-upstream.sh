@@ -41,24 +41,24 @@ LOCK_PATH = ROOT / "upstream.lock"
 lock = json.loads(LOCK_PATH.read_text())
 
 PROTECTED_ORBIT_ONLY = {
-    "crates/pulsar/src/lib.rs",
-    "crates/pulsar/src/channels/whatsapp_web.rs",
-    "crates/pulsar/src/channels/whatsapp_web_store.rs",
-    "crates/pulsar/migrations/0009_whatsapp_web_store.sql",
-    "crates/pulsar/migrations/0010_signup_otp_approval.sql",
+    "crates/apps/pulsar/src/lib.rs",
+    "crates/apps/pulsar/src/channels/whatsapp_web.rs",
+    "crates/apps/pulsar/src/channels/whatsapp_web_store.rs",
+    "crates/apps/pulsar/migrations/0009_whatsapp_web_store.sql",
+    "crates/apps/pulsar/migrations/0010_signup_otp_approval.sql",
     "crates/orbit/src/templates.rs",
-    "crates/saturn/src/lib.rs",
-    "web/pulsar/app/components/next/conversation/OrbitBugModal.tsx",
-    "web/pulsar/app/components/next/inbox/WhatsAppChannelSettings.tsx",
-    "web/pulsar/app/components/next/OrbitThemeCard.tsx",
-    "web/pulsar/app/lib/orbitTheme.ts",
-    "web/pulsar/app/routes/settings/integrations/orbit.tsx",
-    "web/pulsar/public/brand-assets/logo.svg",
-    "web/pulsar/public/brand-assets/logo_dark.svg",
-    "web/pulsar/public/brand-assets/logo_thumbnail.svg",
-    "web/pulsar/public/favicon.ico",
-    "web/pulsar/public/favicon-32x32.png",
-    "web/pulsar/public/apple-touch-icon.png",
+    "crates/apps/saturn/src/lib.rs",
+    "web/apps/pulsar/app/components/next/conversation/OrbitBugModal.tsx",
+    "web/apps/pulsar/app/components/next/inbox/WhatsAppChannelSettings.tsx",
+    "web/apps/pulsar/app/components/next/OrbitThemeCard.tsx",
+    "web/apps/pulsar/app/lib/orbitTheme.ts",
+    "web/apps/pulsar/app/routes/settings/integrations/orbit.tsx",
+    "web/apps/pulsar/public/brand-assets/logo.svg",
+    "web/apps/pulsar/public/brand-assets/logo_dark.svg",
+    "web/apps/pulsar/public/brand-assets/logo_thumbnail.svg",
+    "web/apps/pulsar/public/favicon.ico",
+    "web/apps/pulsar/public/favicon-32x32.png",
+    "web/apps/pulsar/public/apple-touch-icon.png",
 }
 
 def git(repo: Path, *args: str, text: bool = True) -> subprocess.CompletedProcess:
@@ -83,17 +83,17 @@ def map_pulsar(rel: str) -> str | None:
     if rel == "src/main.rs":
         return None
     if rel.startswith("src/"):
-        return "crates/pulsar/" + rel
+        return "crates/apps/pulsar/" + rel
     if rel.startswith("migrations/"):
-        return "crates/pulsar/" + rel
+        return "crates/apps/pulsar/" + rel
     if rel in ("features.json", "installation_defaults.json", "Cargo.toml"):
-        return "crates/pulsar/" + rel
+        return "crates/apps/pulsar/" + rel
     if rel.startswith("web/app/"):
-        return "web/pulsar/app/" + rel[len("web/app/"):]
+        return "web/apps/pulsar/app/" + rel[len("web/app/"):]
     if rel.startswith("web/public/i18n/"):
-        return "web/pulsar/public/i18n/" + rel[len("web/public/i18n/"):]
+        return "web/apps/pulsar/public/i18n/" + rel[len("web/public/i18n/"):]
     if rel.startswith("web/public/downloads/"):
-        return "web/pulsar/public/downloads/" + rel[len("web/public/downloads/"):]
+        return "web/apps/pulsar/public/downloads/" + rel[len("web/public/downloads/"):]
     if rel in (
         "web/package.json",
         "web/bun.lock",
@@ -101,20 +101,20 @@ def map_pulsar(rel: str) -> str | None:
         "web/react-router.config.ts",
         "web/tsconfig.json",
     ):
-        return "web/pulsar/" + Path(rel).name
+        return "web/apps/pulsar/" + Path(rel).name
     return None
 
 def map_saturn(rel: str) -> str | None:
     if rel == "src/main.rs":
         return None
     if rel.startswith(("src/", "migrations/", "assets/", "tests/")):
-        return "crates/saturn/" + rel
+        return "crates/apps/saturn/" + rel
     if rel == "Cargo.toml":
-        return "crates/saturn/Cargo.toml"
+        return "crates/apps/saturn/Cargo.toml"
     for app in ("web", "admin", "space"):
         prefix = f"web/apps/{app}/build/client/"
         if rel.startswith(prefix):
-            return f"web/saturn/{app}/build/client/" + rel[len(prefix):]
+            return f"web/apps/saturn/{app}/build/client/" + rel[len(prefix):]
     return None
 
 def reapply_saturn_web_patches() -> None:
@@ -131,7 +131,7 @@ def reapply_saturn_web_patches() -> None:
     old_switcher_re = re.compile(r";\(function\(\)\{function m\(\)\{[\s\S]*?orbit-cs-switcher[\s\S]*?\}\)\(\);\s*$")
     old_bridge_re = re.compile(r";/\* Orbit Pulsar CS Desk \+ Theme Bridge \*/[\s\S]*$")
     for app in ("web", "admin", "space"):
-        for p in sorted(glob.glob(str(ROOT / f"web/saturn/{app}/build/client/assets/entry.client-*.js"))):
+        for p in sorted(glob.glob(str(ROOT / f"web/apps/saturn/{app}/build/client/assets/entry.client-*.js"))):
             txt = Path(p).read_text()
             txt = old_switcher_re.sub("", txt)
             txt = old_bridge_re.sub("", txt)
@@ -165,7 +165,7 @@ def reapply_saturn_web_patches() -> None:
         r"\(0,\3\.jsx\)\(`div`,\{className:`relative flex h-screen w-full items-center justify-center bg-canvas`,"
         r"children:\(0,\3\.jsx\)\([^,]+,\{\}\)\}\)|return\(0,([A-Za-z0-9_$]+)\.jsx\)\(`div`,\{\}\))\}\)"
     )
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/index.html")) + glob.glob(str(ROOT / "web/apps/saturn/web/build/client/index.html"))):
+    for p in sorted(glob.glob(str(ROOT / "web/apps/saturn/web/build/client/index.html"))):
         txt = Path(p).read_text()
         new_txt = txt.replace('"basename":"/"', '"basename":"/apps/saturn"').replace('"/assets/', '"/apps/saturn/assets/')
         if 'id="orbit-loader-css"' not in new_txt and "</head>" in new_txt:
@@ -180,7 +180,7 @@ def reapply_saturn_web_patches() -> None:
             Path(p).write_text(new_txt)
             print(f"✔ re-applied Saturn basename=/apps/saturn + /apps/saturn/assets/ + Orbit loader in {Path(p).relative_to(ROOT)}")
 
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/manifest-*.js")) + glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/manifest-*.js"))):
+    for p in sorted(glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/manifest-*.js"))):
         txt = Path(p).read_text()
         new_txt = txt.replace('"/assets/', '"/apps/saturn/assets/')
         if new_txt != txt:
@@ -190,14 +190,14 @@ def reapply_saturn_web_patches() -> None:
     patched_401 = 0
     old_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;e!==`/`&&window.location.replace(`/${e?`?next_path=${encodeURIComponent(e+window.location.search)}`:``}`)}'
     new_401 = 'if(e.response&&e.response.status===401){let e=window.location.pathname;if(e!==`/`&&e!==`/apps/saturn`&&e!==`/apps/saturn/`){let n=e.replace(/^\\/apps\\/saturn/,``);window.location.replace(`/apps/saturn/${n&&n!==`/`?`?next_path=${encodeURIComponent(n+window.location.search)}`:``}`)}}'
-    for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
+    for p in sorted(glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/*.js"))):
         txt = Path(p).read_text()
         if old_401 in txt:
             Path(p).write_text(txt.replace(old_401, new_401))
             patched_401 += 1
             print(f"✔ re-applied Saturn 401 redirect base in {Path(p).relative_to(ROOT)}")
-    if patched_401 == 0 and not any(new_401 in Path(p).read_text() for p in glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
-        raise SystemExit("✖ Orbit safety guard failed: Saturn 401 redirect target pattern not found in web/saturn/web/build/client/assets/*.js")
+    if patched_401 == 0 and not any(new_401 in Path(p).read_text() for p in glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/*.js"))):
+        raise SystemExit("✖ Orbit safety guard failed: Saturn 401 redirect target pattern not found in web/apps/saturn/web/build/client/assets/*.js")
 
     def _hydrate_repl(m: re.Match) -> str:
         var_name, wrap_fn = m.group(1), m.group(2)
@@ -210,7 +210,7 @@ def reapply_saturn_web_patches() -> None:
         )
 
     hydrate_patched = 0
-    hydrate_candidates = sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/root-*.js")))
+    hydrate_candidates = sorted(glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/root-*.js")))
     for p in hydrate_candidates:
         txt = Path(p).read_text()
         new_txt, count = hydrate_re.subn(_hydrate_repl, txt)
@@ -219,7 +219,7 @@ def reapply_saturn_web_patches() -> None:
             hydrate_patched += count
             print(f"✔ re-applied HydrateFallback Orbit loader in {Path(p).relative_to(ROOT)}")
     if hydrate_patched == 0 and not any("orbit-loader" in Path(p).read_text() for p in hydrate_candidates):
-        for p in sorted(glob.glob(str(ROOT / "web/saturn/web/build/client/assets/*.js"))):
+        for p in sorted(glob.glob(str(ROOT / "web/apps/saturn/web/build/client/assets/*.js"))):
             if p in hydrate_candidates:
                 continue
             txt = Path(p).read_text()
@@ -231,20 +231,20 @@ def reapply_saturn_web_patches() -> None:
 
 def verify_orbit_guards() -> None:
     guards = [
-        ("web/pulsar/app/routes/inbox.tsx", "Masukin Backlog (Orbit)"),
-        ("web/pulsar/app/components/next/conversation/OrbitBugModal.tsx", "OrbitBugModal"),
-        ("web/pulsar/app/components/next/conversation/ConversationSidebar.tsx", "Orbit Backlog"),
-        ("web/pulsar/app/lib/orbitTheme.ts", "applyOrbitTheme"),
+        ("web/apps/pulsar/app/routes/inbox.tsx", "Masukin Backlog (Orbit)"),
+        ("web/apps/pulsar/app/components/next/conversation/OrbitBugModal.tsx", "OrbitBugModal"),
+        ("web/apps/pulsar/app/components/next/conversation/ConversationSidebar.tsx", "Orbit Backlog"),
+        ("web/apps/pulsar/app/lib/orbitTheme.ts", "applyOrbitTheme"),
         ("crates/orbit/src/main.rs", "/api/v1/orbit"),
         ("crates/orbit/src/theme.rs", "ORBIT_THEME"),
-        ("crates/saturn/src/webhook_out.rs", "pub fn subscribe_internal"),
+        ("crates/apps/saturn/src/webhook_out.rs", "pub fn subscribe_internal"),
     ]
     for rel, needle in guards:
         fp = ROOT / rel
         if not fp.exists() or needle not in fp.read_text():
             raise SystemExit(f"✖ Orbit safety guard failed: '{needle}' missing in {rel}")
     for app in ("web", "admin", "space"):
-        entries = sorted(glob.glob(str(ROOT / f"web/saturn/{app}/build/client/assets/entry.client-*.js")))
+        entries = sorted(glob.glob(str(ROOT / f"web/apps/saturn/{app}/build/client/assets/entry.client-*.js")))
         if not any("orbit-theme-bridge-js" in Path(p).read_text() and "Pulsar CS Desk" in Path(p).read_text() for p in entries):
             raise SystemExit(f"✖ Orbit safety guard failed: Orbit bridge missing in Saturn {app} entry.client")
     print("✔ All Orbit feature safety guards intact")
@@ -302,9 +302,9 @@ try:
                 continue
             status, rel = parts[0], parts[1]
             if rel == "src/main.rs":
-                warnings.append(f"{name}: src/main.rs changed upstream — verify new `mod` items in crates/{name}/src/lib.rs")
+                warnings.append(f"{name}: src/main.rs changed upstream — verify new `mod` items in crates/apps/{name}/src/lib.rs")
             if rel.startswith("migrations/"):
-                warnings.append(f"{name}: {rel} changed upstream — verify it is wired in crates/{name}/src/lib.rs")
+                warnings.append(f"{name}: {rel} changed upstream — verify it is wired in crates/apps/{name}/src/lib.rs")
             dst_rel = mappers[name](rel)
             if dst_rel:
                 mapped_ops.append((status, rel, dst_rel))
@@ -318,7 +318,7 @@ try:
 
         for status, rel, dst_rel in mapped_ops:
             dst = ROOT / dst_rel
-            if dst_rel.startswith("web/saturn/"):
+            if dst_rel.startswith("web/apps/saturn/"):
                 saturn_web_touched = True
             if status == "D":
                 if dst_rel in PROTECTED_ORBIT_ONLY:
@@ -338,7 +338,7 @@ try:
             cur_bytes = dst.read_bytes()
             if cur_bytes == new_bytes:
                 continue
-            if dst_rel.startswith("web/saturn/") or is_binary(base_bytes) or is_binary(new_bytes) or is_binary(cur_bytes):
+            if dst_rel.startswith("web/apps/saturn/") or is_binary(base_bytes) or is_binary(new_bytes) or is_binary(cur_bytes):
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(new_bytes)
                 any_changes = True
