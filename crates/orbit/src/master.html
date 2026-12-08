@@ -1866,30 +1866,26 @@
           </g>
 
           <!-- 4 orbiting app brand-logo medallions -->
-          <g class="eph-medallion" data-eph-app="mercury">
+          <g class="eph-medallion" data-eph-app="mercury" transform="translate(154.34, 65.06)">
             <circle cx="0" cy="0" r="11.5" fill="var(--mercury)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--mercury)" stroke-width="1.2" />
             <image href="/apps/pulsar/brand-assets/mercury-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
-            <animateMotion dur="12s" begin="-10.2s" repeatCount="indefinite" path="M 170 78 A 38 16 0 1 1 94 78 A 38 16 0 1 1 170 78 Z" />
           </g>
-          <g class="eph-medallion" data-eph-app="venus">
+          <g class="eph-medallion" data-eph-app="venus" transform="translate(173.14, 57.32)">
             <circle cx="0" cy="0" r="11.5" fill="var(--venus)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--venus)" stroke-width="1.2" />
             <image href="/apps/pulsar/brand-assets/venus-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
-            <animateMotion dur="18s" begin="-15.5s" repeatCount="indefinite" path="M 196 78 A 64 27 0 1 1 68 78 A 64 27 0 1 1 196 78 Z" />
           </g>
-          <g class="eph-medallion" data-eph-app="pulsar">
+          <g class="eph-medallion" data-eph-app="pulsar" transform="translate(210.29, 98.49)">
             <circle cx="0" cy="0" r="11.5" fill="var(--pulsar)" opacity="0.18" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--pulsar)" stroke-width="1.2" />
             <image href="/apps/pulsar/brand-assets/pulsar-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
-            <animateMotion dur="25s" begin="-2.2s" repeatCount="indefinite" path="M 224 78 A 92 39 0 1 1 40 78 A 92 39 0 1 1 224 78 Z" />
           </g>
-          <g class="eph-medallion" data-eph-app="saturn">
+          <g class="eph-medallion" data-eph-app="saturn" transform="translate(169.08, 127.45)">
             <circle cx="0" cy="0" r="11.5" fill="var(--saturn)" opacity="0.16" />
             <ellipse cx="0" cy="0" rx="15" ry="4.5" transform="rotate(-18)" fill="none" stroke="var(--saturn)" stroke-width="1.15" opacity="0.68" />
             <circle cx="0" cy="0" r="9" fill="var(--surface)" stroke="var(--saturn)" stroke-width="1.2" />
             <image href="/apps/pulsar/brand-assets/saturn-mark.svg" x="-8" y="-8" width="16" height="16" preserveAspectRatio="xMidYMid slice" clip-path="url(#eph-clip-planet)" />
-            <animateMotion dur="34s" begin="-6.8s" repeatCount="indefinite" path="M 252 78 A 120 52 0 1 1 12 78 A 120 52 0 1 1 252 78 Z" />
           </g>
         </svg>
       </div>
@@ -3137,6 +3133,7 @@
         if (panelTools) panelTools.hidden = next !== "tools";
         if (panelAccess) panelAccess.hidden = next !== "access";
         if (panelLogs) panelLogs.hidden = next !== "logs";
+        syncOrbitAnimation();
         if (next === "access") {
           loadAdminData();
         } else if (next === "logs") {
@@ -3762,12 +3759,69 @@
           .catch(function () {});
       }
 
-      initMasterHub();
-
       var ephSvg = document.getElementById("orbit-ephemeris-svg");
-      if (ephSvg && typeof ephSvg.pauseAnimations === "function" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        ephSvg.pauseAnimations();
+      var ephReduceMotionMq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+      var ephOrbits = [
+        { el: ephSvg ? ephSvg.querySelector('.eph-medallion[data-eph-app="mercury"]') : null, rx: 38, ry: 16, dur: 12000, offset: 10200 },
+        { el: ephSvg ? ephSvg.querySelector('.eph-medallion[data-eph-app="venus"]') : null, rx: 64, ry: 27, dur: 18000, offset: 15500 },
+        { el: ephSvg ? ephSvg.querySelector('.eph-medallion[data-eph-app="pulsar"]') : null, rx: 92, ry: 39, dur: 25000, offset: 2200 },
+        { el: ephSvg ? ephSvg.querySelector('.eph-medallion[data-eph-app="saturn"]') : null, rx: 120, ry: 52, dur: 34000, offset: 6800 }
+      ];
+      var ephRafId = 0;
+
+      function isOrbitReducedMotion() {
+        return Boolean(ephReduceMotionMq && ephReduceMotionMq.matches);
       }
+
+      function shouldAnimateOrbit() {
+        return !isOrbitReducedMotion() && !document.hidden && (!panelApps || !panelApps.hidden);
+      }
+
+      function renderOrbitFrame(now) {
+        if (!ephSvg) return;
+        var base = Number.isFinite(now) ? now : (window.performance ? performance.now() : Date.now());
+        for (var i = 0; i < ephOrbits.length; i += 1) {
+          var item = ephOrbits[i];
+          if (!item.el) continue;
+          var phase = ((((base + item.offset) % item.dur) + item.dur) % item.dur) / item.dur;
+          var theta = phase * Math.PI * 2;
+          var x = (132 + item.rx * Math.cos(theta)).toFixed(2);
+          var y = (78 + item.ry * Math.sin(theta)).toFixed(2);
+          item.el.setAttribute("transform", "translate(" + x + ", " + y + ")");
+        }
+      }
+
+      function orbitTick(now) {
+        ephRafId = 0;
+        if (!shouldAnimateOrbit()) return;
+        renderOrbitFrame(now);
+        ephRafId = window.requestAnimationFrame(orbitTick);
+      }
+
+      function syncOrbitAnimation() {
+        if (ephRafId) {
+          window.cancelAnimationFrame(ephRafId);
+          ephRafId = 0;
+        }
+        renderOrbitFrame(window.performance ? performance.now() : Date.now());
+        if (shouldAnimateOrbit()) {
+          ephRafId = window.requestAnimationFrame(orbitTick);
+        }
+      }
+
+      document.addEventListener("visibilitychange", syncOrbitAnimation);
+      window.addEventListener("pageshow", syncOrbitAnimation);
+      window.addEventListener("focus", syncOrbitAnimation);
+      if (ephReduceMotionMq) {
+        if (typeof ephReduceMotionMq.addEventListener === "function") {
+          ephReduceMotionMq.addEventListener("change", syncOrbitAnimation);
+        } else if (typeof ephReduceMotionMq.addListener === "function") {
+          ephReduceMotionMq.addListener(syncOrbitAnimation);
+        }
+      }
+
+      initMasterHub();
+      syncOrbitAnimation();
     })();
   </script>
   <script src="/api/v1/orbit/session-bar.js" defer></script>
