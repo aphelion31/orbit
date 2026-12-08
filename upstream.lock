@@ -8,8 +8,8 @@
   "saturn": {
     "repo": "https://github.com/aphelion31/saturn.git",
     "branch": "develop",
-    "sha": "ea540bb37ff77e67de9e1d319b89c1573d7405fb",
-    "tag": "v1.4.0"
+    "sha": "14796e7afc7dea1e45e25946ec06a70d518372a2",
+    "tag": "v1.6.0"
   },
   "venus": {
     "repo": "https://github.com/aphelion31/venus.git",
