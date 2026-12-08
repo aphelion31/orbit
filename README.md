@@ -21,16 +21,16 @@
 <div align="center">
 
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.gif" alt="Orbit 5-crate feature walkthrough (~1m13s): Orbit Hub 1x SSO and 4 Postgres DBs, Pulsar CS-to-Backlog and CRM/Reports/Inboxes, Saturn Sprint Cycles/Modules/Templates, Mercury JMAP Search/Reader/Send, and Venus Overview/Events/Sessions/Realtime" width="900">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.gif" alt="Orbit 6-chapter feature walkthrough (~1m03s): Orbit Hub 1x SSO and Postgres DBs + Tools, Pulsar CS-to-Backlog and CRM/Reports/Inboxes, Saturn Sprint Cycles/Modules/Templates, Mercury JMAP Search/Reader/Send, Venus Overview/Events/Sessions/Realtime, and Klyro Short Links/QR/Analytics" width="900">
   </a>
 
-  <p><em>Complete 5-crate feature walkthrough (~1m13s: Orbit Hub · Pulsar · Saturn · Mercury · Venus) — click preview for 1280×800 MP4, or open individual per-crate demos below</em></p>
+  <p><em>Complete 6-chapter feature walkthrough (~1m03s: Orbit Hub · Pulsar · Saturn · Mercury · Venus · Klyro) — click preview for 1280×800 MP4, or open individual per-crate demos below</em></p>
 
 </div>
 
 > **Attribution:** Orbit explicitly unifies open-source Rust projects inside one Cargo workspace (plus isolated tool sidecars) while preserving each product's visual identity, brand-matched color theme, and isolated PostgreSQL schema (`db_orbit_*`):
 > - **Orbit Hub &amp; Bridge** (`crates/orbit/`) mounted at **`/master/`** (`/` redirects to `/master/`) — workspace launcher with an animated ephemeris, live **PostgreSQL Databases** health ledger (`db_orbit_pulsar`, `db_orbit_saturn`, `db_orbit_mercury`, `db_orbit_venus`, `db_orbit_klyro`, `db_orbit_polaris`, plus Veyra `db_veyra` + `6/6 MMDB`), bidirectional 1x SSO, CS-to-Backlog bridge, ClickUp-style Template Center, RBAC/impersonation, and login audit logs.
-> - **Pulsar** (`crates/apps/pulsar/`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.3, Chatwoot © Chatwoot Inc.) mounted at **`/apps/pulsar/`** (`/pulsar/` &amp; `/app/` aliases) — omnichannel CS desk with **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with anti-spam guardrails + Meta Cloud API), Captain AI, and **SuperAdmin Role/Approval &amp; 6-Digit Email OTP**.
+> - **Pulsar** (`crates/apps/pulsar/`, `v1.8.0`, MIT — Rust + React Router rewrite of [Chatwoot](https://github.com/chatwoot/chatwoot) 4.20.3 + Data Exports, Shopify expiring token refresh &amp; Billing Help, Chatwoot © Chatwoot Inc.) mounted at **`/apps/pulsar/`** (`/pulsar/` &amp; `/app/` aliases) — omnichannel CS desk with **Dual WhatsApp channels** (native pure-Rust WhatsApp Web QR/Pair Code with anti-spam guardrails + Meta Cloud API), Captain AI, and **SuperAdmin Role/Approval &amp; 6-Digit Email OTP**.
 > - **Saturn** (`crates/apps/saturn/`, AGPL-3.0 — Rust + React Router rewrite of [Plane](https://github.com/makeplane/plane), Plane © Plane Software, Inc.) mounted at **`/apps/saturn/`** (plus `/god-mode/` admin &amp; `/spaces/` public boards; assets under `/apps/saturn/assets/`) — project management, Kanban/cycles/pages, and **ClickUp-Style Template Center**.
 > - **Mercury** (`crates/apps/mercury/`, MIT OR Apache-2.0 — pure-Rust Axum + Tokio JMAP webmail client with embedded [MailCraft](https://github.com/ZIDAN44/mailcraft) Fluent-2 UI parity, multi-account AES-256-GCM encrypted vault, full-height sandboxed reader, inline composer, Favorites &amp; drag-drop folders; paired with `orbit-mercury` [`docker/mercury/Dockerfile`](docker/mercury/Dockerfile) powered by [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` AGPL-3.0 on `db_orbit_mercury`) mounted at **`/apps/mercury/`**.
 > - **Venus** (`crates/apps/venus/`, MIT — Rust + React Router rewrite of [Umami](https://github.com/umami-software/umami) v3.5.1 backed by `db_orbit_venus`) mounted at **`/apps/venus/`** — privacy-first web &amp; product analytics (KPI overview, funnels, retention, session replays, click/scroll heatmaps via `/api/record`, CWV performance, JS errors, UTMs, goals, realtime stream, MCP tools, and cookie-free `/apps/venus/script.js`).
@@ -53,7 +53,7 @@
 | <img src="docs/brand/venus-mark.svg" alt="Venus" width="24" align="absmiddle"> **Venus** | `#C89228` | Planet paling terang di langit malam, simbol cahaya pengamatan dan kejelasan | Visibilitas, kejernihan data, observasi | Lensa analitik yang menerangi trafik dan perilaku produk (**Web Analytics** — rewrite Umami) | `/apps/venus/` |
 | <img src="docs/brand/klyro-mark.svg" alt="Klyro" width="24" align="absmiddle"> **Klyro** | `#D93860` | Ringkas, jernih, dan lintas ruang (**One link. Anywhere.**) | Ketepatan arah, kecepatan distribusi, keterkelolaan | Penyingkat & pengelola tautan berkecepatan tinggi dengan QR, UTM, targeting & analitik klik (**URL Shortener**) | `/tools/klyro/` (`go.circleit.dev`) |
 | <img src="web/tools/polaris-mark.svg" alt="Polaris" width="24" align="absmiddle"> **Polaris** | `#DC4E62` | Bintang Utara sebagai penunjuk arah navigasi | Konsistensi arah, routing multi-model, observabilitas kuota | Router AI multi-provider terpadu + dashboard kuota (`axiom/polaris` via Orbit SuperAdmin SSO) | `/tools/polaris/` |
-| **Veyra** | `#4A3B8F` | Verifikasi dan kejelasan identitas jaringan | Ketelitian identifikasi, kecerdasan IP & reputasi | Mesin geolokasi IP, ASN, RDAP, threat & MMDB berkecepatan sub-milidetik (`axiom/veyra` via Orbit SSO) | `/tools/veyra/` |
+| <img src="web/tools/veyra-mark.svg" alt="Veyra" width="24" align="absmiddle"> **Veyra** | `#4A3B8F` | Verifikasi dan kejelasan identitas jaringan | Ketelitian identifikasi, kecerdasan IP & reputasi | Mesin geolokasi IP, ASN, RDAP, threat & MMDB berkecepatan sub-milidetik (`axiom/veyra` via Orbit SSO) | `/tools/veyra/` |
 
 ---
 
@@ -65,70 +65,81 @@ Every workspace crate has its own fast, feature-focused walkthrough video record
 
 | Crate | App / Role | Mount | Default Logo Theme | Rust Source | Unit Tests | Standalone Demo |
 | --- | --- | --- | --- | --- | --- | --- |
-| [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `6` `.rs` · `4,782` LOC | `12` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (20s) |
-| [`crates/apps/pulsar`](crates/apps/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/apps/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `72` `.rs` · `59,279` LOC | `76` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (14s) |
-| [`crates/apps/saturn`](crates/apps/saturn) | Saturn Project &amp; Backlog + Templates | `/apps/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,394` LOC | `59` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (14s) |
-| [`crates/apps/mercury`](crates/apps/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/apps/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,256` LOC | `12` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (15s) |
-| [`crates/apps/venus`](crates/apps/venus) | Venus Web &amp; Product Analytics | `/apps/venus/` | `Venus Gold` (`#C89228`) | `21` `.rs` · `15,224` LOC | `26` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (13s) |
-| [`crates/tools/klyro`](crates/tools/klyro) | Klyro URL Shortener &amp; Targeting | `/tools/klyro/` | `Klyro Crimson` (`#D93860`) | Embedded crate | Included in workspace | — |
-| [`crates/tools/polaris`](crates/tools/polaris) | Polaris LLM Router SSO Reverse Proxy | `/tools/polaris/` | `Polaris Rose` (`#DC4E62`) | Sidecar proxy | Included in workspace | — |
-| [`crates/tools/veyra`](crates/tools/veyra) | Veyra IP Intelligence SSO Reverse Proxy | `/tools/veyra/` | `Veyra Indigo` (`#4A3B8F`) | Sidecar proxy | Included in workspace | — |
-| **Core 5-Crate Baseline** | **Unified Core on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`142` `.rs` · `121,935` LOC** | **`185` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (73s) |
+| [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `8` `.rs` · `7,945` LOC | `20` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (11s) |
+| [`crates/apps/pulsar`](crates/apps/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/apps/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `78` `.rs` · `64,930` LOC | `87` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (12s) |
+| [`crates/apps/saturn`](crates/apps/saturn) | Saturn Project &amp; Backlog + Templates | `/apps/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,581` LOC | `61` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (12s) |
+| [`crates/apps/mercury`](crates/apps/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/apps/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,519` LOC | `13` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (14s) |
+| [`crates/apps/venus`](crates/apps/venus) | Venus Web &amp; Product Analytics | `/apps/venus/` | `Venus Gold` (`#C89228`) | `22` `.rs` · `15,965` LOC | `32` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (12s) |
+| [`crates/tools/klyro`](crates/tools/klyro) | Klyro URL Shortener, QR &amp; Targeting | `/tools/klyro/` | `Klyro Crimson` (`#D93860`) | `11` `.rs` · `4,921` LOC | `7` passed | [`klyro-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/klyro-demo.mp4) (6s) |
+| [`crates/tools/polaris`](crates/tools/polaris) | Polaris LLM Router SSO Reverse Proxy | `/tools/polaris/` | `Polaris Rose` (`#DC4E62`) | `1` `.rs` · `664` LOC | `2` passed | — (Sidecar proxy) |
+| [`crates/tools/veyra`](crates/tools/veyra) | Veyra IP Intelligence SSO Reverse Proxy | `/tools/veyra/` | `Veyra Indigo` (`#4A3B8F`) | `1` `.rs` · `818` LOC | `2` passed | — (Sidecar proxy) |
+| **Full 8-Crate Workspace** | **Unified Core + Tool Bridges on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`164` `.rs` · `138,343` LOC** | **`224` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (63s) |
 
 </div>
 
 <details>
-<summary><img src="docs/brand/orbit-mark.svg" width="18" align="absmiddle"> <strong>1. <code>crates/orbit</code> — Orbit Hub, 1x Unified SSO, Animated Ephemeris &amp; Live 4-DB Ledger (20s)</strong></summary>
+<summary><img src="docs/brand/orbit-mark.svg" width="18" align="absmiddle"> <strong>1. <code>crates/orbit</code> — Orbit Hub, 1x Unified SSO, Ephemeris, Postgres &amp; Tools Tab (11s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.gif" alt="crates/orbit walkthrough: 1x SSO login guard, animated 4-logo ephemeris, and live 4-database Postgres health refresh" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.gif" alt="crates/orbit walkthrough: 1x SSO login guard at /master/auth/login, animated 4-logo ephemeris, live Postgres health refresh, and Infrastructure & AI Tools tab" width="840">
   </a>
-  <p><em>Shows unauthenticated guard redirect (<code>/master/</code> → <code>/pulsar/login</code>), 1x SSO login, animated 4-brand-logo ephemeris &amp; app launcher on <code>:3000</code>, and live health/latency refresh across all four <code>db_orbit_*</code> Postgres databases.</em></p>
+  <p><em>Shows unauthenticated guard redirect (<code>/master/</code> → <code>/master/auth/login</code>), 1x SSO login, animated 4-brand-logo ephemeris &amp; app launcher on <code>:3000</code>, live Postgres database health refresh, and the Infrastructure &amp; AI Tools tab (Veyra, Polaris, Klyro).</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/pulsar-mark.svg" width="18" align="absmiddle"> <strong>2. <code>crates/pulsar</code> — Multi-Ticket CS Queue, CS→Backlog Bridge, CRM, Reports &amp; Inboxes (14s)</strong></summary>
+<summary><img src="docs/brand/pulsar-mark.svg" width="18" align="absmiddle"> <strong>2. <code>crates/apps/pulsar</code> — Multi-Ticket CS Queue, CS→Backlog Bridge, CRM, Reports &amp; Inboxes (12s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.gif" alt="crates/pulsar walkthrough: multi-ticket CS queue, right-click chat bubble to Masukin Backlog Orbit with screenshot carry-over, Contacts CRM, Reports, Inboxes, and Orbit Bridge" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.gif" alt="crates/apps/pulsar walkthrough: multi-ticket CS queue, right-click chat bubble to Masukin Backlog Orbit with screenshot carry-over, Contacts CRM, Reports, Inboxes, and Orbit Bridge" width="840">
   </a>
   <p><em>Shows multi-ticket CS inbox triage, right-clicking an HTTP 500 error screenshot → <code>Masukin Backlog (Orbit)</code> with automatic attachment carry-over into Saturn, plus Contacts CRM, Reports, Omnichannel Inboxes, and Orbit Bridge destination mapping.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/saturn-mark.svg" width="18" align="absmiddle"> <strong>3. <code>crates/saturn</code> — 1x SSO Issue, ClickUp-Style Template Center, Sprint Cycles &amp; Modules (14s)</strong></summary>
+<summary><img src="docs/brand/saturn-mark.svg" width="18" align="absmiddle"> <strong>3. <code>crates/apps/saturn</code> — 1x SSO Issue, ClickUp-Style Template Center, Sprint Cycles &amp; Modules (12s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.gif" alt="crates/saturn walkthrough: 1x SSO into linked CS issue GS-1, Issues board, ClickUp-style Template Center filter, Sprint Cycles, and Project Modules" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.gif" alt="crates/apps/saturn walkthrough: 1x SSO into linked CS issue GS-1, Issues board, ClickUp-style Template Center filter, Sprint Cycles, and Project Modules" width="840">
   </a>
   <p><em>Shows 0-click 1x SSO entry into escalated issue <code>GS-1</code> (with carried-over error screenshot &amp; Pulsar backlink), Issues Kanban board, browsing ClickUp-style templates by category, Sprint Cycles, and Project Modules.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/mercury-mark.svg" width="18" align="absmiddle"> <strong>4. <code>crates/mercury</code> — Multi-Account JMAP Search, Full-Height Reader &amp; Inline Reply Send (15s)</strong></summary>
+<summary><img src="docs/brand/mercury-mark.svg" width="18" align="absmiddle"> <strong>4. <code>crates/apps/mercury</code> — Multi-Account JMAP Search, Full-Height Reader &amp; Inline Reply Send (14s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.gif" alt="crates/mercury walkthrough: multi-account JMAP inbox, live search, full-height auto-sizing HTML reader, star/pin ribbon actions, and live inline reply send" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.gif" alt="crates/apps/mercury walkthrough: multi-account JMAP inbox, live search, full-height auto-sizing HTML reader, star/pin ribbon actions, and live inline reply send" width="840">
   </a>
   <p><em>Shows multi-account JMAP Unified Inbox, live header/body search, full-height auto-sizing sandboxed HTML reader (zero clipping), Star &amp; Pin Fluent-2 ribbon actions, and composing + sending an inline reply via JMAP <code>EmailSubmission/set</code>.</em></p>
 </div>
 </details>
 
 <details>
-<summary><img src="docs/brand/venus-mark.svg" width="18" align="absmiddle"> <strong>5. <code>crates/venus</code> — Portfolio Overview, Custom Events, Sessions, Realtime &amp; Tracking Script (13s)</strong></summary>
+<summary><img src="docs/brand/venus-mark.svg" width="18" align="absmiddle"> <strong>5. <code>crates/apps/venus</code> — Portfolio Overview, Custom Events, Sessions, Realtime &amp; Tracking Script (12s)</strong></summary>
 <div align="center">
   <br>
   <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4">
-    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.gif" alt="crates/venus walkthrough: 1x SSO portfolio dashboard, website KPIs and breakdowns, Custom Events, Visitor Sessions, Realtime stream, and tracking script settings" width="840">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.gif" alt="crates/apps/venus walkthrough: 1x SSO portfolio dashboard, website KPIs and breakdowns, Custom Events, Visitor Sessions, Realtime stream, and tracking script settings" width="840">
   </a>
-  <p><em>Shows 1x SSO into portfolio analytics: website KPIs &amp; Top Pages/Referrers/Environment/Country breakdowns, Custom Events timeline, Visitor Sessions footprints, Realtime active visitor stream, and deployable cookie-free <code>/venus/script.js</code> snippet.</em></p>
+  <p><em>Shows 1x SSO into portfolio analytics: website KPIs &amp; Top Pages/Referrers/Environment/Country breakdowns, Custom Events timeline, Visitor Sessions footprints, Realtime active visitor stream, and deployable cookie-free <code>/apps/venus/script.js</code> snippet.</em></p>
+</div>
+</details>
+
+<details>
+<summary><img src="docs/brand/klyro-mark.svg" width="18" align="absmiddle"> <strong>6. <code>crates/tools/klyro</code> — Branded Short Links, QR Code Generator &amp; Click Analytics (6s)</strong></summary>
+<div align="center">
+  <br>
+  <a href="https://github.com/aphelion31/orbit/releases/download/readme-assets/klyro-demo.mp4">
+    <img src="https://github.com/aphelion31/orbit/releases/download/readme-assets/klyro-demo.gif" alt="crates/tools/klyro walkthrough: go.circleit.dev short links with UTM and geo targeting, branded QR SVG/PNG modal, and link click analytics" width="840">
+  </a>
+  <p><em>Shows custom domain short links on <code>go.circleit.dev</code> with UTM presets and geo targeting, branded QR SVG/PNG modal generation, and per-link click analytics.</em></p>
 </div>
 </details>
 
@@ -158,10 +169,10 @@ docker compose up --build -d
 <summary><strong>Local Bare-Metal Development &amp; Environment Variables</strong></summary>
 
 ```bash
-# 1. Optional: pre-create databases (orbit auto-creates all four db_orbit_* DBs by default)
+# 1. Optional: pre-create databases (orbit auto-creates all 6 db_orbit_* DBs by default)
 ./target/release/orbit init-db   # or leave ORBIT_AUTO_CREATE_DB=1 on first run
 
-# 2. Build Pulsar & Venus static SPAs once (Mercury UI is embedded directly in crates/mercury)
+# 2. Build Pulsar, Venus & Klyro static SPAs once (Mercury UI is embedded directly in crates/apps/mercury)
 ./scripts/build-web.sh
 
 # 3. Seed admin account + workspace + default Orbit Backlog integration
@@ -209,23 +220,23 @@ For Postgres-only local development, use `docker compose -f docker-compose.dev.y
 
 </div>
 
-Measured directly on the current 5-crate Rust source tree and compiled Linux `x86_64` `--release` binary alongside the upstream Ruby/Python baseline metrics recorded in [`aphelion31/pulsar`](https://github.com/aphelion31/pulsar#readme) &amp; [`aphelion31/saturn`](https://github.com/aphelion31/saturn#readme):
+Measured directly on the current 8-crate Rust source tree and compiled `--release` binary alongside the upstream Ruby/Python baseline metrics recorded in [`aphelion31/pulsar`](https://github.com/aphelion31/pulsar#readme) &amp; [`aphelion31/saturn`](https://github.com/aphelion31/saturn#readme):
 
 ### Codebase &amp; Binary Size
 
-| Dimension | Unified 5-Crate Orbit Workspace | Notes |
+| Dimension | Unified 8-Crate Orbit Workspace | Notes |
 | --- | --- | --- |
-| **Backend Rust source** | **`121,935` LOC** across **`142` `.rs` files** | `pulsar` (`59,279`) + `saturn` (`38,394`) + `venus` (`15,224`) + `orbit` (`4,782`) + `mercury` (`4,256`) |
-| **Compiled release binary** | **`56.4 MiB`** (`59,182,456` bytes, Linux `x86_64`) | Single compiled `orbit` server uniting all 5 crates on `:3000` |
+| **Backend Rust source** | **`138,343` LOC** across **`164` `.rs` files** | `pulsar` (`64,930`) + `saturn` (`38,581`) + `venus` (`15,965`) + `orbit` (`7,945`) + `klyro` (`4,921`) + `mercury` (`4,519`) + `veyra` (`818`) + `polaris` (`664`) |
+| **Compiled release binary** | **`49.8 MiB`** (`52,257,664` bytes, macOS `arm64`) | Single compiled `orbit` server uniting all 8 crates on `:3000` |
 | **Frontend &amp; embedded UI** | **Static React Router SPAs + Embedded Fluent-2 HTML** | Static assets served directly by Axum/Nginx (**zero Node.js SSR runtime**) |
 
 ### Runtime &amp; Integration Overhead
 
 | Dimension | Upstream Polyglot Stack | Unified Orbit Platform |
 | --- | --- | --- |
-| **Runtime processes** | Rails, Sidekiq, Django, Celery, Node live/Umami SSR, Caddy, MinIO, Redis, RabbitMQ, Postgres | **`orbit` + `postgres` (+ optional `orbit-mercury` Stalwart JMAP)** on `:3000` |
-| **Database layout** | Separate disparate DB/cache topologies | **5 isolated PostgreSQL DBs** (`db_orbit_pulsar`, `saturn`, `mercury`, `venus`, `klyro`) inside 1 Postgres instance |
-| **CS → Backlog &amp; Analytics SSO** | External HTTP webhooks &amp; separate logins per tool | **In-process Rust bridge**, instant private-note sync, 1x SSO across all 5 apps |
+| **Runtime processes** | Rails, Sidekiq, Django, Celery, Node live/Umami SSR, Dub/Next, Caddy, MinIO, Redis, RabbitMQ, Postgres | **`orbit` + `postgres`** on `:3000` (optional `orbit-mercury` Stalwart JMAP, `polaris`, `veyra` sidecars) |
+| **Database layout** | Separate disparate DB/cache topologies | **6 isolated PostgreSQL DBs** (`db_orbit_pulsar`, `saturn`, `mercury`, `venus`, `klyro`, `polaris`) inside `orbit-postgres` (+ standalone `db_veyra`) |
+| **CS → Backlog &amp; Analytics SSO** | External HTTP webhooks &amp; separate logins per tool | **In-process Rust bridge**, instant private-note sync, 1x SSO across all embedded apps &amp; tools |
 | **Password hashing &amp; Vault** | `bcrypt` + `pbkdf2_sha256` | **Argon2id** (`m=19456,t=2,p=1`) + seamless legacy upgrade + **AES-256-GCM** mailbox vault |
 
 ---
@@ -234,12 +245,16 @@ Measured directly on the current 5-crate Rust source tree and compiled Linux `x8
 
 ## Screenshots
 
-Captured headlessly against a live **Orbit** server connected to PostgreSQL and mock JMAP (**zero console/hydration errors, zero failed HTTP requests**).
+Captured headlessly against a live **Orbit** server connected to PostgreSQL and mock JMAP (**zero unexpected console/hydration errors, zero failed API requests**).
 
 <table>
   <tr>
-    <td align="center"><a href="docs/screenshots/master-hub.png"><img src="docs/screenshots/master-hub.png" alt="Orbit Workspace Hub with 4-brand-logo animated ephemeris, Pulsar/Saturn/Mercury/Venus core apps, and 4 live db_orbit_* PostgreSQL DBs" width="440" /></a><br>Orbit Hub (<code>/master/</code> · 4-Logo Ephemeris &amp; 4 DBs)</td>
-    <td align="center"><a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Orbit 1x Unified Login default Pulsar Cobalt styling with Orbit logo mark" width="440" /></a><br>1x Unified Login (Pulsar Cobalt <code>#3B7AF5</code>)</td>
+    <td align="center"><a href="docs/screenshots/master-hub.png"><img src="docs/screenshots/master-hub.png" alt="Orbit Workspace Hub with 4-brand-logo animated ephemeris, Pulsar/Saturn/Mercury/Venus core apps, and live db_orbit_* PostgreSQL DBs" width="440" /></a><br>Orbit Hub (<code>/master/</code> · Ephemeris &amp; 4 App DBs)</td>
+    <td align="center"><a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Orbit 1x Unified Login at /master/auth/login with Orbit Jade styling and Orbit logo mark" width="440" /></a><br>1x Unified Login (<code>/master/auth/login</code> · Orbit Jade <code>#2E9B78</code>)</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/screenshots/orbit-tools.png"><img src="docs/screenshots/orbit-tools.png" alt="Orbit Hub Infrastructure and AI Tools tab featuring Veyra, Polaris, and Klyro" width="440" /></a><br>Tools Tab (<code>/master/#tools</code> · Veyra, Polaris &amp; Klyro)</td>
+    <td align="center"><a href="docs/screenshots/klyro-links.png"><img src="docs/screenshots/klyro-links.png" alt="Klyro URL Shortener dashboard in Klyro Crimson showing go.circleit.dev short links and click counts" width="440" /></a><br>Klyro Short Links (<code>/tools/klyro/</code> · Crimson <code>#D93860</code>)</td>
   </tr>
   <tr>
     <td align="center"><a href="docs/screenshots/cs-inbox-context-menu.png"><img src="docs/screenshots/cs-inbox-context-menu.png" alt="Pulsar CS Desk right-click customer message bubble showing Masukin Backlog Orbit" width="440" /></a><br>Right-Click Chat → <code>Masukin Backlog (Orbit)</code></td>
@@ -321,21 +336,22 @@ git config core.hooksPath .githooks
 scripts/new-branch.sh feat-my-change   # cuts OBT-NNN/feat-my-change from origin/develop
 ```
 
-Verified across all 5 crates:
+Verified across all 8 crates:
 
 ```bash
-cargo test --locked --workspace  # orbit: 12 | mercury: 12 | pulsar: 76 (1 ignored) | saturn: 59 | venus: 26
-./tools/smoke.sh                 # ORBIT SMOKE OK (API, 1x SSO incl. /venus/, Argon2id, theme API, live sync, attachments)
-./tools/e2e-screenshots.sh       # ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS (8 PNGs)
-./tools/record-demo.sh           # renders 5 per-crate + combined 1280x800 MP4 & GIF walkthroughs
+cargo test --locked --workspace  # orbit: 20 | pulsar: 87 (1 ignored) | saturn: 61 | mercury: 13 | venus: 32 | klyro: 7 | polaris: 2 | veyra: 2
+./tools/smoke.sh                 # ORBIT SMOKE OK (API, 1x SSO incl. /apps/venus/ & /tools/klyro/, Argon2id, theme API, live sync, attachments)
+./tools/e2e-screenshots.sh       # ALL SCREENSHOTS & E2E CHECKS PASSED WITH ZERO ERRORS (10 PNGs)
+./tools/record-demo.sh           # renders 6 per-crate + combined 1280x800 MP4 & GIF walkthroughs
 ```
 
 ## License &amp; Credits
 
-Orbit combines five workspace crates:
+Orbit combines eight workspace crates:
 - `crates/orbit` is licensed under **MIT** (see [`LICENSE`](LICENSE)).
-- `crates/pulsar` &amp; `web/pulsar` are licensed under **MIT** (see [`LICENSE`](LICENSE) and [`LICENSE-CHATWOOT`](LICENSE-CHATWOOT)).
-- `crates/saturn` &amp; `web/saturn` are licensed under **AGPL-3.0-only** (see [`LICENSE-SATURN`](LICENSE-SATURN)).
-- `crates/mercury` (MailCraft Fluent-2 UI parity inspired by [MailCraft](https://github.com/ZIDAN44/mailcraft)) is dual-licensed under **MIT OR Apache-2.0**; optional bundled `orbit-mercury` mail server uses [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` (**AGPL-3.0**).
-- `crates/venus` &amp; `web/venus` (Rust + React Router rewrite of [Umami](https://github.com/umami-software/umami) v3.5.1) are licensed under **MIT**.
+- `crates/apps/pulsar` &amp; `web/apps/pulsar` are licensed under **MIT** (see [`LICENSE`](LICENSE) and [`LICENSE-CHATWOOT`](LICENSE-CHATWOOT)).
+- `crates/apps/saturn` &amp; `web/apps/saturn` are licensed under **AGPL-3.0-only** (see [`LICENSE-SATURN`](LICENSE-SATURN)).
+- `crates/apps/mercury` (MailCraft Fluent-2 UI parity inspired by [MailCraft](https://github.com/ZIDAN44/mailcraft)) is dual-licensed under **MIT OR Apache-2.0**; optional bundled `orbit-mercury` mail server uses [Stalwart](https://github.com/stalwartlabs/stalwart) `v0.16` (**AGPL-3.0**).
+- `crates/apps/venus` &amp; `web/apps/venus` (Rust + React Router rewrite of [Umami](https://github.com/umami-software/umami) v3.5.1) are licensed under **MIT**.
+- `crates/tools/klyro` &amp; `web/tools/klyro`, `crates/tools/polaris`, and `crates/tools/veyra` follow Orbit's repository licensing.
 - When distributing the unified binary/container, AGPL-3.0 obligations apply to the combined work alongside upstream Chatwoot MIT, Plane AGPL-3.0, MailCraft MIT / Apache-2.0, and Umami MIT notices.
