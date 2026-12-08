@@ -1,54 +1,74 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository.
+Guidance for AI agents working in this repository (`orbit` v2.9.0).
 
 ## What this is
 
-Orbit unifies **Pulsar** (CS Helpdesk — Rust rewrite of Chatwoot), **Saturn** (Project & Backlog — Rust rewrite of Plane), and **Mercury** (Email — MailCraft WASM + Stalwart pure-Rust mail server) into **one Rust platform** on `:3000` with standardized PostgreSQL databases (`db_orbit_pulsar` with `pgvector`, `db_orbit_saturn`, and `db_orbit_mercury`).
+Orbit unifies **Pulsar** (CS Helpdesk — Rust rewrite of Chatwoot), **Saturn** (Project & Backlog — Rust rewrite of Plane), **Mercury** (Email — pure-Rust Fluent-2 JMAP client paired with `orbit-mercury` Stalwart), **Venus** (Web & Product Analytics — Rust rewrite of Umami), and **Klyro** (URL Shortener — Dub-parity Rust engine) into **one compiled Rust platform** on `:3000`, plus **reverse-proxy & SSO bridges** for standalone sidecars **Polaris** (LLM Router) and **Veyra** (IP/GeoIP Intelligence).
 
-Both constituent products remain visible in UI and attribution (`Orbit = Pulsar CS Desk + Saturn Backlog`).
+Each product keeps its visual identity, default brand color, and isolated PostgreSQL database (`db_orbit_*`, plus standalone `db_veyra` on Veyra's own Postgres instance).
 
-| Path | Role |
-| --- | --- |
-| `crates/orbit/` | Unified binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), DB auto-creator & stats (`databases.rs`) |
-| `crates/pulsar/` | Library crate extracted from Pulsar (Chatwoot-compatible CS desk APIs, ActionCable `/cable`, live chat `/widget`, MFA/SAML) |
-| `crates/saturn/` | Library crate extracted from Saturn (Plane-compatible workspaces, work items, intake, assets, admin, public spaces, live docs) |
-| `crates/mercury/` | Library crate for Mercury (Axum + Tokio SPA mount `/mercury/`, `/api/v1/mercury/status`, `/.well-known/jmap` & `/jmap/*` proxy to Stalwart) |
-| `web/pulsar/` | Pulsar React Router SPA mounted at `/app/` (plus Orbit bug modal & settings integrations) |
-| `web/saturn/` | Prebuilt Saturn React Router SPAs (`web` at `/`, `admin` at `/god-mode`, `space` at `/spaces`) with floating CS switcher |
-| `docker/`, `docker-compose*.yaml` | Split `docker/{axum,nginx,postgres,mercury}` stack (hardened `read_only`, `cap_drop`, Nginx WS proxy, Stalwart `db_orbit_mercury`) + dev DB compose |
-| `upstream.lock`, `scripts/` | Upstream sync (`sync-upstream.sh` 3-way merge + `upstream.lock`), hooks (`check-branch.sh`, `check-commit-msg.sh`), `build-web.sh` |
-| `docs/` | Architecture docs, Git/PR rules, and Retina E2E screenshots (`docs/screenshots/`) |
-| `tools/` | Verification scripts (`smoke.sh`, `e2e-screenshots.sh`, `capture-screenshots.mjs`) |
+### Workspace Map (8 Crates)
 
-Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) before making structural changes, and keep changes inside `orbit/` strictly separate from upstream sibling repos.
+| Path | Version | Mode & Mount | Role |
+| --- | --- | --- | --- |
+| [`crates/orbit/`](crates/orbit) | `2.9.0` | Hub (`/master/`, `/master/auth/*`) | Binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), RBAC & impersonation (`access.rs`), login audit (`login_logs.rs`), DB auto-creator/ledger (`databases.rs`), templates (`templates.rs`), theme API (`theme.rs`) |
+| [`crates/apps/pulsar/`](crates/apps/pulsar) | `1.8.0` | Embedded (`/apps/pulsar/`, `/pulsar/`, `/app/`) | CS helpdesk APIs, ActionCable `/cable`, `/widget`, `/sdk.js`, MFA/SAML, WhatsApp Web + Cloud |
+| [`crates/apps/saturn/`](crates/apps/saturn) | `1.4.0` | Embedded (`/apps/saturn/`, `/saturn/`, `/god-mode/`, `/spaces/`) | Workspaces, work items, intake, cycles, modules, pages, Yjs `/live/*`, assets, public boards |
+| [`crates/apps/mercury/`](crates/apps/mercury) | `0.4.0` | Embedded (`/apps/mercury/`, `/mercury/`) | Fluent-2 JMAP webmail UI + AES-256-GCM vault + `orbit-mercury` Stalwart upstream |
+| [`crates/apps/venus/`](crates/apps/venus) | `1.2.0` | Embedded (`/apps/venus/`, `/venus/`) | Privacy-first analytics, `/apps/venus/script.js` (default CWV `performance`, JS `errors`, click/scroll `heatmaps` -> `/api/record`) |
+| [`crates/tools/klyro/`](crates/tools/klyro) | `0.1.0` | Embedded (`/tools/klyro/`, Host `go.circleit.dev`) | Short links, QR, UTM presets, Argon2id locks, Veyra geo targeting, webhooks, `klyro_` API keys |
+| [`crates/tools/polaris/`](crates/tools/polaris) | `0.4.0` | Reverse proxy (`/tools/polaris/`) | SuperAdmin SSO (`auth_token` HS256 JWT) & streaming LLM pass-through to standalone `polaris:20127` (`axiom/polaris`, `db_orbit_polaris` on `orbit-postgres`) |
+| [`crates/tools/veyra/`](crates/tools/veyra) | `1.5.0` | Reverse proxy (`/tools/veyra/`) | SuperAdmin SSO (`x-orbit-superadmin`) & IP lookup client for standalone `veyra:8080` (`axiom/veyra`, standalone `veyra-postgres` `db_veyra` + 6 MMDBs) |
+| `web/apps/`, `web/tools/` | — | Static assets | Built SPAs (`pulsar`, `saturn/{web,admin,space}`, `venus`, `klyro`) + `web/tools/polaris-mark.svg` |
+| `docker/`, `docker-compose*.yaml` | — | Runtime packaging | `postgres` (`pgvector/pgvector:pg17`), `axum` (`orbit-axum`), `mercury` (`orbit-mercury`), `nginx` (`orbit-nginx`) |
+| `scripts/`, `tools/`, `docs/` | — | Tooling & docs | `sync-upstream.sh`, `build-web.sh`, `smoke.sh`, `e2e-screenshots.sh`, `record-demo.sh`, `docs/architectures/` |
+
+## Request & Middleware Flow
+
+Incoming HTTP/WebSocket traffic enters `nginx` (`:80`) → `axum` (`:3000`) through the outer-to-inner tower stack in [`crates/orbit/src/main.rs`](crates/orbit/src/main.rs):
+
+1. `TraceLayer` → `CompressionLayer` → `saturn::web::peer_header` → `saturn::web::security_headers` → `static_cache_headers` (immutable 1y cache for hashed `assets/` & Mercury WASM/JS, COOP header on Mercury, `no-cache` on HTML)
+2. `klyro_short_domain_dispatch` — intercepts requests whose `Host` matches `KLYRO_SHORT_DOMAINS` (`go.circleit.dev`) and resolves short slugs directly
+3. `require_orbit_auth` — centralized gate: redirects `/apps/pulsar/login*` to `/master/auth/login*`, audits login `POST`s via `login_logs`, enforces SuperAdmin + non-impersonation on `/tools/polaris/` & `/tools/klyro/` UI (allowing public LLM API / short links / `klyro_` API keys), bridges `/tools/veyra/` SSO or API/session pass-through, enforces per-app RBAC (`access::resolve_access`) on `/apps/*` SPAs & APIs, and exempts public ingest endpoints (e.g. `/apps/venus/api/{send,batch,record,config,heartbeat}`)
+4. Sub-routers (`orbit_api`, `orbit_tool_{veyra,polaris,klyro}`, `mercury`, `pulsar`, `saturn::api_router`, `saturn::spa_router`, `venus_router`)
+
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](docs/architectures/), and [`docs/architectures/05.APPS-AND-TOOLS.md`](docs/architectures/05.APPS-AND-TOOLS.md) before structural changes. Keep Orbit changes separate from sibling standalone repos (`axiom/polaris`, `axiom/veyra`, etc.).
 
 ## Non-negotiables
 
 1. **Keep tenant isolation on both sides.**
-   - Every Pulsar account route enforces `require_account` + `account_id` filtering (role 0 agents see only their assigned inboxes).
-   - Every Saturn workspace/project route enforces `require_workspace` / `require_project` + `workspace_id` / `project_id` filtering (20 admin, 15 member, 5 guest, `deleted_at IS NULL`).
+   - Every Pulsar account route enforces `require_account` + `account_id` filtering (role 0 agents see only assigned inboxes).
+   - Every Saturn workspace/project route enforces `require_workspace` / `require_project` + `workspace_id` / `project_id` filtering (`deleted_at IS NULL`).
 2. **Bind every SQL parameter.** Always use `sqlx::query(...).bind(...)`. Never interpolate request input into SQL.
 3. **Argon2id password hashing + legacy compatibility.**
-   - All newly created/reset/seeded passwords follow **Argon2id** (`m=19456,t=2,p=1`): Pulsar (`$argon2id$...` + session tokens) and Saturn (`argon2$argon2id$...` Django-compatible + constant-time `verify_dummy_async()`).
-   - Legacy `bcrypt` (Pulsar/Chatwoot) and Django `pbkdf2_sha256` (Saturn/Plane) hashes must remain verifiable and upgrade transparently to Argon2id on login.
-4. **Preserve UI attribution.** Keep Pulsar (`#2781F6` `P` mark) and Saturn branding visible under the unified Orbit umbrella.
-5. **No internal cross-crate secrets in frontends.** Frontends talk over same-origin HTTP/WebSocket only; cross-DB queries & live Saturn→Pulsar private-note events stay in `crates/orbit`.
+   - Hash new credentials with **Argon2id** (`m=19456,t=2,p=1`); verify legacy `bcrypt` (Pulsar/Umami) and Django `pbkdf2_sha256` (Saturn) and upgrade transparently on login (with constant-time `verify_dummy_async()` in Saturn).
+4. **Preserve SuperAdmin & public-ingest boundaries.**
+   - `/tools/polaris/` UI/management and `/tools/klyro/` UI require `is_superadmin && !impersonating`. Public Polaris LLM endpoints (`/v1/*`, `/api/v1/*`, `/api/health`) skip JWT injection and rely on Polaris API keys.
+   - Keep Venus ingest endpoints (`/apps/venus/api/{send,batch,record,config,heartbeat}` and `/venus/api/*`) unauthenticated so external tracked sites can beacon telemetry.
+5. **Preserve Saturn `/apps/saturn/assets/` CDN prefix.** Saturn's static assets use immutable 1-year `Cache-Control` behind Cloudflare; bump manifest filenames (`manifest-*.js`) and keep HTML pointing to `/apps/saturn/assets/` when updating Saturn web bundles.
+6. **Preserve UI attribution & no cross-crate secrets in frontends.** Keep app brand identities (`#2E9B78` Orbit, `#3B7AF5` Pulsar, `#C96E32` Saturn, `#17859C` Mercury, `#C89228` Venus, `#D93860` Klyro, `#DC4E62` Polaris, `#4A3B8F` Veyra); frontends communicate over same-origin HTTP/WS only.
+7. **Build & deploy rules.** Never compile Rust on the VPS — cross-compile on macOS with `cargo zigbuild --release --locked --target x86_64-unknown-linux-musl -p orbit` (run locally in `workspace/orbit` with Kiri container runtime if using Docker locally).
 
 ## Commands
 
 ```bash
-cargo test --workspace                                       # Unit & router overlap tests
-scripts/build-web.sh                                         # Typecheck & build Pulsar SPA
-cargo run --release -- seed admin@example.com 'Change-me-2026' Acme
-cargo run --release                                          # http://localhost:3000 (/app/ & /)
-./tools/smoke.sh                                             # Real HTTP API + SSO + Argon2id + attachment smoke test
-./tools/e2e-screenshots.sh                                   # Headless Chromium E2E check + 5 screenshots
+PG_BASE=${PG_BASE:-postgres://localhost:5432} cargo test --locked --workspace  # Unit & router overlap tests
+scripts/build-web.sh                                                            # Typecheck & build Pulsar/Venus/Klyro SPAs
+cargo run --release -- init-db                                                  # Ensure db_orbit_{pulsar,saturn,mercury,venus,klyro,polaris}
+cargo run --release -- migrate                                                  # Run migrations only and exit
+cargo run --release -- seed admin@example.com 'Change-me-2026' Acme             # Seed admin, workspace, templates & hook
+cargo run --release -- seed-templates [workspace_slug]                          # Seed ClickUp-style Saturn templates
+cargo run --release -- mercury-add <email> --password-stdin [--owner <email>] [--default]
+cargo run --release -- set-avatar <email> <image-file>
+cargo run --release                                                             # http://localhost:3000 (/master/)
+./tools/smoke.sh                                                                # End-to-end HTTP, 1x SSO, Argon2id, tools & attachment smoke test
+./tools/e2e-screenshots.sh                                                      # Headless Chromium E2E check + screenshots
 ```
 
 ## Conventions
 
 Branches are `OBT-<number>/<type>-<description>` cut from `origin/develop` (`scripts/new-branch.sh`).
-Commits follow Conventional Commits in English without AI co-author trailers. Both are enforced by `.githooks/` and `.github/workflows/lint_pr.yml`. See [`docs/github/`](docs/github/).
+Commits follow Conventional Commits in English without AI co-author trailers (`<= 72` char subject). Both are enforced by `.githooks/` and `.github/workflows/lint_pr.yml`. See [`docs/github/`](docs/github/).
 
-Rust: `cargo fmt` (`max_width = 120`). Frontend: TypeScript strict check via `bun run typecheck` inside `web/pulsar/`.
+Rust: `cargo fmt` (`max_width = 120`). Frontend: TypeScript strict check via `bun run typecheck` inside SPA directories.

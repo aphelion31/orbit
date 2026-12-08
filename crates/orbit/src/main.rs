@@ -73,6 +73,20 @@ async fn favicon_ico() -> impl IntoResponse {
     )
 }
 
+fn polaris_static_cache_control(upstream: Option<&axum::http::HeaderValue>) -> &'static str {
+    let is_no_cache = upstream
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| {
+            let lower = s.to_ascii_lowercase();
+            lower.contains("no-cache") || lower.contains("no-store")
+        });
+    if is_no_cache {
+        "private, no-cache"
+    } else {
+        "private, max-age=31536000, immutable"
+    }
+}
+
 fn no_store_private(mut res: Response) -> Response {
     let h = res.headers_mut();
     h.insert(
@@ -209,9 +223,12 @@ async fn require_orbit_auth(
         let mut res = next.run(req).await;
         if res.status() == StatusCode::OK {
             if path.starts_with("/tools/polaris/_next/static/") {
+                let cc = polaris_static_cache_control(
+                    res.headers().get(axum::http::header::CACHE_CONTROL),
+                );
                 res.headers_mut().insert(
                     axum::http::header::CACHE_CONTROL,
-                    axum::http::HeaderValue::from_static("private, max-age=31536000, immutable"),
+                    axum::http::HeaderValue::from_static(cc),
                 );
                 res.headers_mut().insert(
                     axum::http::header::VARY,
@@ -1332,5 +1349,22 @@ mod tests {
             Err(pulsar::common::ApiError(code, _)) => assert_eq!(code, StatusCode::UNAUTHORIZED),
             other => panic!("expected 401 unauthorized on delete, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn polaris_static_cache_control_preserves_upstream_no_cache() {
+        assert_eq!(
+            polaris_static_cache_control(None),
+            "private, max-age=31536000, immutable"
+        );
+        let immut = axum::http::HeaderValue::from_static("public, max-age=31536000, immutable");
+        assert_eq!(
+            polaris_static_cache_control(Some(&immut)),
+            "private, max-age=31536000, immutable"
+        );
+        let no_cache = axum::http::HeaderValue::from_static("public, no-cache");
+        assert_eq!(polaris_static_cache_control(Some(&no_cache)), "private, no-cache");
+        let no_store = axum::http::HeaderValue::from_static("No-Store");
+        assert_eq!(polaris_static_cache_control(Some(&no_store)), "private, no-cache");
     }
 }
