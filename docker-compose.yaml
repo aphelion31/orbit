@@ -31,7 +31,7 @@ services:
     build:
       context: .
       dockerfile: docker/axum/Dockerfile
-    image: orbit-axum:2.10.0
+    image: orbit-axum:2.11.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -108,7 +108,7 @@ services:
     build:
       context: .
       dockerfile: docker/mercury/Dockerfile
-    image: orbit-mercury:2.10.0
+    image: orbit-mercury:2.11.0
     pull_policy: build
     restart: unless-stopped
     init: true
@@ -147,7 +147,7 @@ services:
     build:
       context: .
       dockerfile: docker/nginx/Dockerfile
-    image: orbit-nginx:2.10.0
+    image: orbit-nginx:2.11.0
     pull_policy: build
     restart: unless-stopped
     init: true

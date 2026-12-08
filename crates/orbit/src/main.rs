@@ -1367,4 +1367,17 @@ mod tests {
         let no_store = axum::http::HeaderValue::from_static("No-Store");
         assert_eq!(polaris_static_cache_control(Some(&no_store)), "private, no-cache");
     }
+
+    #[test]
+    fn master_hub_orbit_animation_avoids_smil_and_handles_tab_visibility() {
+        let html = include_str!("master.html");
+        assert!(!html.contains("<animateMotion"));
+        assert!(html.contains("syncOrbitAnimation"));
+        assert!(html.contains("visibilitychange"));
+        assert!(html.contains("id=\"kavora-fabric-svg\""));
+        assert!(html.contains("KAVORA"));
+        assert!(html.contains("Independent Technology Ecosystem"));
+        assert!(html.contains("Build tools. Connect possibilities."));
+        assert!(html.contains("sampleRoundedRect"));
+    }
 }
