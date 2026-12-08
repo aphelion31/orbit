@@ -1374,5 +1374,10 @@ mod tests {
         assert!(!html.contains("<animateMotion"));
         assert!(html.contains("syncOrbitAnimation"));
         assert!(html.contains("visibilitychange"));
+        assert!(html.contains("id=\"kavora-fabric-svg\""));
+        assert!(html.contains("KAVORA"));
+        assert!(html.contains("Independent Technology Ecosystem"));
+        assert!(html.contains("Build tools. Connect possibilities."));
+        assert!(html.contains("sampleRoundedRect"));
     }
 }
