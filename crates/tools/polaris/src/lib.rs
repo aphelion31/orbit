@@ -69,7 +69,7 @@ impl PolarisConfig {
         )
         .await
         {
-            Ok(Ok(resp)) if resp.status().is_success() => resp
+            Ok(Ok(resp)) if is_readable_health_status(resp.status()) => resp
                 .bytes()
                 .await
                 .ok()
@@ -89,8 +89,8 @@ impl PolarisConfig {
     }
 
     pub async fn probe_db_status(&self, db_name: &str, pg_size: Option<(i64, String)>) -> Value {
-        let (size_bytes, size_pretty) = match pg_size {
-            Some((b, p)) => (Some(b), Some(p)),
+        let (size_bytes, size_pretty) = match pg_size.as_ref() {
+            Some((b, p)) => (Some(*b), Some(p.clone())),
             None => (None, None),
         };
         let Some(base) = self.base_url.as_deref() else {
@@ -116,7 +116,7 @@ impl PolarisConfig {
         )
         .await
         {
-            Ok(Ok(resp)) if resp.status().is_success() => resp
+            Ok(Ok(resp)) if is_readable_health_status(resp.status()) => resp
                 .bytes()
                 .await
                 .ok()
@@ -141,30 +141,55 @@ impl PolarisConfig {
             });
         };
 
-        let db_ok = val["checks"]["db"].as_str() == Some("ok") || val["ok"].as_bool() == Some(true);
-        let detail = if let (Some(active), Some(total)) = (
-            val["checks"]["connections"]["active"].as_u64(),
-            val["checks"]["connections"]["total"].as_u64(),
-        ) {
-            format!("PostgreSQL · {active}/{total} provider conn")
-        } else {
-            "PostgreSQL".to_string()
-        };
-
-        json!({
-            "key": "polaris",
-            "name": db_name,
-            "app": "Polaris · LLM Router",
-            "engine": "PostgreSQL",
-            "status": if db_ok { "ok" } else { "unavailable" },
-            "size_bytes": size_bytes,
-            "size_pretty": size_pretty,
-            "tables": 17,
-            "extensions": [],
-            "detail": detail,
-            "latency_ms": elapsed,
-        })
+        parse_health_db_status(db_name, pg_size, &val, elapsed)
     }
+}
+
+pub(crate) fn is_readable_health_status(status: reqwest::StatusCode) -> bool {
+    status.is_success() || status == reqwest::StatusCode::SERVICE_UNAVAILABLE
+}
+
+pub(crate) fn parse_health_db_status(
+    db_name: &str,
+    pg_size: Option<(i64, String)>,
+    val: &Value,
+    elapsed_ms: u64,
+) -> Value {
+    let (size_bytes, size_pretty) = match pg_size {
+        Some((b, p)) => (Some(b), Some(p)),
+        None => (None, None),
+    };
+    let db_ok = match val["checks"]["db"].as_str() {
+        Some(state) => state == "ok",
+        None => val["ok"].as_bool() == Some(true),
+    };
+    let mut detail = if let (Some(active), Some(total)) = (
+        val["checks"]["connections"]["active"].as_u64(),
+        val["checks"]["connections"]["total"].as_u64(),
+    ) {
+        format!("PostgreSQL · {active}/{total} provider conn")
+    } else {
+        "PostgreSQL".to_string()
+    };
+    if let Some(open) = val["checks"]["breakers"]["open"].as_u64()
+        && open > 0
+    {
+        detail.push_str(&format!(" · {open} breaker open"));
+    }
+
+    json!({
+        "key": "polaris",
+        "name": db_name,
+        "app": "Polaris · LLM Router",
+        "engine": "PostgreSQL",
+        "status": if db_ok { "ok" } else { "unavailable" },
+        "size_bytes": size_bytes,
+        "size_pretty": size_pretty,
+        "tables": 17,
+        "extensions": [],
+        "detail": detail,
+        "latency_ms": elapsed_ms,
+    })
 }
 
 pub fn mint_jwt_with_secret(secret: &[u8], now_secs: u64) -> Option<String> {
@@ -660,5 +685,60 @@ mod tests {
         );
         assert!(!rsc_fonts.contains("setTimeout(f,3000)"));
         assert!(rsc_fonts.contains("if(ls&&ls.length){f();}"));
+    }
+
+    #[test]
+    fn parses_polaris_health_on_ok_degraded_and_db_error() {
+        assert!(is_readable_health_status(reqwest::StatusCode::OK));
+        assert!(is_readable_health_status(reqwest::StatusCode::SERVICE_UNAVAILABLE));
+        assert!(!is_readable_health_status(reqwest::StatusCode::BAD_GATEWAY));
+        assert!(!is_readable_health_status(reqwest::StatusCode::NOT_FOUND));
+
+        let healthy = json!({
+            "ok": true,
+            "degraded": false,
+            "checks": {
+                "db": "ok",
+                "connections": { "active": 14, "total": 21 },
+                "breakers": { "open": 0, "halfOpen": 0, "preTrip": 0, "total": 1 }
+            }
+        });
+        let ok_res = parse_health_db_status("db_orbit_polaris", None, &healthy, 8);
+        assert_eq!(ok_res["status"], "ok");
+        assert_eq!(ok_res["detail"], "PostgreSQL · 14/21 provider conn");
+
+        let degraded = json!({
+            "ok": false,
+            "degraded": true,
+            "checks": {
+                "db": "ok",
+                "connections": { "active": 14, "total": 21 },
+                "breakers": { "open": 1, "halfOpen": 0, "preTrip": 0, "total": 1 }
+            }
+        });
+        let deg_res = parse_health_db_status(
+            "db_orbit_polaris",
+            Some((177_209_344, "169 MB".to_string())),
+            &degraded,
+            12,
+        );
+        assert_eq!(deg_res["status"], "ok");
+        assert_eq!(
+            deg_res["detail"],
+            "PostgreSQL · 14/21 provider conn · 1 breaker open"
+        );
+        assert_eq!(deg_res["size_pretty"], "169 MB");
+        assert_eq!(deg_res["latency_ms"], 12);
+
+        let db_err = json!({
+            "ok": false,
+            "checks": { "db": "error" }
+        });
+        let err_res = parse_health_db_status("db_orbit_polaris", None, &db_err, 5);
+        assert_eq!(err_res["status"], "unavailable");
+
+        let legacy = json!({ "ok": true });
+        let legacy_res = parse_health_db_status("db_orbit_polaris", None, &legacy, 4);
+        assert_eq!(legacy_res["status"], "ok");
     }
 }
