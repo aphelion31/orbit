@@ -1,6 +1,6 @@
 # Architecture
 
-Short index and invariants for Orbit `v2.10.0`. Detailed docs live under [`architectures/`](architectures/) and workflow rules under [`github/`](github/):
+Short index and invariants for Orbit `v2.11.0`. Detailed docs live under [`architectures/`](architectures/) and workflow rules under [`github/`](github/):
 
 | Doc | Covers |
 | --- | --- |
