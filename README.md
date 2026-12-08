@@ -66,14 +66,14 @@ Every workspace crate has its own fast, feature-focused walkthrough video record
 | Crate | App / Role | Mount | Default Logo Theme | Rust Source | Unit Tests | Standalone Demo |
 | --- | --- | --- | --- | --- | --- | --- |
 | [`crates/orbit`](crates/orbit) | Orbit Hub, 1x SSO, Bridge, Templates, Themes | `/master/` (`/`) | `Orbit Jade` (`#2E9B78`) | `8` `.rs` · `7,945` LOC | `20` passed | [`orbit-hub-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-hub-demo.mp4) (11s) |
-| [`crates/apps/pulsar`](crates/apps/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/apps/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `78` `.rs` · `64,930` LOC | `87` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (12s) |
-| [`crates/apps/saturn`](crates/apps/saturn) | Saturn Project &amp; Backlog + Templates | `/apps/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,581` LOC | `61` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (12s) |
+| [`crates/apps/pulsar`](crates/apps/pulsar) | Pulsar CS Desk &amp; Dual WhatsApp | `/apps/pulsar/` (`/app/`) | `Pulsar Cobalt` (`#3B7AF5`) | `78` `.rs` · `64,665` LOC | `87` passed, `1` ignored | [`pulsar-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/pulsar-demo.mp4) (12s) |
+| [`crates/apps/saturn`](crates/apps/saturn) | Saturn Project &amp; Backlog + Templates | `/apps/saturn/` | `Saturn Terracotta` (`#C96E32`) | `39` `.rs` · `38,863` LOC | `63` passed | [`saturn-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/saturn-demo.mp4) (12s) |
 | [`crates/apps/mercury`](crates/apps/mercury) | Pure-Rust JMAP Webmail (MailCraft Fluent-2) | `/apps/mercury/` | `Mercury Teal` (`#17859C`) | `4` `.rs` · `4,519` LOC | `13` passed | [`mercury-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/mercury-demo.mp4) (14s) |
 | [`crates/apps/venus`](crates/apps/venus) | Venus Web &amp; Product Analytics | `/apps/venus/` | `Venus Gold` (`#C89228`) | `22` `.rs` · `15,965` LOC | `32` passed | [`venus-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/venus-demo.mp4) (12s) |
 | [`crates/tools/klyro`](crates/tools/klyro) | Klyro URL Shortener, QR &amp; Targeting | `/tools/klyro/` | `Klyro Crimson` (`#D93860`) | `11` `.rs` · `4,921` LOC | `7` passed | [`klyro-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/klyro-demo.mp4) (6s) |
 | [`crates/tools/polaris`](crates/tools/polaris) | Polaris LLM Router SSO Reverse Proxy | `/tools/polaris/` | `Polaris Rose` (`#DC4E62`) | `1` `.rs` · `664` LOC | `2` passed | — (Sidecar proxy) |
 | [`crates/tools/veyra`](crates/tools/veyra) | Veyra IP Intelligence SSO Reverse Proxy | `/tools/veyra/` | `Veyra Indigo` (`#4A3B8F`) | `1` `.rs` · `818` LOC | `2` passed | — (Sidecar proxy) |
-| **Full 8-Crate Workspace** | **Unified Core + Tool Bridges on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`164` `.rs` · `138,343` LOC** | **`224` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (63s) |
+| **Full 8-Crate Workspace** | **Unified Core + Tool Bridges on `:3000`** | **Single Origin** | **Per-App Logo Themes** | **`164` `.rs` · `138,360` LOC** | **`226` passed, `1` ignored** | [`orbit-demo.mp4`](https://github.com/aphelion31/orbit/releases/download/readme-assets/orbit-demo.mp4) (63s) |
 
 </div>
 
@@ -226,7 +226,7 @@ Measured directly on the current 8-crate Rust source tree and compiled `--releas
 
 | Dimension | Unified 8-Crate Orbit Workspace | Notes |
 | --- | --- | --- |
-| **Backend Rust source** | **`138,343` LOC** across **`164` `.rs` files** | `pulsar` (`64,930`) + `saturn` (`38,581`) + `venus` (`15,965`) + `orbit` (`7,945`) + `klyro` (`4,921`) + `mercury` (`4,519`) + `veyra` (`818`) + `polaris` (`664`) |
+| **Backend Rust source** | **`138,360` LOC** across **`164` `.rs` files** | `pulsar` (`64,665`) + `saturn` (`38,863`) + `venus` (`15,965`) + `orbit` (`7,945`) + `klyro` (`4,921`) + `mercury` (`4,519`) + `veyra` (`818`) + `polaris` (`664`) |
 | **Compiled release binary** | **`49.8 MiB`** (`52,257,664` bytes, macOS `arm64`) | Single compiled `orbit` server uniting all 8 crates on `:3000` |
 | **Frontend &amp; embedded UI** | **Static React Router SPAs + Embedded Fluent-2 HTML** | Static assets served directly by Axum/Nginx (**zero Node.js SSR runtime**) |
 
