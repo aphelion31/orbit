@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository (`orbit` v2.11.0).
+Guidance for AI agents working in this repository (`orbit` v2.12.0).
 
 ## What this is
 
@@ -12,7 +12,7 @@ Each product keeps its visual identity, default brand color, and isolated Postgr
 
 | Path | Version | Mode & Mount | Role |
 | --- | --- | --- | --- |
-| [`crates/orbit/`](crates/orbit) | `2.11.0` | Hub (`/master/`, `/master/auth/*`) | Binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), RBAC & impersonation (`access.rs`), login audit (`login_logs.rs`), DB auto-creator/ledger (`databases.rs`), templates (`templates.rs`), theme API (`theme.rs`) |
+| [`crates/orbit/`](crates/orbit) | `2.12.0` | Hub (`/master/`, `/master/auth/*`) | Binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), RBAC & impersonation (`access.rs`), login audit (`login_logs.rs`), DB auto-creator/ledger (`databases.rs`), templates (`templates.rs`), theme API (`theme.rs`) |
 | [`crates/apps/pulsar/`](crates/apps/pulsar) | `1.9.0` | Embedded (`/apps/pulsar/`, `/pulsar/`, `/app/`) | CS helpdesk APIs, ActionCable `/cable`, `/widget`, `/sdk.js`, MFA/SAML, WhatsApp Web + Cloud |
 | [`crates/apps/saturn/`](crates/apps/saturn) | `1.7.0` | Embedded (`/apps/saturn/`, `/saturn/`, `/god-mode/`, `/spaces/`) | Workspaces, work items, intake, cycles, modules, pages, Yjs `/live/*`, assets, public boards |
 | [`crates/apps/mercury/`](crates/apps/mercury) | `0.4.0` | Embedded (`/apps/mercury/`, `/mercury/`) | Fluent-2 JMAP webmail UI + AES-256-GCM vault + `orbit-mercury` Stalwart upstream |
