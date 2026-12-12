@@ -1,23 +1,24 @@
+# syntax=docker/dockerfile:1
 # Multi-stage production build for Orbit Axum server (Pulsar CS Desk + Saturn Backlog)
 
 FROM oven/bun:1.4.4-slim AS web-builder
 WORKDIR /app/web/apps/pulsar
 COPY web/apps/pulsar/package.json web/apps/pulsar/bun.lock ./
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY web/apps/pulsar .
 RUN bun run typecheck && bun run build
 
 FROM oven/bun:1.4.4-slim AS venus-web-builder
 WORKDIR /app/web/apps/venus
 COPY web/apps/venus/package.json web/apps/venus/bun.lock ./
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY web/apps/venus .
 RUN bun run typecheck && bun run build
 
 FROM oven/bun:1.4.4-slim AS klyro-web-builder
 WORKDIR /app/web/tools/klyro
 COPY web/tools/klyro/package.json web/tools/klyro/bun.lock ./
-RUN bun install --frozen-lockfile
+RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lockfile
 COPY web/tools/klyro .
 RUN bun run typecheck && bun run build
 
@@ -48,12 +49,12 @@ RUN apt-get update \
 
 WORKDIR /srv/orbit
 COPY --from=builder /usr/local/bin/orbit-built /usr/local/bin/orbit
-COPY --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
-COPY --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
-COPY --from=klyro-web-builder /app/web/tools/klyro/build/client /srv/orbit/web/tools/klyro/build/client
-COPY web/apps/saturn /srv/orbit/web/apps/saturn
-RUN install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn \
-    && chown -R circleit:circleit /srv/orbit
+COPY --chown=circleit:circleit --from=web-builder /app/web/apps/pulsar/build/client /srv/orbit/web/apps/pulsar/build/client
+COPY --chown=circleit:circleit --from=venus-web-builder /app/web/apps/venus/build/client /srv/orbit/web/apps/venus/build/client
+COPY --chown=circleit:circleit --from=klyro-web-builder /app/web/tools/klyro/build/client /srv/orbit/web/tools/klyro/build/client
+COPY --chown=circleit:circleit web/apps/saturn /srv/orbit/web/apps/saturn
+RUN chown circleit:circleit /srv/orbit \
+    && install -d -o circleit -g circleit -m 750 /data/storage/pulsar /data/storage/saturn
 
 USER circleit
 ENV HOME=/home/circleit \
