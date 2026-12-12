@@ -6,11 +6,12 @@ use axum::{
     Json, Router,
     body::{Body, Bytes, to_bytes},
     extract::{DefaultBodyLimit, Extension, Path, Query, Request, State},
-    http::{HeaderName, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     middleware,
     response::{Html, IntoResponse, Redirect, Response},
     routing::{any, delete, get, patch, post},
 };
+use base64::{Engine, engine::general_purpose::STANDARD as B64};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::PgPool;
@@ -58,6 +59,8 @@ pub struct AppState {
     pub vault_key: String,
     pub web_dir: PathBuf,
     pub jmap_upstream: Option<String>,
+    pub relay_api_key: Option<String>,
+    pub relay_default_from: Option<String>,
     pub http: reqwest::Client,
 }
 
@@ -78,6 +81,8 @@ impl AppState {
             vault_key: String::new(),
             web_dir,
             jmap_upstream,
+            relay_api_key: None,
+            relay_default_from: None,
             http,
         }
     }
@@ -85,6 +90,16 @@ impl AppState {
     pub fn with_vault(mut self, vault_db: PgPool, vault_key: impl Into<String>) -> Self {
         self.vault_db = Some(vault_db);
         self.vault_key = vault_key.into();
+        self
+    }
+
+    pub fn with_relay(mut self, api_key: Option<String>, default_from: Option<String>) -> Self {
+        self.relay_api_key = api_key
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        self.relay_default_from = default_from
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
         self
     }
 
@@ -1152,6 +1167,239 @@ async fn send_email_handler(
     }
 }
 
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b.iter()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn parse_mailbox_spec(raw: &str) -> (Option<String>, String) {
+    let trimmed = raw.trim();
+    if let (Some(lt), Some(gt)) = (trimmed.rfind('<'), trimmed.rfind('>'))
+        && lt < gt
+    {
+        let name = trimmed[..lt].trim().trim_matches('"').trim();
+        let email = trimmed[lt + 1..gt].trim().to_ascii_lowercase();
+        let display = (!name.is_empty()).then(|| name.to_string());
+        return (display, email);
+    }
+    (None, trimmed.to_ascii_lowercase())
+}
+
+fn sanitize_attachment_name(raw: &str) -> String {
+    let clean: String = raw
+        .chars()
+        .filter(|c| !matches!(c, '"' | '\r' | '\n' | '/' | '\\'))
+        .collect();
+    if clean.trim().is_empty() {
+        "attachment".to_string()
+    } else {
+        clean
+    }
+}
+
+#[derive(Deserialize)]
+struct RelayAttachmentInput {
+    #[serde(alias = "filename")]
+    name: String,
+    #[serde(default = "default_octet_mime", alias = "content_type")]
+    mime_type: String,
+    content_base64: String,
+}
+
+fn default_octet_mime() -> String {
+    "application/octet-stream".to_string()
+}
+
+#[derive(Deserialize)]
+struct RelaySendRequest {
+    #[serde(default)]
+    from: Option<String>,
+    #[serde(default)]
+    from_name: Option<String>,
+    #[serde(default)]
+    reply_to: Vec<String>,
+    #[serde(default)]
+    to: Vec<String>,
+    #[serde(default)]
+    cc: Vec<String>,
+    #[serde(default)]
+    bcc: Vec<String>,
+    #[serde(default)]
+    subject: String,
+    #[serde(default, alias = "text")]
+    text_body: String,
+    #[serde(default, alias = "html")]
+    html_body: Option<String>,
+    #[serde(default)]
+    attachments: Vec<RelayAttachmentInput>,
+}
+
+async fn relay_send_handler(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<RelaySendRequest>,
+) -> Response {
+    let Some(expected_key) = st.relay_api_key.as_deref() else {
+        return err_resp((
+            StatusCode::SERVICE_UNAVAILABLE,
+            "Mercury relay API is not configured".to_string(),
+        ));
+    };
+
+    let provided_key = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer ").or_else(|| s.strip_prefix("bearer ")))
+        .or_else(|| headers.get("x-api-key").and_then(|v| v.to_str().ok()))
+        .map(str::trim);
+    if !provided_key.is_some_and(|k| ct_eq(k.as_bytes(), expected_key.as_bytes())) {
+        return err_resp((StatusCode::UNAUTHORIZED, "Unauthorized".to_string()));
+    }
+
+    let has_recipient = [&body.to, &body.cc, &body.bcc]
+        .into_iter()
+        .flatten()
+        .any(|s| s.trim().contains('@'));
+    if !has_recipient || body.subject.trim().is_empty() {
+        return err_resp((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "At least one valid recipient and non-empty subject are required".to_string(),
+        ));
+    }
+
+    let raw_from = body
+        .from
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(st.relay_default_from.as_deref())
+        .unwrap_or("");
+    let (parsed_name, from_email) = parse_mailbox_spec(raw_from);
+    if from_email.is_empty() || !from_email.contains('@') {
+        return err_resp((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Valid sender email address is required".to_string(),
+        ));
+    }
+
+    let pool = match st.vault_or_503() {
+        Ok(p) => p,
+        Err(e) => return err_resp(e),
+    };
+    let upstream = match st.jmap_upstream_or_503() {
+        Ok(u) => u,
+        Err(e) => return err_resp(e),
+    };
+    let acct = match vault::get_account_by_email(pool, &from_email).await {
+        Ok(Some(a)) => a,
+        Ok(None) => {
+            return err_resp((
+                StatusCode::NOT_FOUND,
+                "Sender mailbox not found in Mercury vault".to_string(),
+            ));
+        }
+        Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    };
+    let password = match vault::decrypt_secret(&st.vault_key, &acct.encrypted_password) {
+        Ok(p) => p,
+        Err(e) => return err_resp((StatusCode::INTERNAL_SERVER_ERROR, e.to_string())),
+    };
+    let session = match jmap::fetch_session(&st.http, upstream, &acct.jmap_username, &password).await {
+        Ok(s) => s,
+        Err(e) => return err_resp((e.status, e.message)),
+    };
+
+    let mut uploaded_attachments = Vec::with_capacity(body.attachments.len());
+    for att in body.attachments {
+        let raw_bytes = match B64.decode(att.content_base64.trim()) {
+            Ok(b) => b,
+            Err(_) => {
+                return err_resp((
+                    StatusCode::BAD_REQUEST,
+                    "Invalid base64 attachment payload".to_string(),
+                ));
+            }
+        };
+        let safe_name = sanitize_attachment_name(&att.name);
+        let mime = if att.mime_type.trim().is_empty() {
+            "application/octet-stream"
+        } else {
+            att.mime_type.trim()
+        };
+        match jmap::upload_blob(
+            &st.http,
+            upstream,
+            &session,
+            &acct.jmap_username,
+            &password,
+            &safe_name,
+            mime,
+            raw_bytes,
+        )
+        .await
+        {
+            Ok(uploaded) => uploaded_attachments.push(jmap::AttachmentUploadRef {
+                blob_id: uploaded.blob_id,
+                name: safe_name,
+                mime_type: uploaded.mime_type,
+            }),
+            Err(e) => return err_resp((e.status, e.message)),
+        }
+    }
+
+    let display_name = body
+        .from_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or(parsed_name)
+        .unwrap_or_else(|| acct.display_name.clone());
+
+    let reply_to = body
+        .reply_to
+        .into_iter()
+        .map(|s| parse_mailbox_spec(&s).1)
+        .filter(|s| s.contains('@'))
+        .collect();
+
+    let send_req = jmap::SendRequest {
+        to: body.to,
+        cc: body.cc,
+        bcc: body.bcc,
+        reply_to,
+        subject: body.subject,
+        text_body: body.text_body,
+        html_body: body.html_body,
+        in_reply_to: None,
+        references: None,
+        attachments: uploaded_attachments,
+        draft_id: None,
+    };
+
+    match jmap::send_email(
+        &st.http,
+        upstream,
+        &session,
+        &acct.email,
+        &display_name,
+        &acct.jmap_username,
+        &password,
+        send_req,
+    )
+    .await
+    {
+        Ok(created_id) => (
+            StatusCode::CREATED,
+            Json(json!({ "sent": true, "id": created_id, "from": acct.email })),
+        )
+            .into_response(),
+        Err(e) => err_resp((e.status, e.message)),
+    }
+}
+
 #[derive(Deserialize)]
 struct BlobQuery {
     #[serde(default)]
@@ -1330,6 +1578,7 @@ pub fn router(state: AppState) -> Router {
 
     let blob_upload_router = Router::new()
         .route("/api/v1/mercury/accounts/{id}/blobs", post(blob_upload_handler))
+        .route("/api/v1/mercury/relay/send", post(relay_send_handler))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BLOB_BYTES))
         .with_state(state.clone());
 
@@ -1530,5 +1779,78 @@ mod tests {
         assert!(head.starts_with("HTTP/1.1 400 "), "unexpected response: {head}");
 
         srv.abort();
+    }
+
+    #[tokio::test]
+    async fn relay_helpers_and_auth_guards() {
+        assert!(ct_eq(b"secret-123", b"secret-123"));
+        assert!(!ct_eq(b"secret-123", b"secret-124"));
+        assert!(!ct_eq(b"secret", b"secret-123"));
+
+        assert_eq!(
+            parse_mailbox_spec(r#""Circle IT Billing" <Billing@CircleIT.dev>"#),
+            (Some("Circle IT Billing".to_string()), "billing@circleit.dev".to_string())
+        );
+        assert_eq!(
+            parse_mailbox_spec("support@circleit.dev"),
+            (None, "support@circleit.dev".to_string())
+        );
+
+        let client = reqwest::Client::new();
+
+        // 1. Unconfigured relay returns 503
+        let unconf = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/mercury"), None);
+        let l1 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a1 = l1.local_addr().unwrap();
+        let s1 = tokio::spawn(async move {
+            let _ = axum::serve(l1, router(unconf)).await;
+        });
+        let r1 = client
+            .post(format!("http://{a1}/api/v1/mercury/relay/send"))
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&json!({ "to": ["u@example.com"], "subject": "Hi" })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r1.status(), 503);
+        s1.abort();
+
+        // 2. Configured relay rejects missing/wrong key with 401 and empty recipient with 422
+        let conf = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/mercury"), None)
+            .with_relay(Some("top-secret-key".to_string()), Some("billing@circleit.dev".to_string()));
+        let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let a2 = l2.local_addr().unwrap();
+        let s2 = tokio::spawn(async move {
+            let _ = axum::serve(l2, router(conf)).await;
+        });
+        let r_noauth = client
+            .post(format!("http://{a2}/api/v1/mercury/relay/send"))
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&json!({ "to": ["u@example.com"], "subject": "Hi" })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_noauth.status(), 401);
+
+        let r_bad = client
+            .post(format!("http://{a2}/api/v1/mercury/relay/send"))
+            .bearer_auth("wrong-key")
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&json!({ "to": ["u@example.com"], "subject": "Hi" })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_bad.status(), 401);
+
+        let r_invalid = client
+            .post(format!("http://{a2}/api/v1/mercury/relay/send"))
+            .bearer_auth("top-secret-key")
+            .header("content-type", "application/json")
+            .body(serde_json::to_vec(&json!({ "to": [], "subject": "Hi" })).unwrap())
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(r_invalid.status(), 422);
+        s2.abort();
     }
 }

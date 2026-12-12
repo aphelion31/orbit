@@ -412,6 +412,34 @@ pub async fn get_account(pool: &PgPool, owner_email: &str, id: i64) -> Result<Op
     ))
 }
 
+pub async fn get_account_by_email(pool: &PgPool, email: &str) -> Result<Option<StoredAccount>, sqlx::Error> {
+    let norm = normalize_owner(email);
+    if norm.is_empty() {
+        return Ok(None);
+    }
+    let row: Option<(i64, String, String, String, String, String, bool)> = sqlx::query_as(
+        "SELECT id, owner_email, email, display_name, jmap_username, encrypted_password, is_default
+         FROM orbit_mercury_accounts
+         WHERE lower(email) = $1
+         ORDER BY is_default DESC, id ASC
+         LIMIT 1",
+    )
+    .bind(&norm)
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(
+        |(id, owner_email, email, display_name, jmap_username, encrypted_password, is_default)| StoredAccount {
+            id,
+            owner_email,
+            email,
+            display_name,
+            jmap_username,
+            encrypted_password,
+            is_default,
+        },
+    ))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub async fn upsert_account(
     pool: &PgPool,
