@@ -1641,6 +1641,8 @@ pub struct SendRequest {
     #[serde(default)]
     pub bcc: Vec<String>,
     #[serde(default)]
+    pub reply_to: Vec<String>,
+    #[serde(default)]
     pub subject: String,
     #[serde(default)]
     pub text_body: String,
@@ -1688,6 +1690,10 @@ pub fn build_jmap_email_object(mailbox_id: &str, from_email: &str, from_name: &s
     let bcc_addrs = clean_address_values(&req.bcc);
     if !bcc_addrs.is_empty() {
         email_obj.insert("bcc".to_string(), Value::Array(bcc_addrs));
+    }
+    let reply_to_addrs = clean_address_values(&req.reply_to);
+    if !reply_to_addrs.is_empty() {
+        email_obj.insert("replyTo".to_string(), Value::Array(reply_to_addrs));
     }
 
     email_obj.insert("subject".to_string(), Value::String(req.subject.clone()));
@@ -2045,6 +2051,7 @@ mod tests {
             to: vec!["alice@circleit.dev".into()],
             cc: vec![],
             bcc: vec!["audit@circleit.dev".into()],
+            reply_to: vec!["support@circleit.dev".into()],
             subject: "Invoice".into(),
             text_body: "Plain body".into(),
             html_body: Some("<p>Rich body</p>".into()),
@@ -2059,6 +2066,7 @@ mod tests {
         };
         let built = build_jmap_email_object("drafts", "billing@circleit.dev", "Billing", &req);
         assert_eq!(built["bcc"][0]["email"], "audit@circleit.dev");
+        assert_eq!(built["replyTo"][0]["email"], "support@circleit.dev");
         assert_eq!(built["htmlBody"][0]["partId"], "html");
         assert_eq!(built["attachments"][0]["blobId"], "b1");
 
