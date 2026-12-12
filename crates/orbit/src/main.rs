@@ -414,6 +414,10 @@ async fn require_orbit_auth(
         return next.run(req).await;
     }
 
+    if path == "/api/v1/mercury/relay/send" {
+        return no_store_private(next.run(req).await);
+    }
+
     if path.starts_with("/api/v1/mercury/") || path == "/.well-known/jmap" || path.starts_with("/jmap/") {
         let (mut parts, body) = req.into_parts();
         let Some(user) = auth_bridge::authenticate_request(&st, &mut parts).await else {
@@ -888,7 +892,11 @@ async fn main() -> anyhow::Result<()> {
         "web/apps/mercury".into(),
         std::env::var("MERCURY_JMAP_URL").ok(),
     )
-    .with_vault(pulsar_db.clone(), secret_key.clone());
+    .with_vault(pulsar_db.clone(), secret_key.clone())
+    .with_relay(
+        std::env::var("MERCURY_RELAY_API_KEY").ok(),
+        std::env::var("MERCURY_RELAY_DEFAULT_FROM").ok(),
+    );
 
     let venus_secret = std::env::var("APP_SECRET")
         .ok()
