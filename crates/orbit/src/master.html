@@ -806,7 +806,7 @@
 
     .tools-plate {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       background-color: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-plate);
@@ -814,8 +814,15 @@
       transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
     }
 
-    @media (max-width: 980px) {
+    @media (min-width: 1181px) {
+      /* Four columns are narrow enough that most roles wrap; reserve two lines so every card head lines up. */
+      .tools-plate .app-role { min-height: 2lh; }
+    }
+
+    @media (max-width: 1180px) {
       .tools-plate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tools-plate .app-col:nth-child(2n) { border-right: none; }
+      .tools-plate .app-col:nth-child(-n+2) { border-bottom: 1px solid var(--border); }
     }
 
     @media (max-width: 720px) {
@@ -2098,7 +2105,7 @@
         <p class="eyebrow">KAVORA · Independent Technology Ecosystem</p>
         <h2 class="masthead-title">Build tools. Connect possibilities.</h2>
         <p class="masthead-desc">
-          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi SuperAdmin Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), serta short link &amp; QR (Klyro).
+          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi SuperAdmin Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), short link &amp; QR (Klyro), serta relay webhook pembayaran (Relay).
         </p>
       </div>
       <div class="ephemeris" role="region" aria-label="Diagram ekosistem modular KAVORA">
@@ -2192,7 +2199,7 @@
       <div class="sec-head">
         <h3 class="sec-title">Infrastructure &amp; AI Tools</h3>
         <div class="sec-head-right">
-          <span class="sec-meta" id="tools-count-meta">3 tools · SuperAdmin</span>
+          <span class="sec-meta" id="tools-count-meta">4 tools · SuperAdmin</span>
           <button id="tools-db-refresh" class="ctrl-btn compact" type="button" hidden>Refresh DB</button>
         </div>
       </div>
