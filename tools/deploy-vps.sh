@@ -1,0 +1,108 @@
+#!/usr/bin/env bash
+# Build an Orbit release on the VPS in Docker and roll orbit-axum to it.
+#
+#   tools/deploy-vps.sh <git-tag> <previous-version>      e.g. tools/deploy-vps.sh v2.14.0 2.13.1
+#
+# Ships `git archive` of the tag over SSH (the VPS needs no git access), builds the `builder`
+# stage of docker/axum/Dockerfile there, layers the new binary on orbit-axum:<previous-version>,
+# installs the tag's docker-compose.yaml and recreates only `axum`. If orbit-axum does not turn
+# healthy, the previous compose file is restored and axum is recreated from it.
+#
+# Use this when the release changes Rust code only. A release that changes a web bundle
+# (web/apps/*, web/tools/klyro) or the nginx image needs a full `docker compose build` instead.
+# New variables for the stack .env must be added on the VPS before running this.
+#
+# Environment: ORBIT_VPS_HOST (vps-circleit), ORBIT_VPS_STACK, CARGO_BUILD_JOBS (4),
+# ORBIT_BUILD_MIN_FREE_MB (12000), ORBIT_BUILD_MAX_LOAD (8).
+set -euo pipefail
+
+tag=${1:?usage: tools/deploy-vps.sh <git-tag> <previous-version>}
+prev=${2:?usage: tools/deploy-vps.sh <git-tag> <previous-version>}
+ver=${tag#v}
+host=${ORBIT_VPS_HOST:-vps-circleit}
+stack=${ORBIT_VPS_STACK:-/home/circleit/developments/config-docker/orchestrator/orbit}
+jobs=${CARGO_BUILD_JOBS:-4}
+min_free_mb=${ORBIT_BUILD_MIN_FREE_MB:-12000}
+max_load=${ORBIT_BUILD_MAX_LOAD:-8}
+
+[[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$prev" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "versions must look like 2.14.0" >&2; exit 2; }
+[[ "$jobs" =~ ^[0-9]+$ && "$min_free_mb" =~ ^[0-9]+$ && "$max_load" =~ ^[0-9]+$ ]] || { echo "CARGO_BUILD_JOBS, ORBIT_BUILD_MIN_FREE_MB and ORBIT_BUILD_MAX_LOAD must be numbers" >&2; exit 2; }
+[[ "$stack" =~ ^/[A-Za-z0-9/._-]+$ ]] || { echo "ORBIT_VPS_STACK must be a plain absolute path" >&2; exit 2; }
+
+cd "$(cd "$(dirname "$0")/.." && pwd)"
+git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || { echo "unknown git ref $tag" >&2; exit 2; }
+run() { ssh -o ControlMaster=no -o ControlPath=none -o BatchMode=yes "$host" "$@"; }
+
+# The VPS serves production: refuse before shipping anything when it is short on memory or busy.
+run bash -s -- "$min_free_mb" "$max_load" <<'GUARD'
+set -euo pipefail
+free_mb=$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)
+load=$(cut -d' ' -f1 /proc/loadavg | cut -d. -f1)
+echo "vps: ${free_mb} MB available, load ${load}"
+[ "$free_mb" -ge "$1" ] || { echo "need $1 MB available. Nothing was changed." >&2; exit 3; }
+[ "$load" -lt "$2" ] || { echo "load must be under $2. Nothing was changed." >&2; exit 3; }
+GUARD
+
+echo "shipping $tag to $host"
+git archive --format=tar.gz "$tag" | run 'rm -rf "$HOME/.cache/orbit-build/src" && mkdir -p "$HOME/.cache/orbit-build/src" && tar -xzf - -C "$HOME/.cache/orbit-build/src"'
+
+run bash -s -- "$ver" "$prev" "$jobs" "$stack" <<'REMOTE'
+set -euo pipefail
+ver=$1 prev=$2 jobs=$3 stack=$4
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:/usr/local/bin:$PATH"
+build=$HOME/.cache/orbit-build
+stamp=$(date +%Y%m%d%H%M%S)
+
+docker image inspect "orbit-axum:$prev" >/dev/null
+cd "$build/src"
+DOCKER_BUILDKIT=1 docker build --quiet --file docker/axum/Dockerfile --target builder \
+  --build-arg "CARGO_BUILD_JOBS=$jobs" --tag "orbit-builder:$ver" . >/dev/null
+rm -rf "$build/out" && mkdir -p "$build/out"
+cid=$(docker create "orbit-builder:$ver")
+docker cp "$cid:/usr/local/bin/orbit-built" "$build/out/orbit"
+docker rm "$cid" >/dev/null
+docker rmi "orbit-builder:$ver" >/dev/null 2>&1 || true
+test -s "$build/out/orbit"
+
+# Delta image: the previous runtime image plus the new binary.
+printf 'FROM orbit-axum:%s\nCOPY --chmod=0755 orbit /usr/local/bin/orbit\n' "$prev" > "$build/out/Dockerfile"
+DOCKER_BUILDKIT=1 docker build --quiet --tag "orbit-axum:$ver" "$build/out" >/dev/null
+if docker run --rm --entrypoint ldd "orbit-axum:$ver" /usr/local/bin/orbit 2>&1 | grep -q 'not found'; then
+  echo "new binary has unresolved shared libraries in the runtime image. Nothing was rolled out." >&2
+  exit 6
+fi
+# nginx and mercury are unchanged; give them the new tag so the compose file resolves.
+docker tag "orbit-nginx:$prev" "orbit-nginx:$ver"
+docker tag "orbit-mercury:$prev" "orbit-mercury:$ver"
+echo "image orbit-axum:$ver built"
+
+cp -p "$stack/docker-compose.yaml" "$stack/docker-compose.yaml.bak-$stamp"
+cp "$build/src/docker-compose.yaml" "$stack/docker-compose.yaml"
+cd "$stack"
+rollback() {
+  cp -p "$stack/docker-compose.yaml.bak-$stamp" "$stack/docker-compose.yaml"
+  docker compose up --detach --no-deps axum >/dev/null 2>&1 || true
+  echo "rolled back to the previous compose file" >&2
+}
+docker compose config --quiet || { rollback; exit 4; }
+docker compose up --detach --no-deps axum >/dev/null 2>&1 || { rollback; exit 4; }
+state=starting
+for _ in $(seq 1 45); do
+  state=$(docker inspect orbit-axum --format '{{.State.Health.Status}}' 2>/dev/null || echo missing)
+  [ "$state" = healthy ] && break
+  sleep 2
+done
+echo "orbit-axum image $(docker inspect orbit-axum --format '{{.Config.Image}}') health $state"
+if [ "$state" != healthy ]; then
+  rollback
+  exit 4
+fi
+c() { docker run --rm --network orbit_orbit-network curlimages/curl:latest -sS -m 10 -o /dev/null -w '%{http_code}' "$@"; }
+# nginx resolves the axum upstream at start; reload it if the recreated container moved.
+if [ "$(c http://orbit-nginx/ready || true)" != 200 ]; then
+  docker exec orbit-nginx nginx -s reload
+  sleep 2
+  echo "nginx reloaded"
+fi
+echo "ready through nginx: $(c http://orbit-nginx/ready)"
+REMOTE

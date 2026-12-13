@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for AI agents working in this repository (`orbit` v2.12.0).
+Guidance for AI agents working in this repository (`orbit` v2.15.0).
 
 ## What this is
 
@@ -12,9 +12,9 @@ Each product keeps its visual identity, default brand color, and isolated Postgr
 
 | Path | Version | Mode & Mount | Role |
 | --- | --- | --- | --- |
-| [`crates/orbit/`](crates/orbit) | `2.12.0` | Hub (`/master/`, `/master/auth/*`) | Binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), RBAC & impersonation (`access.rs`), login audit (`login_logs.rs`), DB auto-creator/ledger (`databases.rs`), templates (`templates.rs`), theme API (`theme.rs`) |
-| [`crates/apps/pulsar/`](crates/apps/pulsar) | `1.9.0` | Embedded (`/apps/pulsar/`, `/pulsar/`, `/app/`) | CS helpdesk APIs, ActionCable `/cable`, `/widget`, `/sdk.js`, MFA/SAML, WhatsApp Web + Cloud |
-| [`crates/apps/saturn/`](crates/apps/saturn) | `1.7.0` | Embedded (`/apps/saturn/`, `/saturn/`, `/god-mode/`, `/spaces/`) | Workspaces, work items, intake, cycles, modules, pages, Yjs `/live/*`, assets, public boards |
+| [`crates/orbit/`](crates/orbit) | `2.15.0` | Hub (`/master/`, `/master/auth/*`) | Binary entrypoint (`main.rs`), CS→Backlog bridge (`bridge.rs`), 1x SSO (`auth_bridge.rs`), RBAC & impersonation (`access.rs`), login audit (`login_logs.rs`), DB auto-creator/ledger (`databases.rs`), templates (`templates.rs`), theme API (`theme.rs`) |
+| [`crates/apps/pulsar/`](crates/apps/pulsar) | `1.10.0` | Embedded (`/apps/pulsar/`, `/pulsar/`, `/app/`) | CS helpdesk APIs, ActionCable `/cable`, `/widget`, `/sdk.js`, MFA/SAML, WhatsApp Web + Cloud |
+| [`crates/apps/saturn/`](crates/apps/saturn) | `1.8.0` | Embedded (`/apps/saturn/`, `/saturn/`, `/god-mode/`, `/spaces/`) | Workspaces, work items, intake, cycles, modules, pages, Yjs `/live/*`, assets, public boards |
 | [`crates/apps/mercury/`](crates/apps/mercury) | `0.4.0` | Embedded (`/apps/mercury/`, `/mercury/`) | Fluent-2 JMAP webmail UI + AES-256-GCM vault + `orbit-mercury` Stalwart upstream |
 | [`crates/apps/venus/`](crates/apps/venus) | `1.2.0` | Embedded (`/apps/venus/`, `/venus/`) | Privacy-first analytics, `/apps/venus/script.js` (default CWV `performance`, JS `errors`, click/scroll `heatmaps` -> `/api/record`) |
 | [`crates/tools/klyro/`](crates/tools/klyro) | `0.1.0` | Embedded (`/tools/klyro/`, Host `go.circleit.dev`) | Short links, QR, UTM presets, Argon2id locks, Veyra geo targeting, webhooks, `klyro_` API keys |
@@ -50,7 +50,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](doc
    - Keep Venus ingest endpoints (`/apps/venus/api/{send,batch,record,config,heartbeat}` and `/venus/api/*`) unauthenticated so external tracked sites can beacon telemetry.
 5. **Preserve Saturn `/apps/saturn/assets/` CDN prefix.** Saturn's static assets use immutable 1-year `Cache-Control` behind Cloudflare; bump manifest filenames (`manifest-*.js`) and keep HTML pointing to `/apps/saturn/assets/` when updating Saturn web bundles.
 6. **Preserve UI attribution & no cross-crate secrets in frontends.** Keep app brand identities (`#2E9B78` Orbit, `#3B7AF5` Pulsar, `#C96E32` Saturn, `#17859C` Mercury, `#C89228` Venus, `#D93860` Klyro, `#DC4E62` Polaris, `#4A3B8F` Veyra); frontends communicate over same-origin HTTP/WS only.
-7. **Build & deploy rules.** Never compile Rust on the VPS — cross-compile on macOS with `cargo zigbuild --release --locked --target x86_64-unknown-linux-musl -p orbit` (run locally in `workspace/orbit` with Kiri container runtime if using Docker locally).
+7. **Build & deploy rules.** Do not run release builds on the workstation. Build the release tag on the VPS in Docker with `tools/deploy-vps.sh <git-tag> <previous-version>` (capped `CARGO_BUILD_JOBS`, refuses when the VPS is short on memory or busy, rolls back when `orbit-axum` is not healthy). Fallback when the VPS is saturated: cross-compile on macOS with `cargo zigbuild --release --locked --target x86_64-unknown-linux-musl -p orbit` (run locally in `workspace/orbit` with Kiri container runtime if using Docker locally).
 
 ## Commands
 
