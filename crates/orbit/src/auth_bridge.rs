@@ -198,6 +198,12 @@ async fn me(
                 "api_base": "/tools/polaris/v1",
                 "version": polaris_version,
             },
+            "relay": {
+                "enabled": true,
+                "configured": st.relay.is_configured(),
+                "path": "/tools/relay/",
+                "version": orbit_tool_relay::VERSION,
+            },
             "klyro": {
                 "enabled": true,
                 "configured": true,
@@ -227,6 +233,7 @@ async fn me(
             "veyra": veyra_version,
             "polaris": polaris_version,
             "klyro": orbit_tool_klyro::VERSION,
+            "relay": orbit_tool_relay::VERSION,
         },
         "tools": tools,
     }))

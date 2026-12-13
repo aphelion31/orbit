@@ -338,6 +338,7 @@ pub(crate) async fn get_databases(
         st.db_meta.venus_name.clone(),
         st.db_meta.klyro_name.clone(),
         st.db_meta.polaris_name.clone(),
+        orbit_tool_relay::DB_NAME.to_string(),
     ];
 
     let rows: Vec<(String, i64, String)> = sqlx::query_as(
@@ -370,7 +371,16 @@ pub(crate) async fn get_databases(
         }
     };
 
-    let (p_probe, s_probe, m_probe, v_probe, k_probe, veyra_db, polaris_db) = tokio::join!(
+    let relay_pg_size = size_map.get(orbit_tool_relay::DB_NAME).cloned();
+    let relay_fut = async {
+        if st.relay.is_configured() {
+            Some(st.relay.probe_db_status(relay_pg_size).await)
+        } else {
+            None
+        }
+    };
+
+    let (p_probe, s_probe, m_probe, v_probe, k_probe, veyra_db, polaris_db, relay_db) = tokio::join!(
         probe_pool(Some(&st.pulsar.db), size_map.contains_key(&st.db_meta.pulsar_name)),
         probe_pool(Some(&st.saturn.db), size_map.contains_key(&st.db_meta.saturn_name)),
         probe_pool(st.mercury.db.as_ref(), size_map.contains_key(&st.db_meta.mercury_name)),
@@ -378,6 +388,7 @@ pub(crate) async fn get_databases(
         probe_pool(Some(&st.klyro.db), size_map.contains_key(&st.db_meta.klyro_name)),
         veyra_fut,
         polaris_fut,
+        relay_fut,
     );
 
     let (klyro_bytes, klyro_pretty) = match size_map.get(&st.db_meta.klyro_name) {
@@ -391,6 +402,9 @@ pub(crate) async fn get_databases(
     }
     if let Some(p) = polaris_db {
         tool_databases.push(p);
+    }
+    if let Some(r) = relay_db {
+        tool_databases.push(r);
     }
     tool_databases.push(json!({
         "key": "klyro",
