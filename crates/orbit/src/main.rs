@@ -1096,7 +1096,7 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
-        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,klyro}}/)"
+        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,relay,klyro}}/)"
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
