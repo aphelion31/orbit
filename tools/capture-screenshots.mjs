@@ -465,7 +465,7 @@ await page.waitForTimeout(350);
 await page.screenshot({ path: path.join(OUT_DIR, "master-hub.png") });
 console.log("✔ captured master-hub.png (4 live app DBs + brand-logo ephemeris)");
 
-// 2b. Orbit Tools tab (Veyra, Polaris, Klyro)
+// 2b. Orbit Tools tab (Veyra, Polaris, Relay, Klyro)
 await page.locator("#tab-tools-btn").waitFor({ state: "visible", timeout: 10000 });
 await page.click("#tab-tools-btn");
 await page.locator("#panel-tools").waitFor({ state: "visible", timeout: 10000 });
@@ -481,7 +481,7 @@ await page.waitForFunction(() =>
 );
 await page.waitForTimeout(300);
 await page.screenshot({ path: path.join(OUT_DIR, "orbit-tools.png") });
-console.log("✔ captured orbit-tools.png (Veyra, Polaris, Klyro)");
+console.log("✔ captured orbit-tools.png (Veyra, Polaris, Relay, Klyro)");
 
 // Seed Mercury JMAP accounts, Venus website analytics & Klyro links
 const { mainSite } = await seedMercuryAccountsAndVenus();

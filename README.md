@@ -254,7 +254,7 @@ Captured headlessly against a live **Orbit** server connected to PostgreSQL and 
     <td align="center"><a href="docs/screenshots/login.png"><img src="docs/screenshots/login.png" alt="Orbit 1x Unified Login at /master/auth/login with Orbit Jade styling and Orbit logo mark" width="440" /></a><br>1x Unified Login (<code>/master/auth/login</code> · Orbit Jade <code>#2E9B78</code>)</td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/screenshots/orbit-tools.png"><img src="docs/screenshots/orbit-tools.png" alt="Orbit Hub Infrastructure and AI Tools tab featuring Veyra, Polaris, and Klyro" width="440" /></a><br>Tools Tab (<code>/master/#tools</code> · Veyra, Polaris &amp; Klyro)</td>
+    <td align="center"><a href="docs/screenshots/orbit-tools.png"><img src="docs/screenshots/orbit-tools.png" alt="Orbit Hub Infrastructure and AI Tools tab featuring Veyra, Polaris, Relay, and Klyro" width="440" /></a><br>Tools Tab (<code>/master/#tools</code> · Veyra, Polaris, Relay &amp; Klyro)</td>
     <td align="center"><a href="docs/screenshots/klyro-links.png"><img src="docs/screenshots/klyro-links.png" alt="Klyro URL Shortener dashboard in Klyro Crimson showing go.circleit.dev short links and click counts" width="440" /></a><br>Klyro Short Links (<code>/tools/klyro/</code> · Crimson <code>#D93860</code>)</td>
   </tr>
   <tr>
