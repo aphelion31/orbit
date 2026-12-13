@@ -2132,41 +2132,54 @@
 
           <!-- Orthogonal bus callouts -->
           <g data-kav-legend="veyra">
-            <polyline class="eph-guide" fill="none" points="168,60 168,42 274,42" />
+            <polyline class="eph-guide" fill="none" points="168,60 168,24 274,24" />
             <rect x="166" y="58" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--veyra)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/veyra/" aria-label="Buka Veyra">
-              <g transform="translate(290, 42)">
+              <g transform="translate(290, 24)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--veyra)" stroke-width="1.2" />
                 <image href="/api/v1/orbit/tools/veyra-mark.svg" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
               </g>
-              <text class="eph-label" x="306" y="40">Veyra</text>
-              <text class="eph-path" x="306" y="51">/tools/veyra/</text>
+              <text class="eph-label" x="306" y="22">Veyra</text>
+              <text class="eph-path" x="306" y="33">/tools/veyra/</text>
             </a>
           </g>
 
           <g data-kav-legend="polaris">
-            <polyline class="eph-guide" fill="none" points="209,84 274,84" />
-            <rect x="207" y="82" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--polaris)" stroke-width="1.3" />
+            <polyline class="eph-guide" fill="none" points="209,60 274,60" />
+            <rect x="207" y="58" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--polaris)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/polaris/" aria-label="Buka Polaris">
-              <g transform="translate(290, 84)">
+              <g transform="translate(290, 60)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--polaris)" stroke-width="1.2" />
                 <image href="/api/v1/orbit/tools/polaris-mark.svg?v=2" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
               </g>
-              <text class="eph-label" x="306" y="82">Polaris</text>
-              <text class="eph-path" x="306" y="93">/tools/polaris/</text>
+              <text class="eph-label" x="306" y="58">Polaris</text>
+              <text class="eph-path" x="306" y="69">/tools/polaris/</text>
+            </a>
+          </g>
+
+          <g data-kav-legend="relay">
+            <polyline class="eph-guide" fill="none" points="238,96 274,96" />
+            <rect x="236" y="94" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--relay)" stroke-width="1.3" />
+            <a class="eph-link kav-link" href="/tools/relay/" aria-label="Buka Relay">
+              <g transform="translate(290, 96)">
+                <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--relay)" stroke-width="1.2" />
+                <image href="/api/v1/orbit/tools/relay-mark.svg?v=2" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
+              </g>
+              <text class="eph-label" x="306" y="94">Relay</text>
+              <text class="eph-path" x="306" y="105">/tools/relay/</text>
             </a>
           </g>
 
           <g data-kav-legend="klyro">
-            <polyline class="eph-guide" fill="none" points="238,120 254,120 254,126 274,126" />
+            <polyline class="eph-guide" fill="none" points="238,120 254,120 254,132 274,132" />
             <rect x="236" y="118" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--klyro)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/klyro/" aria-label="Buka Klyro">
-              <g transform="translate(290, 126)">
+              <g transform="translate(290, 132)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--klyro)" stroke-width="1.2" />
                 <image href="/api/v1/orbit/tools/klyro-mark.svg" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
               </g>
-              <text class="eph-label" x="306" y="124">Klyro</text>
-              <text class="eph-path" x="306" y="135">/tools/klyro/</text>
+              <text class="eph-label" x="306" y="130">Klyro</text>
+              <text class="eph-path" x="306" y="141">/tools/klyro/</text>
             </a>
           </g>
 
@@ -2174,6 +2187,7 @@
           <rect class="kav-packet" data-kav-packet="veyra" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--veyra)" opacity="0.72" />
           <rect class="kav-packet" data-kav-packet="polaris" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--polaris)" opacity="0.72" />
           <rect class="kav-packet" data-kav-packet="klyro" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--klyro)" opacity="0.72" />
+          <rect class="kav-packet" data-kav-packet="relay" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--relay)" opacity="0.72" />
 
           <!-- Animated modular tool chips -->
           <g class="kav-chip" data-kav-tool="veyra" transform="translate(154.00, 60.00)">
@@ -2190,6 +2204,12 @@
             <rect x="-10.5" y="-10.5" width="21" height="21" rx="6" fill="var(--klyro)" opacity="0.18" />
             <rect x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--klyro)" stroke-width="1.2" />
             <image href="/api/v1/orbit/tools/klyro-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-node)" />
+          </g>
+          <!-- Relay shares the outer track with Klyro, half a lap apart. -->
+          <g class="kav-chip" data-kav-tool="relay" transform="translate(66.00, 30.00)">
+            <rect x="-10.5" y="-10.5" width="21" height="21" rx="6" fill="var(--relay)" opacity="0.18" />
+            <rect x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--relay)" stroke-width="1.2" />
+            <image href="/api/v1/orbit/tools/relay-mark.svg?v=2" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-node)" />
           </g>
         </svg>
       </div>
@@ -3945,7 +3965,13 @@
         {
           el: kavSvg ? kavSvg.querySelector('.kav-chip[data-kav-tool="klyro"]') : null,
           pkt: kavSvg ? kavSvg.querySelector('.kav-packet[data-kav-packet="klyro"]') : null,
-          w: 212, h: 108, r: 15, dur: 24000, offset: 15800, dir: 1
+          w: 212, h: 108, r: 15, dur: 24000, offset: 15800, dir: 1, pktLag: 0.25
+        },
+        {
+          // Same track as Klyro, half a lap behind. Packets trail by a quarter lap so they never sit on the other chip.
+          el: kavSvg ? kavSvg.querySelector('.kav-chip[data-kav-tool="relay"]') : null,
+          pkt: kavSvg ? kavSvg.querySelector('.kav-packet[data-kav-packet="relay"]') : null,
+          w: 212, h: 108, r: 15, dur: 24000, offset: 27800, dir: 1, pktLag: 0.25
         }
       ];
       var ephRafId = 0;
@@ -4025,7 +4051,7 @@
             tr.el.setAttribute("transform", "translate(" + pMain[0].toFixed(2) + ", " + pMain[1].toFixed(2) + ")");
           }
           if (tr.pkt) {
-            var tPkt = (tMain + 0.5) % 1;
+            var tPkt = (tMain + (tr.pktLag || 0.5)) % 1;
             var pPkt = sampleRoundedRect(132, 84, tr.w, tr.h, tr.r, tPkt);
             tr.pkt.setAttribute("transform", "translate(" + pPkt[0].toFixed(2) + ", " + pPkt[1].toFixed(2) + ")");
           }

@@ -6,7 +6,7 @@ Central index for Orbit's v2.8.0 architecture, crate boundaries, request/auth fl
 
 | Document | Covers |
 | --- | --- |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | System boundaries, invariants, end-to-end Mermaid topology (4 core apps + 3 tools + DBs) |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System boundaries, invariants, end-to-end Mermaid topology (4 core apps + 4 tools + DBs) |
 | [01.OVERVIEW.md](architectures/01.OVERVIEW.md) | Embedded vs sidecar matrix, middleware/auth request pipeline, in-process bridge & limits |
 | [02.STRUCTURE-PROJECT.md](architectures/02.STRUCTURE-PROJECT.md) | 8-crate directory layout, crate versions, 6 `db_orbit_*` + `db_veyra` DB topology, env vars & scripts |
 | [03.BRIDGE-COMPAT.md](architectures/03.BRIDGE-COMPAT.md) | `/api/v1/orbit/*` bridge, 1x SSO, tool proxy/JWT bridges (Polaris/Veyra/Klyro), Venus telemetry & Argon2id |
