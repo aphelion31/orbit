@@ -65,6 +65,7 @@
       --mercury: #17859C;
       --venus: #C89228;
       --veyra: #4A3B8F;
+      --relay: #65701F;
       --polaris: #DC4E62;
       --klyro: #D93860;
     }
@@ -680,6 +681,7 @@
     .app-cell.is-mercury { --app-color: var(--mercury); }
     .app-cell.is-venus { --app-color: var(--venus); }
     .app-cell.is-veyra { --app-color: var(--veyra); }
+    .app-cell.is-relay { --app-color: var(--relay); }
     .app-cell.is-polaris { --app-color: var(--polaris); }
     .app-cell.is-klyro { --app-color: var(--klyro); }
 
@@ -2264,6 +2266,43 @@
           <div class="card-db-strip" data-tool-db="polaris" hidden>
             <div class="card-db-top">
               <span class="card-db-left"><span class="db-dot"></span><span class="card-db-name">db_orbit_polaris</span><span class="card-db-engine">PostgreSQL</span></span>
+              <span class="card-db-size">--</span>
+            </div>
+            <div class="card-db-meta">memeriksa...</div>
+          </div>
+        </div>
+
+        <div class="app-col" data-tool="relay">
+          <a class="app-cell is-relay" href="/tools/relay/">
+            <div>
+              <div class="app-head">
+                <div class="app-ident">
+                  <img class="app-mark" src="/api/v1/orbit/tools/relay-mark.svg?v=2" alt="Relay" />
+                  <div>
+                    <div class="app-name-row">
+                      <h4 class="app-name">Relay</h4>
+                      <span class="ver-pill" data-ver="relay">v...</span>
+                    </div>
+                    <div class="app-role">Payment Webhooks</div>
+                  </div>
+                </div>
+                <svg class="icon app-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </div>
+              <p class="app-desc">
+                Relay notifikasi pembayaran DOKU dan Midtrans
+              </p>
+            </div>
+            <div class="app-foot">
+              <span class="app-mount"><span class="app-dot"></span>/tools/relay/</span>
+              <span class="app-open">Buka</span>
+            </div>
+          </a>
+          <div class="card-db-strip" data-tool-db="relay" hidden>
+            <div class="card-db-top">
+              <span class="card-db-left"><span class="db-dot"></span><span class="card-db-name">db_orbit_relay</span><span class="card-db-engine">PostgreSQL</span></span>
               <span class="card-db-size">--</span>
             </div>
             <div class="card-db-meta">memeriksa...</div>

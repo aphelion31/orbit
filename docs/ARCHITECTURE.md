@@ -8,7 +8,7 @@ Short index and invariants for Orbit `v2.12.0`. Detailed docs live under [`archi
 | [02.STRUCTURE-PROJECT.md](architectures/02.STRUCTURE-PROJECT.md) | 8-crate layout, crate versions, 6 `db_orbit_*` + `db_veyra` DB topology, env vars & scripts |
 | [03.BRIDGE-COMPAT.md](architectures/03.BRIDGE-COMPAT.md) | `/api/v1/orbit/*` bridge, 1x SSO, Polaris/Veyra/Klyro flows, Venus default telemetry & Argon2id |
 | [04.DEPLOY.md](architectures/04.DEPLOY.md) | Docker Compose stack, macOS `cargo zigbuild` -> VPS deploy flow, Cloudflare CDN notes, CLI & backups |
-| [05.APPS-AND-TOOLS.md](architectures/05.APPS-AND-TOOLS.md) | Per-app & per-tool module maps, routes, auth/SSO flows, DBs & pitfalls (Hub, Pulsar, Saturn, Mercury, Venus, Klyro, Polaris, Veyra) |
+| [05.APPS-AND-TOOLS.md](architectures/05.APPS-AND-TOOLS.md) | Per-app & per-tool module maps, routes, auth/SSO flows, DBs & pitfalls (Hub, Pulsar, Saturn, Mercury, Venus, Klyro, Polaris, Veyra, Relay) |
 
 Git & PR process docs live in [`github/`](github/):
 
@@ -22,7 +22,7 @@ Git & PR process docs live in [`github/`](github/):
 
 - **Account isolation in Pulsar:** every account route enforces `require_account` and filters by `account_id`.
 - **Workspace/project isolation in Saturn:** every route enforces `require_workspace` / `require_project` and `deleted_at IS NULL`.
-- **SuperAdmin & non-impersonation on internal Tools:** `/tools/polaris/` UI/management and `/tools/klyro/` UI require `is_superadmin && !impersonating`; public Polaris LLM routes (`/v1/*`, `/api/v1/*`) stream directly without injecting an admin JWT.
+- **SuperAdmin & non-impersonation on internal Tools:** `/tools/polaris/` UI/management, `/tools/relay/` dashboard and `/tools/klyro/` UI require `is_superadmin && !impersonating`; public Polaris LLM routes (`/v1/*`, `/api/v1/*`) stream directly without injecting an admin JWT.
 - **Public telemetry exemptions for Venus:** `/apps/venus/api/{send,batch,record,config,heartbeat}` (and `/venus/api/*` aliases) bypass browser session checks so tracked sites can report analytics, CWV, errors, and heatmaps.
 - **Saturn CDN cache-bust namespace:** Saturn web bundle assets stay under `/apps/saturn/assets/` with bumped hashed manifests (`manifest-*.js`) because `/assets/*` carries 1-year immutable Cloudflare/Nginx caching.
 - **Bound SQL parameters everywhere:** always `.bind(...)`, never format request input into SQL.

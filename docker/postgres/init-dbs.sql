@@ -13,5 +13,8 @@ WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'db_orbit_venus')\gexe
 SELECT 'CREATE DATABASE db_orbit_klyro'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'db_orbit_klyro')\gexec
 
+SELECT 'CREATE DATABASE db_orbit_relay'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'db_orbit_relay')\gexec
+
 \connect db_orbit_pulsar
 CREATE EXTENSION IF NOT EXISTS vector;

@@ -2482,6 +2482,7 @@ dependencies = [
  "mercury",
  "orbit-tool-klyro",
  "orbit-tool-polaris",
+ "orbit-tool-relay",
  "orbit-tool-veyra",
  "pulsar",
  "saturn",
@@ -2541,6 +2542,16 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "orbit-tool-relay"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

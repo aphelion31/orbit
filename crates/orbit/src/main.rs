@@ -208,6 +208,29 @@ async fn require_orbit_auth(
         return login_redirect(&full_next);
     }
 
+    if path == "/tools/relay" || path.starts_with("/tools/relay/") {
+        // Provider callbacks and the health probe carry their own proof and have no Orbit session.
+        if orbit_tool_relay::is_public_path(&path) {
+            return next.run(req).await;
+        }
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        let impersonating =
+            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        if !acc.is_superadmin || impersonating {
+            return access::forbidden_page("Relay", &user.email);
+        }
+        let res = next.run(req).await;
+        // Relay keys its assets by content hash, so they keep its own long cache header.
+        return if path.starts_with("/tools/relay/static/") {
+            res
+        } else {
+            no_store_private(res)
+        };
+    }
+
     let is_polaris_tool_ui = (path == "/tools/polaris" || path.starts_with("/tools/polaris/"))
         && !orbit_tool_polaris::is_public_llm_api_path(&path);
     if is_polaris_tool_ui {
@@ -737,6 +760,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .merge(orbit_api)
         .merge(orbit_tool_veyra::router(state.veyra.clone()))
         .merge(orbit_tool_polaris::router(state.polaris.clone()))
+        .merge(orbit_tool_relay::router(state.relay.clone()))
         .merge(orbit_tool_klyro::router(state.klyro.clone()))
         .merge(mercury::router(state.mercury.clone()))
         .merge(pulsar::router(state.pulsar.clone()))
@@ -928,6 +952,7 @@ async fn main() -> anyhow::Result<()> {
         venus: venus_state.clone(),
         veyra: veyra_cfg,
         polaris: polaris_cfg,
+        relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
         klyro: klyro_state,
         db_meta: db_targets.meta.clone(),
     };
@@ -1196,6 +1221,7 @@ mod tests {
             venus: venus_state,
             veyra: veyra_cfg,
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
+            relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
             klyro: klyro_state,
             db_meta: databases::DbMeta::default(),
         }
@@ -1264,6 +1290,8 @@ mod tests {
             ("/tools/veyra/", "location: /master/auth/login?next=%2ftools%2fveyra%2f"),
             ("/tools/polaris/", "location: /master/auth/login?next=%2ftools%2fpolaris%2f"),
             ("/tools/klyro/", "location: /master/auth/login?next=%2ftools%2fklyro%2f"),
+            ("/tools/relay/", "location: /master/auth/login?next=%2ftools%2frelay%2f"),
+            ("/tools/relay/api/channels", "location: /master/auth/login?next=%2ftools%2frelay%2fapi%2fchannels"),
             ("/apps/pulsar/login?next=%2Fmaster%2F", "location: /master/auth/login?next=%2fmaster%2f"),
         ] {
             let resp = raw_http_get(addr, path).await;

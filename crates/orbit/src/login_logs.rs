@@ -751,6 +751,7 @@ mod tests {
             },
             veyra: veyra_cfg,
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
+            relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
             klyro,
             db_meta: crate::databases::DbMeta::default(),
         };

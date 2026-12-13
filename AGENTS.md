@@ -8,7 +8,7 @@ Orbit unifies **Pulsar** (CS Helpdesk — Rust rewrite of Chatwoot), **Saturn** 
 
 Each product keeps its visual identity, default brand color, and isolated PostgreSQL database (`db_orbit_*`, plus standalone `db_veyra` on Veyra's own Postgres instance).
 
-### Workspace Map (8 Crates)
+### Workspace Map (9 Crates)
 
 | Path | Version | Mode & Mount | Role |
 | --- | --- | --- | --- |
@@ -19,8 +19,9 @@ Each product keeps its visual identity, default brand color, and isolated Postgr
 | [`crates/apps/venus/`](crates/apps/venus) | `1.2.0` | Embedded (`/apps/venus/`, `/venus/`) | Privacy-first analytics, `/apps/venus/script.js` (default CWV `performance`, JS `errors`, click/scroll `heatmaps` -> `/api/record`) |
 | [`crates/tools/klyro/`](crates/tools/klyro) | `0.1.0` | Embedded (`/tools/klyro/`, Host `go.circleit.dev`) | Short links, QR, UTM presets, Argon2id locks, Veyra geo targeting, webhooks, `klyro_` API keys |
 | [`crates/tools/polaris/`](crates/tools/polaris) | `0.4.0` | Reverse proxy (`/tools/polaris/`) | SuperAdmin SSO (`auth_token` HS256 JWT) & streaming LLM pass-through to standalone `polaris:20127` (`axiom/polaris`, `db_orbit_polaris` on `orbit-postgres`) |
+| [`crates/tools/relay/`](crates/tools/relay) | `0.1.0` | Reverse proxy (`/tools/relay/`) | SuperAdmin-gated dashboard (admin bearer injected, Orbit cookies never forwarded) & public `/tools/relay/webhooks/*` + `/tools/relay/health` pass-through to standalone `relay:20128` (`axiom/relay`, `db_orbit_relay` on `orbit-postgres`) |
 | [`crates/tools/veyra/`](crates/tools/veyra) | `1.5.0` | Reverse proxy (`/tools/veyra/`) | SuperAdmin SSO (`x-orbit-superadmin`) & IP lookup client for standalone `veyra:8080` (`axiom/veyra`, standalone `veyra-postgres` `db_veyra` + 6 MMDBs) |
-| `web/apps/`, `web/tools/` | — | Static assets | Built SPAs (`pulsar`, `saturn/{web,admin,space}`, `venus`, `klyro`) + `web/tools/polaris-mark.svg` |
+| `web/apps/`, `web/tools/` | — | Static assets | Built SPAs (`pulsar`, `saturn/{web,admin,space}`, `venus`, `klyro`) + `web/tools/{polaris,relay}-mark.svg` |
 | `docker/`, `docker-compose*.yaml` | — | Runtime packaging | `postgres` (`pgvector/pgvector:pg17`), `axum` (`orbit-axum`), `mercury` (`orbit-mercury`), `nginx` (`orbit-nginx`) |
 | `scripts/`, `tools/`, `docs/` | — | Tooling & docs | `sync-upstream.sh`, `build-web.sh`, `smoke.sh`, `e2e-screenshots.sh`, `record-demo.sh`, `docs/architectures/` |
 
@@ -31,7 +32,7 @@ Incoming HTTP/WebSocket traffic enters `nginx` (`:80`) → `axum` (`:3000`) thro
 1. `TraceLayer` → `CompressionLayer` → `saturn::web::peer_header` → `saturn::web::security_headers` → `static_cache_headers` (immutable 1y cache for hashed `assets/` & Mercury WASM/JS, COOP header on Mercury, `no-cache` on HTML)
 2. `klyro_short_domain_dispatch` — intercepts requests whose `Host` matches `KLYRO_SHORT_DOMAINS` (`go.circleit.dev`) and resolves short slugs directly
 3. `require_orbit_auth` — centralized gate: redirects `/apps/pulsar/login*` to `/master/auth/login*`, audits login `POST`s via `login_logs`, enforces SuperAdmin + non-impersonation on `/tools/polaris/` & `/tools/klyro/` UI (allowing public LLM API / short links / `klyro_` API keys), bridges `/tools/veyra/` SSO or API/session pass-through, enforces per-app RBAC (`access::resolve_access`) on `/apps/*` SPAs & APIs, and exempts public ingest endpoints (e.g. `/apps/venus/api/{send,batch,record,config,heartbeat}`)
-4. Sub-routers (`orbit_api`, `orbit_tool_{veyra,polaris,klyro}`, `mercury`, `pulsar`, `saturn::api_router`, `saturn::spa_router`, `venus_router`)
+4. Sub-routers (`orbit_api`, `orbit_tool_{veyra,polaris,relay,klyro}`, `mercury`, `pulsar`, `saturn::api_router`, `saturn::spa_router`, `venus_router`)
 
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](docs/architectures/), and [`docs/architectures/05.APPS-AND-TOOLS.md`](docs/architectures/05.APPS-AND-TOOLS.md) before structural changes. Keep Orbit changes separate from sibling standalone repos (`axiom/polaris`, `axiom/veyra`, etc.).
 
@@ -45,6 +46,7 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](doc
    - Hash new credentials with **Argon2id** (`m=19456,t=2,p=1`); verify legacy `bcrypt` (Pulsar/Umami) and Django `pbkdf2_sha256` (Saturn) and upgrade transparently on login (with constant-time `verify_dummy_async()` in Saturn).
 4. **Preserve SuperAdmin & public-ingest boundaries.**
    - `/tools/polaris/` UI/management and `/tools/klyro/` UI require `is_superadmin && !impersonating`. Public Polaris LLM endpoints (`/v1/*`, `/api/v1/*`, `/api/health`) skip JWT injection and rely on Polaris API keys.
+   - `/tools/relay/` requires `is_superadmin && !impersonating` except `/tools/relay/health` and `/tools/relay/webhooks/*`, which stay public because Relay verifies provider signatures itself.
    - Keep Venus ingest endpoints (`/apps/venus/api/{send,batch,record,config,heartbeat}` and `/venus/api/*`) unauthenticated so external tracked sites can beacon telemetry.
 5. **Preserve Saturn `/apps/saturn/assets/` CDN prefix.** Saturn's static assets use immutable 1-year `Cache-Control` behind Cloudflare; bump manifest filenames (`manifest-*.js`) and keep HTML pointing to `/apps/saturn/assets/` when updating Saturn web bundles.
 6. **Preserve UI attribution & no cross-crate secrets in frontends.** Keep app brand identities (`#2E9B78` Orbit, `#3B7AF5` Pulsar, `#C96E32` Saturn, `#17859C` Mercury, `#C89228` Venus, `#D93860` Klyro, `#DC4E62` Polaris, `#4A3B8F` Veyra); frontends communicate over same-origin HTTP/WS only.
