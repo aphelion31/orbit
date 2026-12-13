@@ -2474,7 +2474,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "orbit"
-version = "2.13.1"
+version = "2.14.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2482,6 +2482,7 @@ dependencies = [
  "mercury",
  "orbit-tool-klyro",
  "orbit-tool-polaris",
+ "orbit-tool-relay",
  "orbit-tool-veyra",
  "pulsar",
  "saturn",
@@ -2541,6 +2542,16 @@ dependencies = [
  "sha2 0.10.9",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "orbit-tool-relay"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]
