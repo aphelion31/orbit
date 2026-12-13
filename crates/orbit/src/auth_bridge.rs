@@ -18,9 +18,11 @@ pub struct OrbitSessionUser {
 
 /// Validates a Saturn browser session cookie (`session-id` or `admin-session-id`) and ensures the user is active.
 pub async fn authenticate_browser_session(st: &OrbitState, headers: &HeaderMap) -> Option<OrbitSessionUser> {
-    let key = saturn::session::cookie(headers, saturn::session::COOKIE)
-        .or_else(|| saturn::session::cookie(headers, saturn::session::ADMIN_COOKIE))?;
-    let saturn_uid = saturn::session::load(&st.saturn, &key).await.ok().flatten()?;
+    let (key, require_admin) = match saturn::session::cookie(headers, saturn::session::COOKIE) {
+        Some(k) => (k, false),
+        None => (saturn::session::cookie(headers, saturn::session::ADMIN_COOKIE)?, true),
+    };
+    let saturn_uid = saturn::session::load(&st.saturn, &key, require_admin).await.ok().flatten()?;
     let row: (String, String) = sqlx::query_as(
         "SELECT email,
                 COALESCE(NULLIF(display_name, ''), NULLIF(TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), email)
@@ -303,7 +305,7 @@ async fn exchange_saturn(
 ) -> Result<Response, pulsar::common::ApiError> {
     let key = saturn::session::cookie(&headers, saturn::session::COOKIE)
         .ok_or_else(pulsar::common::ApiError::unauthorized)?;
-    let saturn_uid = saturn::session::load(&st.saturn, &key)
+    let saturn_uid = saturn::session::load(&st.saturn, &key, false)
         .await
         .map_err(|_| pulsar::common::ApiError::unauthorized())?
         .ok_or_else(pulsar::common::ApiError::unauthorized)?;
