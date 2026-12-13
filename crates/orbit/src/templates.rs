@@ -1116,7 +1116,7 @@ async fn list_templates() -> Json<Value> {
 
 async fn resolve_actor(st: &OrbitState, headers: &HeaderMap) -> Result<Uuid, (StatusCode, Json<Value>)> {
     if let Some(key) = saturn::session::cookie(headers, saturn::session::COOKIE) {
-        if let Ok(Some(uid)) = saturn::session::load(&st.saturn, &key).await {
+        if let Ok(Some(uid)) = saturn::session::load(&st.saturn, &key, false).await {
             return Ok(uid);
         }
     }
