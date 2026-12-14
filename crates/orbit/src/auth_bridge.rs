@@ -187,35 +187,55 @@ async fn me(
             })
         });
     let (veyra_version, polaris_version) = tokio::join!(st.veyra.live_version(), st.polaris.live_version());
-    let tools = if acc.is_superadmin && imp.is_none() {
-        json!({
-            "veyra": {
-                "enabled": true,
-                "configured": st.veyra.is_configured(),
-                "path": "/tools/veyra/",
-                "version": veyra_version,
-            },
-            "polaris": {
-                "enabled": true,
-                "configured": st.polaris.is_configured(),
-                "path": "/tools/polaris/",
-                "api_base": "/tools/polaris/v1",
-                "version": polaris_version,
-            },
-            "relay": {
-                "enabled": true,
-                "configured": st.relay.is_configured(),
-                "path": "/tools/relay/",
-                "version": orbit_tool_relay::VERSION,
-            },
-            "klyro": {
-                "enabled": true,
-                "configured": true,
-                "path": "/tools/klyro/",
-                "short_domain": st.klyro.default_domain(),
-                "version": orbit_tool_klyro::VERSION,
-            }
-        })
+    let tools = if acc.tools.any() && imp.is_none() {
+        let mut granted = serde_json::Map::new();
+        if acc.tools.veyra {
+            granted.insert(
+                "veyra".into(),
+                json!({
+                    "enabled": true,
+                    "configured": st.veyra.is_configured(),
+                    "path": "/tools/veyra/",
+                    "version": veyra_version,
+                }),
+            );
+        }
+        if acc.tools.polaris {
+            granted.insert(
+                "polaris".into(),
+                json!({
+                    "enabled": true,
+                    "configured": st.polaris.is_configured(),
+                    "path": "/tools/polaris/",
+                    "api_base": "/tools/polaris/v1",
+                    "version": polaris_version,
+                }),
+            );
+        }
+        if acc.tools.relay {
+            granted.insert(
+                "relay".into(),
+                json!({
+                    "enabled": true,
+                    "configured": st.relay.is_configured(),
+                    "path": "/tools/relay/",
+                    "version": orbit_tool_relay::VERSION,
+                }),
+            );
+        }
+        if acc.tools.klyro {
+            granted.insert(
+                "klyro".into(),
+                json!({
+                    "enabled": true,
+                    "configured": true,
+                    "path": "/tools/klyro/",
+                    "short_domain": st.klyro.default_domain(),
+                    "version": orbit_tool_klyro::VERSION,
+                }),
+            );
+        }
+        Value::Object(granted)
     } else {
         json!(null)
     };

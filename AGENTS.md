@@ -45,8 +45,8 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/architectures/`](doc
 3. **Argon2id password hashing + legacy compatibility.**
    - Hash new credentials with **Argon2id** (`m=19456,t=2,p=1`); verify legacy `bcrypt` (Pulsar/Umami) and Django `pbkdf2_sha256` (Saturn) and upgrade transparently on login (with constant-time `verify_dummy_async()` in Saturn).
 4. **Preserve SuperAdmin & public-ingest boundaries.**
-   - `/tools/polaris/` UI/management and `/tools/klyro/` UI require `is_superadmin && !impersonating`. Public Polaris LLM endpoints (`/v1/*`, `/api/v1/*`, `/api/health`) skip JWT injection and rely on Polaris API keys.
-   - `/tools/relay/` requires `is_superadmin && !impersonating` except `/tools/relay/health` and `/tools/relay/webhooks/*`, which stay public because Relay verifies provider signatures itself.
+   - `/tools/polaris/` UI/management and `/tools/klyro/` UI require `acc.tools.<tool> && !impersonating` (SuperAdmin gets every tool; other users only the tools granted in `/master/#access`, stored as `can_{veyra,polaris,relay,klyro}` in `orbit_user_app_access`). Public Polaris LLM endpoints (`/v1/*`, `/api/v1/*`, `/api/health`) skip JWT injection and rely on Polaris API keys.
+   - `/tools/relay/` requires `acc.tools.relay && !impersonating` except `/tools/relay/health` and `/tools/relay/webhooks/*`, which stay public because Relay verifies provider signatures itself.
    - Keep Venus ingest endpoints (`/apps/venus/api/{send,batch,record,config,heartbeat}` and `/venus/api/*`) unauthenticated so external tracked sites can beacon telemetry.
 5. **Preserve Saturn `/apps/saturn/assets/` CDN prefix.** Saturn's static assets use immutable 1-year `Cache-Control` behind Cloudflare; bump manifest filenames (`manifest-*.js`) and keep HTML pointing to `/apps/saturn/assets/` when updating Saturn web bundles.
 6. **Preserve UI attribution & no cross-crate secrets in frontends.** Keep app brand identities (`#2E9B78` Orbit, `#3B7AF5` Pulsar, `#C96E32` Saturn, `#17859C` Mercury, `#C89228` Venus, `#D93860` Klyro, `#DC4E62` Polaris, `#4A3B8F` Veyra); frontends communicate over same-origin HTTP/WS only.
