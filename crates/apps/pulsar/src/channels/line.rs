@@ -55,11 +55,10 @@ pub(crate) async fn create_channel(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| ApiError::bad("Line channel token can't be blank"))?;
 
-    let dup: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM channel_line WHERE line_channel_id = $1 LIMIT 1")
-            .bind(line_channel_id)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let dup: Option<i32> = sqlx::query_scalar("SELECT 1 FROM channel_line WHERE line_channel_id = $1 LIMIT 1")
+        .bind(line_channel_id)
+        .fetch_optional(&mut **tx)
+        .await?;
     if dup.is_some() {
         return Err(ApiError::bad("Line channel has already been taken"));
     }
@@ -112,36 +111,23 @@ async fn webhook(
     .await?;
 
     let Some(inbox_row) = inbox_row else {
-        return Ok((
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "Inbox not found" })),
-        )
-            .into_response());
+        return Ok((StatusCode::NOT_FOUND, Json(json!({ "error": "Inbox not found" }))).into_response());
     };
 
     let secret: String = inbox_row.try_get("line_channel_secret")?;
-    let sig = headers
-        .get("x-line-signature")
-        .and_then(|v| v.to_str().ok());
+    let sig = headers.get("x-line-signature").and_then(|v| v.to_str().ok());
     if !verify_signature(&secret, &body, sig) {
-        return Ok((
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "Invalid signature" })),
-        )
-            .into_response());
+        return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "error": "Invalid signature" }))).into_response());
     }
 
-    let payload: Value =
-        serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON payload"))?;
+    let payload: Value = serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON payload"))?;
 
     let inbox_id: i64 = inbox_row.try_get("inbox_id")?;
     let account_id: i64 = inbox_row.try_get("account_id")?;
     let lock_to_single: bool = inbox_row.try_get("lock_to_single_conversation")?;
     let token: String = inbox_row.try_get("line_channel_token")?;
 
-    if let Err(e) =
-        process_events(&st, account_id, inbox_id, lock_to_single, &token, &payload).await
-    {
+    if let Err(e) = process_events(&st, account_id, inbox_id, lock_to_single, &token, &payload).await {
         tracing::warn!(inbox_id, error = ?e, "line inbound processing failed");
     }
 
@@ -181,13 +167,12 @@ async fn process_events(
         };
 
         // Deduplicate by message source_id within this inbox.
-        let dup: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1",
-        )
-        .bind(inbox_id as i32)
-        .bind(msg_id)
-        .fetch_optional(&st.db)
-        .await?;
+        let dup: Option<i32> =
+            sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
+                .bind(inbox_id as i32)
+                .bind(msg_id)
+                .fetch_optional(&st.db)
+                .await?;
         if dup.is_some() {
             continue;
         }
@@ -224,12 +209,7 @@ async fn process_events(
     Ok(())
 }
 
-async fn fetch_profile_name(
-    client: &reqwest::Client,
-    base: &str,
-    channel_token: &str,
-    user_id: &str,
-) -> String {
+async fn fetch_profile_name(client: &reqwest::Client, base: &str, channel_token: &str, user_id: &str) -> String {
     let url = format!("{base}/v2/bot/profile/{user_id}");
     let Ok(resp) = client
         .get(&url)

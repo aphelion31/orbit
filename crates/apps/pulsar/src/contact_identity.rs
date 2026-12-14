@@ -14,13 +14,7 @@ use crate::common::{ApiError, now};
 
 pub const MAX_KEYS_PER_INBOX: i64 = 2;
 pub const JWT_ALGORITHM: &str = "HS256";
-pub const ATTRIBUTE_CLAIMS: &[&str] = &[
-    "name",
-    "email",
-    "phone_number",
-    "avatar_url",
-    "custom_attributes",
-];
+pub const ATTRIBUTE_CLAIMS: &[&str] = &["name", "email", "phone_number", "avatar_url", "custom_attributes"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProofStatus {
@@ -93,9 +87,7 @@ pub struct VerifyInput<'a> {
 }
 
 fn hmac_presented(input: &VerifyInput<'_>) -> bool {
-    input
-        .identifier_hash
-        .is_some_and(|hash| !hash.trim().is_empty())
+    input.identifier_hash.is_some_and(|hash| !hash.trim().is_empty())
 }
 
 fn jwt_presented(input: &VerifyInput<'_>) -> bool {
@@ -106,11 +98,7 @@ fn jwt_presented(input: &VerifyInput<'_>) -> bool {
     }
 }
 
-pub fn verify_hmac_proof(
-    hmac_token: Option<&str>,
-    identifier: Option<&str>,
-    identifier_hash: Option<&str>,
-) -> Proof {
+pub fn verify_hmac_proof(hmac_token: Option<&str>, identifier: Option<&str>, identifier_hash: Option<&str>) -> Proof {
     let Some(token) = hmac_token.map(str::trim).filter(|s| !s.is_empty()) else {
         return Proof::invalid();
     };
@@ -175,11 +163,7 @@ fn extract_identifier(claims: &Map<String, Value>) -> Option<String> {
     }
 }
 
-pub fn verify_jwt_proof_at(
-    identity_token: Option<&Value>,
-    signing_secrets: &[String],
-    now_unix: i64,
-) -> Proof {
+pub fn verify_jwt_proof_at(identity_token: Option<&Value>, signing_secrets: &[String], now_unix: i64) -> Proof {
     let Some(Value::String(token)) = identity_token else {
         return Proof::invalid();
     };
@@ -250,11 +234,7 @@ pub fn verify_jwt_proof_at(
 }
 
 pub fn verify_jwt_proof(identity_token: Option<&Value>, signing_secrets: &[String]) -> Proof {
-    verify_jwt_proof_at(
-        identity_token,
-        signing_secrets,
-        chrono::Utc::now().timestamp(),
-    )
+    verify_jwt_proof_at(identity_token, signing_secrets, chrono::Utc::now().timestamp())
 }
 
 pub fn verify_at(input: &VerifyInput<'_>, strategies: &[Strategy], now_unix: i64) -> Proof {
@@ -269,16 +249,8 @@ pub fn verify_at(input: &VerifyInput<'_>, strategies: &[Strategy], now_unix: i64
 
     match presented.as_slice() {
         [] => Proof::none(),
-        [Strategy::Hmac] => verify_hmac_proof(
-            input.hmac_token,
-            input.identifier,
-            input.identifier_hash,
-        ),
-        [Strategy::Jwt] => verify_jwt_proof_at(
-            input.identity_token,
-            input.signing_secrets,
-            now_unix,
-        ),
+        [Strategy::Hmac] => verify_hmac_proof(input.hmac_token, input.identifier, input.identifier_hash),
+        [Strategy::Jwt] => verify_jwt_proof_at(input.identity_token, input.signing_secrets, now_unix),
         _ => Proof::invalid(),
     }
 }
@@ -288,12 +260,11 @@ pub fn verify(input: &VerifyInput<'_>, strategies: &[Strategy]) -> Proof {
 }
 
 pub async fn load_inbox_signing_secrets(db: &PgPool, inbox_id: i64) -> Result<Vec<String>, ApiError> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        "SELECT secret FROM contact_identity_signing_keys WHERE inbox_id = $1 ORDER BY id ASC",
-    )
-    .bind(inbox_id)
-    .fetch_all(db)
-    .await?;
+    let rows: Vec<String> =
+        sqlx::query_scalar("SELECT secret FROM contact_identity_signing_keys WHERE inbox_id = $1 ORDER BY id ASC")
+            .bind(inbox_id)
+            .fetch_all(db)
+            .await?;
 
     Ok(rows
         .into_iter()
@@ -301,31 +272,25 @@ pub async fn load_inbox_signing_secrets(db: &PgPool, inbox_id: i64) -> Result<Ve
         .collect())
 }
 
-pub async fn create_signing_key(
-    db: &PgPool,
-    account_id: i64,
-    inbox_id: i64,
-) -> Result<(i64, String), ApiError> {
+pub async fn create_signing_key(db: &PgPool, account_id: i64, inbox_id: i64) -> Result<(i64, String), ApiError> {
     let mut tx = db.begin().await?;
     // Lock the inbox row so concurrent key creations cannot bypass MAX_KEYS_PER_INBOX.
-    let inbox_exists: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM inboxes WHERE id = $1 AND account_id = $2 FOR UPDATE",
-    )
-    .bind(inbox_id)
-    .bind(account_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let inbox_exists: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM inboxes WHERE id = $1 AND account_id = $2 FOR UPDATE")
+            .bind(inbox_id)
+            .bind(account_id)
+            .fetch_optional(&mut *tx)
+            .await?;
 
     if inbox_exists.is_none() {
         return Err(ApiError::not_found());
     }
 
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*)::bigint FROM contact_identity_signing_keys WHERE inbox_id = $1",
-    )
-    .bind(inbox_id)
-    .fetch_one(&mut *tx)
-    .await?;
+    let count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*)::bigint FROM contact_identity_signing_keys WHERE inbox_id = $1")
+            .bind(inbox_id)
+            .fetch_one(&mut *tx)
+            .await?;
 
     if count >= MAX_KEYS_PER_INBOX {
         return Err(ApiError(
@@ -413,16 +378,8 @@ mod tests {
     #[test]
     fn jwt_strategy_converts_integer_identifier_and_supports_key_rotation() {
         let secrets = vec!["old-secret".to_string(), "new-secret".to_string()];
-        let token_old = sign_hs256(
-            json!({ "alg": "HS256" }),
-            json!({ "identifier": 42 }),
-            "old-secret",
-        );
-        let token_new = sign_hs256(
-            json!({ "alg": "HS256" }),
-            json!({ "identifier": 42 }),
-            "new-secret",
-        );
+        let token_old = sign_hs256(json!({ "alg": "HS256" }), json!({ "identifier": 42 }), "old-secret");
+        let token_new = sign_hs256(json!({ "alg": "HS256" }), json!({ "identifier": 42 }), "new-secret");
 
         let proof_old = verify_jwt_proof_at(Some(&token_old), &secrets, 1_700_000_000);
         let proof_new = verify_jwt_proof_at(Some(&token_new), &secrets, 1_700_000_000);
@@ -478,11 +435,7 @@ mod tests {
     #[test]
     fn jwt_strategy_rejects_tampered_wrong_alg_and_bad_identifier_tokens() {
         let secrets = vec!["secret-one".to_string()];
-        let valid = sign_hs256(
-            json!({ "alg": "HS256" }),
-            json!({ "identifier": "u1" }),
-            "secret-one",
-        );
+        let valid = sign_hs256(json!({ "alg": "HS256" }), json!({ "identifier": "u1" }), "secret-one");
         let raw = valid.as_str().expect("token string");
         let mut parts: Vec<&str> = raw.split('.').collect();
         let forged_payload = URL_SAFE_NO_PAD.encode(b"{\"identifier\":\"someone-else\"}");
@@ -497,11 +450,7 @@ mod tests {
         );
         assert!(verify_jwt_proof_at(Some(&Value::String(unsigned_b64)), &secrets, 1_700_000_000).is_invalid());
 
-        let wrong_alg = sign_hs256(
-            json!({ "alg": "HS512" }),
-            json!({ "identifier": "u1" }),
-            "secret-one",
-        );
+        let wrong_alg = sign_hs256(json!({ "alg": "HS512" }), json!({ "identifier": "u1" }), "secret-one");
         assert!(verify_jwt_proof_at(Some(&wrong_alg), &secrets, 1_700_000_000).is_invalid());
         assert!(verify_jwt_proof_at(Some(&json!("not-a-token")), &secrets, 1_700_000_000).is_invalid());
         assert!(verify_jwt_proof_at(Some(&json!({ "nested": "value" })), &secrets, 1_700_000_000).is_invalid());

@@ -100,9 +100,9 @@ fn otp_step(secret_b32: &str, code: &str, consumed: Option<i32>) -> Option<i64> 
         return None;
     }
     let cur = chrono::Utc::now().timestamp() / 30;
-    [cur - 1, cur, cur + 1].into_iter().find(|&s| {
-        consumed.is_none_or(|c| s > c as i64) && ct_eq(totp(&key, s).as_bytes(), code.as_bytes())
-    })
+    [cur - 1, cur, cur + 1]
+        .into_iter()
+        .find(|&s| consumed.is_none_or(|c| s > c as i64) && ct_eq(totp(&key, s).as_bytes(), code.as_bytes()))
 }
 
 fn gen_backup_codes() -> Vec<String> {
@@ -180,11 +180,7 @@ async fn lock_mfa(tx: &mut Transaction<'_, Postgres>, id: i64) -> ApiResult<MfaR
     })
 }
 
-async fn write_codes(
-    tx: &mut Transaction<'_, Postgres>,
-    id: i64,
-    codes: &[String],
-) -> ApiResult<()> {
+async fn write_codes(tx: &mut Transaction<'_, Postgres>, id: i64, codes: &[String]) -> ApiResult<()> {
     sqlx::query("UPDATE users SET otp_backup_codes = $1, updated_at = now() WHERE id = $2")
         .bind(ar_encryption::encrypt(&yaml_dump(codes)))
         .bind(id)
@@ -279,11 +275,7 @@ pub async fn create(State(db): State<PgPool>, user: CurrentUser) -> ApiResult {
 }
 
 /// POST /api/v1/profile/mfa/verify {otp_code}: activates MFA, returns backup codes on first activation.
-pub async fn verify(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    body: Option<Json<Value>>,
-) -> ApiResult {
+pub async fn verify(State(db): State<PgPool>, user: CurrentUser, body: Option<Json<Value>>) -> ApiResult {
     interactive(&user)?;
     feature()?;
     let b = body_of(body);
@@ -324,11 +316,7 @@ pub async fn verify(
 }
 
 /// DELETE /api/v1/profile/mfa {password, otp_code|backup_code}
-pub async fn destroy(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    body: Option<Json<Value>>,
-) -> ApiResult {
+pub async fn destroy(State(db): State<PgPool>, user: CurrentUser, body: Option<Json<Value>>) -> ApiResult {
     interactive(&user)?;
     feature()?;
     let b = body_of(body);
@@ -362,11 +350,7 @@ pub async fn destroy(
 }
 
 /// POST /api/v1/profile/mfa/backup_codes {otp_code|backup_code}: regenerates the 10 codes.
-pub async fn backup_codes(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    body: Option<Json<Value>>,
-) -> ApiResult {
+pub async fn backup_codes(State(db): State<PgPool>, user: CurrentUser, body: Option<Json<Value>>) -> ApiResult {
     interactive(&user)?;
     feature()?;
     let b = body_of(body);
@@ -407,17 +391,16 @@ pub async fn consume_for_sign_in(
 }
 
 fn mfa_sig(payload: &str) -> String {
-    let key =
-        std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
-    let mut mac = Hmac::<sha2_compat::Sha256>::new_from_slice(key.as_bytes())
-        .expect("hmac takes any key length");
+    let key = std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
+    let mut mac = Hmac::<sha2_compat::Sha256>::new_from_slice(key.as_bytes()).expect("hmac takes any key length");
     mac.update(payload.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }
 
 /// Short-lived signed token returned in the 206 sign-in response. Payload carries no secrets.
 pub fn issue_mfa_token(user_id: i64) -> String {
-    let claims = json!({ "uid": user_id, "typ": MFA_TOKEN_TYPE, "exp": chrono::Utc::now().timestamp() + MFA_TOKEN_TTL_SECS });
+    let claims =
+        json!({ "uid": user_id, "typ": MFA_TOKEN_TYPE, "exp": chrono::Utc::now().timestamp() + MFA_TOKEN_TTL_SECS });
     let payload = URL_SAFE_NO_PAD.encode(claims.to_string());
     format!("{payload}.{}", mfa_sig(&payload))
 }
@@ -441,14 +424,13 @@ pub async fn session_destroy(
     Path(id): Path<i64>,
 ) -> ApiResult<StatusCode> {
     let mut tx = db.begin().await?;
-    let client: String = sqlx::query_scalar(
-        "SELECT client_id FROM user_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE",
-    )
-    .bind(id)
-    .bind(user.id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let client: String =
+        sqlx::query_scalar("SELECT client_id FROM user_sessions WHERE id = $1 AND user_id = $2 FOR UPDATE")
+            .bind(id)
+            .bind(user.id)
+            .fetch_optional(&mut *tx)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     if user.client.as_deref() == Some(client.as_str()) {
         return Err(unprocessable("You cannot revoke the current session."));
     }

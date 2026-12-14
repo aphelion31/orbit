@@ -67,9 +67,7 @@ async fn tiktok_auth(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_key = std::env::var("TIKTOK_APP_ID").unwrap_or_default();
     let base = st.frontend_url.trim_end_matches('/');
     let state = sign_state(account_id, body["return_to"].as_str().unwrap_or("web"));
@@ -85,14 +83,8 @@ async fn tiktok_auth(
     })))
 }
 
-async fn twitter_auth(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn twitter_auth(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let base = st.frontend_url.trim_end_matches('/');
     let state = sign_state(account_id, "twitter");
     let twitter_api = std::env::var("TWITTER_API_URL")
@@ -111,9 +103,7 @@ async fn google_auth(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_id = std::env::var("GOOGLE_OAUTH_CLIENT_ID").unwrap_or_default();
     let base = st.frontend_url.trim_end_matches('/');
     let state = sign_state(account_id, body["email"].as_str().unwrap_or(""));
@@ -137,9 +127,7 @@ async fn microsoft_auth(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_id = std::env::var("AZURE_APP_ID").unwrap_or_default();
     let base = st.frontend_url.trim_end_matches('/');
     let state = sign_state(account_id, body["email"].as_str().unwrap_or(""));
@@ -158,10 +146,7 @@ async fn microsoft_auth(
 
 // ---------- OAuth callbacks ----------
 
-async fn tiktok_callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn tiktok_callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, _)) = q.get("state").and_then(|s| verify_state(s)) else {
         return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
@@ -178,14 +163,8 @@ async fn tiktok_callback(
         .unwrap_or_else(|| "https://open.tiktokapis.com/v2/oauth/token/".into());
     let form_body = {
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
-        ser.append_pair(
-            "client_key",
-            &std::env::var("TIKTOK_APP_ID").unwrap_or_default(),
-        );
-        ser.append_pair(
-            "client_secret",
-            &std::env::var("TIKTOK_APP_SECRET").unwrap_or_default(),
-        );
+        ser.append_pair("client_key", &std::env::var("TIKTOK_APP_ID").unwrap_or_default());
+        ser.append_pair("client_secret", &std::env::var("TIKTOK_APP_SECRET").unwrap_or_default());
         ser.append_pair("code", code);
         ser.append_pair("grant_type", "authorization_code");
         ser.append_pair("redirect_uri", &format!("{base}/tiktok/callback"));
@@ -194,10 +173,7 @@ async fn tiktok_callback(
 
     let Ok(resp) = reqwest::Client::new()
         .post(&token_url)
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(form_body)
         .send()
         .await
@@ -207,8 +183,7 @@ async fn tiktok_callback(
         ))
         .into_response();
     };
-    let v: Value =
-        serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let v: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let access_token = v["access_token"].as_str().unwrap_or("");
     let refresh_token = v["refresh_token"].as_str().unwrap_or("");
     let biz_id = v["open_id"].as_str().unwrap_or("");
@@ -248,10 +223,7 @@ async fn tiktok_callback(
     .into_response()
 }
 
-async fn twitter_callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn twitter_callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, _)) = q
         .get("state")
@@ -294,10 +266,7 @@ async fn twitter_callback(
     .into_response()
 }
 
-async fn google_callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn google_callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     oauth_email_callback(
         &st,
         q,
@@ -311,10 +280,7 @@ async fn google_callback(
     .await
 }
 
-async fn microsoft_callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn microsoft_callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     oauth_email_callback(
         &st,
         q,
@@ -344,10 +310,8 @@ async fn oauth_email_callback(
         return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
     };
     let Some(code) = q.get("code").filter(|s| !s.is_empty()) else {
-        return Redirect::temporary(&format!(
-            "{base}/app/accounts/{account_id}/settings/inboxes/new/email"
-        ))
-        .into_response();
+        return Redirect::temporary(&format!("{base}/app/accounts/{account_id}/settings/inboxes/new/email"))
+            .into_response();
     };
     let env_key = format!("{}_OAUTH_TOKEN_URL", provider.to_ascii_uppercase());
     let token_url = std::env::var(&env_key)
@@ -362,10 +326,7 @@ async fn oauth_email_callback(
     let form_body = {
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
         ser.append_pair("client_id", &std::env::var(cid_var).unwrap_or_default());
-        ser.append_pair(
-            "client_secret",
-            &std::env::var(csec_var).unwrap_or_default(),
-        );
+        ser.append_pair("client_secret", &std::env::var(csec_var).unwrap_or_default());
         ser.append_pair("code", code);
         ser.append_pair("grant_type", "authorization_code");
         ser.append_pair("redirect_uri", &format!("{base}/{provider}/callback"));
@@ -374,21 +335,15 @@ async fn oauth_email_callback(
 
     let Ok(resp) = reqwest::Client::new()
         .post(&token_url)
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(form_body)
         .send()
         .await
     else {
-        return Redirect::temporary(&format!(
-            "{base}/app/accounts/{account_id}/settings/inboxes/new/email"
-        ))
-        .into_response();
+        return Redirect::temporary(&format!("{base}/app/accounts/{account_id}/settings/inboxes/new/email"))
+            .into_response();
     };
-    let v: Value =
-        serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let v: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let access_token = v["access_token"].as_str().unwrap_or("");
     let refresh_token = v["refresh_token"].as_str().unwrap_or("");
     let email = v["email"]
@@ -521,8 +476,7 @@ async fn tiktok_webhook(State(st): State<AppState>, headers: HeaderMap, body: By
 }
 
 pub(crate) fn compute_twitter_crc(secret: &str, crc_token: &str) -> String {
-    let mut mac =
-        Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac accepts any key length");
+    let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac accepts any key length");
     mac.update(crc_token.as_bytes());
     format!("sha256={}", STANDARD.encode(mac.finalize().into_bytes()))
 }
@@ -554,30 +508,13 @@ async fn twitter_events(State(st): State<AppState>, Json(payload): Json<Value>) 
             if sender_id == for_user || sender_id.is_empty() {
                 continue;
             }
-            let text = dm["message_create"]["message_data"]["text"]
-                .as_str()
-                .unwrap_or("");
-            let mid = dm["id"]
-                .as_str()
-                .filter(|s| !s.is_empty())
-                .map(str::to_string);
-            if let Ok((cid, ci_id)) = find_or_create_social_contact(
-                &st.db,
-                account_id,
-                inbox_id,
-                sender_id,
-                &format!("X User {sender_id}"),
-            )
-            .await
-                && let Ok(conv) = find_or_create_social_conversation(
-                    &st.db,
-                    account_id,
-                    inbox_id,
-                    cid,
-                    ci_id,
-                    lock_single,
-                )
-                .await
+            let text = dm["message_create"]["message_data"]["text"].as_str().unwrap_or("");
+            let mid = dm["id"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+            if let Ok((cid, ci_id)) =
+                find_or_create_social_contact(&st.db, account_id, inbox_id, sender_id, &format!("X User {sender_id}"))
+                    .await
+                && let Ok(conv) =
+                    find_or_create_social_conversation(&st.db, account_id, inbox_id, cid, ci_id, lock_single).await
             {
                 let _ = insert_message(
                     &st,
@@ -630,10 +567,7 @@ pub async fn tiktok_outbound(st: AppState, ev: Event) {
         }))
         .unwrap_or_default();
         let _ = reqwest::Client::new()
-            .post(format!(
-                "{}/v2/business/message/send/",
-                api_base.trim_end_matches('/')
-            ))
+            .post(format!("{}/v2/business/message/send/", api_base.trim_end_matches('/')))
             .bearer_auth(token)
             .header(reqwest::header::CONTENT_TYPE, "application/json")
             .body(body)

@@ -33,14 +33,8 @@ pub fn routes() -> Router<AppState> {
             "/inboxes/{id}/whatsapp_business_management_token",
             put(whatsapp_business_management_token),
         )
-        .route(
-            "/inboxes/{inbox_id}/csat_template",
-            get(csat_show).post(csat_create),
-        )
-        .route(
-            "/inboxes/{inbox_id}/csat_template/analyze",
-            post(csat_analyze),
-        )
+        .route("/inboxes/{inbox_id}/csat_template", get(csat_show).post(csat_create))
+        .route("/inboxes/{inbox_id}/csat_template/analyze", post(csat_analyze))
 }
 
 struct InboxRow {
@@ -80,42 +74,36 @@ async fn authorize_show(db: &PgPool, au: &AccountUser, inbox_id: i64) -> Result<
     .bind(inbox_id)
     .fetch_one(db)
     .await?;
-    if member {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden())
-    }
+    if member { Ok(()) } else { Err(ApiError::forbidden()) }
 }
 
 async fn wa_provider(db: &PgPool, channel_id: i64) -> Result<String, ApiError> {
-    Ok(sqlx::query_scalar::<_, String>(
-        "SELECT provider FROM channel_whatsapp WHERE id::bigint = $1",
+    Ok(
+        sqlx::query_scalar::<_, String>("SELECT provider FROM channel_whatsapp WHERE id::bigint = $1")
+            .bind(channel_id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or_default(),
     )
-    .bind(channel_id)
-    .fetch_optional(db)
-    .await?
-    .unwrap_or_default())
 }
 
 async fn twilio_medium(db: &PgPool, channel_id: i64) -> Result<i32, ApiError> {
-    Ok(sqlx::query_scalar::<_, i32>(
-        "SELECT COALESCE(medium, 0) FROM channel_twilio_sms WHERE id::bigint = $1",
+    Ok(
+        sqlx::query_scalar::<_, i32>("SELECT COALESCE(medium, 0) FROM channel_twilio_sms WHERE id::bigint = $1")
+            .bind(channel_id)
+            .fetch_optional(db)
+            .await?
+            .unwrap_or(0),
     )
-    .bind(channel_id)
-    .fetch_optional(db)
-    .await?
-    .unwrap_or(0))
 }
 
 async fn is_wa_cloud(db: &PgPool, inbox: &InboxRow) -> Result<bool, ApiError> {
-    Ok(inbox.channel_type == "Channel::Whatsapp"
-        && wa_provider(db, inbox.channel_id).await? == "whatsapp_cloud")
+    Ok(inbox.channel_type == "Channel::Whatsapp" && wa_provider(db, inbox.channel_id).await? == "whatsapp_cloud")
 }
 
 async fn is_whatsapp(db: &PgPool, inbox: &InboxRow) -> Result<bool, ApiError> {
     Ok(inbox.channel_type == "Channel::Whatsapp"
-        || (inbox.channel_type == "Channel::TwilioSms"
-            && twilio_medium(db, inbox.channel_id).await? == 1))
+        || (inbox.channel_type == "Channel::TwilioSms" && twilio_medium(db, inbox.channel_id).await? == 1))
 }
 
 fn bad_status(status: StatusCode, msg: &str) -> ApiError {
@@ -152,9 +140,7 @@ async fn reset_secret(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox = load_inbox(&st.db, account_id, id).await?;
     if inbox.channel_type != "Channel::Api" {
         return Err(ApiError::not_found());
@@ -183,9 +169,7 @@ async fn rotate_hmac_token(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox = load_inbox(&st.db, account_id, id).await?;
     let new_tok = uuid::Uuid::new_v4().simple().to_string();
     let table = match inbox.channel_type.as_str() {
@@ -230,18 +214,12 @@ async fn load_twilio_creds(
 }
 
 /// GET /inboxes/{id}/health. Chatwoot: show? only (no admin check); 400 for other channels.
-async fn health(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn health(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     authorize_show(&st.db, &au, id).await?;
     let inbox = load_inbox(&st.db, account_id, id).await?;
     if is_wa_cloud(&st.db, &inbox).await? {
-        return Ok(Json(
-            crate::channels::whatsapp::health(&st.db, inbox.channel_id).await?,
-        ));
+        return Ok(Json(crate::channels::whatsapp::health(&st.db, inbox.channel_id).await?));
     }
     if inbox.channel_type == "Channel::TwilioSms" {
         let (sid, tok, phone, msid, medium) = load_twilio_creds(&st.db, inbox.channel_id).await?;
@@ -289,16 +267,12 @@ async fn health(
         } else {
             let p = phone.as_deref().unwrap_or("");
             let r = client
-                .get(format!(
-                    "{base}/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json"
-                ))
+                .get(format!("{base}/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json"))
                 .query(&[("PhoneNumber", p)])
                 .basic_auth(&sid, Some(&tok))
                 .send()
                 .await
-                .map_err(|_| {
-                    bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Twilio API unavailable")
-                })?;
+                .map_err(|_| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Twilio API unavailable"))?;
             let v = read_json(r).await;
             let num = v["incoming_phone_numbers"]
                 .as_array()
@@ -361,9 +335,7 @@ async fn sync_templates(
     if is_wa_cloud(&st.db, &inbox).await? {
         crate::channels::whatsapp::sync_templates(&st.db, inbox.channel_id).await?;
     }
-    Ok(Json(
-        json!({ "message": "Template sync initiated successfully" }),
-    ))
+    Ok(Json(json!({ "message": "Template sync initiated successfully" })))
 }
 
 /// GET /inboxes/{id}/message_templates
@@ -402,11 +374,7 @@ async fn message_templates(
         let arr =
             r.0.and_then(|v| v.get("templates").and_then(|t| t.as_array()).cloned())
                 .unwrap_or_default();
-        (
-            arr,
-            r.1.map(|dt| crate::common::ts(Some(dt))),
-            "friendly_name",
-        )
+        (arr, r.1.map(|dt| crate::common::ts(Some(dt))), "friendly_name")
     };
 
     if let Some(nf) = name_filter {
@@ -426,9 +394,7 @@ async fn whatsapp_business_management_token(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox = load_inbox(&st.db, account_id, id).await?;
     if inbox.channel_type != "Channel::Whatsapp" {
         return Err(ApiError::not_found());
@@ -462,35 +428,24 @@ async fn register_webhook(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox = load_inbox(&st.db, account_id, id).await?;
     if is_wa_cloud(&st.db, &inbox).await? {
-        let (phone, cfg): (String, Value) = sqlx::query_as(
-            "SELECT phone_number, provider_config FROM channel_whatsapp WHERE id::bigint = $1",
-        )
-        .bind(inbox.channel_id)
-        .fetch_one(&st.db)
-        .await?;
+        let (phone, cfg): (String, Value) =
+            sqlx::query_as("SELECT phone_number, provider_config FROM channel_whatsapp WHERE id::bigint = $1")
+                .bind(inbox.channel_id)
+                .fetch_one(&st.db)
+                .await?;
         let waba_id = cfg["business_account_id"]
             .as_str()
             .filter(|s| !s.is_empty())
-            .ok_or_else(|| {
-                bad_status(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "business_account_id is missing",
-                )
-            })?;
+            .ok_or_else(|| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "business_account_id is missing"))?;
         let api_key = cfg["api_key"]
             .as_str()
             .filter(|s| !s.is_empty())
             .ok_or_else(|| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "api_key is missing"))?;
         let verify_token = cfg["webhook_verify_token"].as_str().unwrap_or("");
-        let callback_uri = format!(
-            "{}/webhooks/whatsapp/{phone}",
-            st.frontend_url.trim_end_matches('/')
-        );
+        let callback_uri = format!("{}/webhooks/whatsapp/{phone}", st.frontend_url.trim_end_matches('/'));
         let payload = serde_json::to_vec(&json!({
             "override_callback_uri": callback_uri,
             "verify_token": verify_token,
@@ -515,9 +470,7 @@ async fn register_webhook(
                 "Webhook registration failed",
             ));
         }
-        return Ok(Json(
-            json!({ "message": "Webhook registered successfully" }),
-        ));
+        return Ok(Json(json!({ "message": "Webhook registered successfully" })));
     }
     if inbox.channel_type == "Channel::TwilioSms" {
         let (sid, tok, phone, msid, _medium) = load_twilio_creds(&st.db, inbox.channel_id).await?;
@@ -528,10 +481,7 @@ async fn register_webhook(
             let resp = client
                 .post(format!("https://messaging.twilio.com/v1/Services/{m}"))
                 .basic_auth(&sid, Some(&tok))
-                .header(
-                    reqwest::header::CONTENT_TYPE,
-                    "application/x-www-form-urlencoded",
-                )
+                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
                 .body(form_body(&[
                     ("InboundRequestUrl", cb_url.as_str()),
                     ("InboundMethod", "POST"),
@@ -547,9 +497,7 @@ async fn register_webhook(
             }
         } else if let Some(p) = phone {
             let list = client
-                .get(format!(
-                    "{base}/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json"
-                ))
+                .get(format!("{base}/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json"))
                 .query(&[("PhoneNumber", p.as_str())])
                 .basic_auth(&sid, Some(&tok))
                 .send()
@@ -560,25 +508,14 @@ async fn register_webhook(
                 .as_array()
                 .and_then(|a| a.first())
                 .and_then(|n| n["sid"].as_str())
-                .ok_or_else(|| {
-                    bad_status(
-                        StatusCode::UNPROCESSABLE_ENTITY,
-                        "Twilio phone number not found",
-                    )
-                })?;
+                .ok_or_else(|| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Twilio phone number not found"))?;
             let resp = client
                 .post(format!(
                     "{base}/2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{num_sid}.json"
                 ))
                 .basic_auth(&sid, Some(&tok))
-                .header(
-                    reqwest::header::CONTENT_TYPE,
-                    "application/x-www-form-urlencoded",
-                )
-                .body(form_body(&[
-                    ("SmsUrl", cb_url.as_str()),
-                    ("SmsMethod", "POST"),
-                ]))
+                .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(form_body(&[("SmsUrl", cb_url.as_str()), ("SmsMethod", "POST")]))
                 .send()
                 .await
                 .map_err(|e| bad_status(StatusCode::UNPROCESSABLE_ENTITY, &e.to_string()))?;
@@ -589,9 +526,7 @@ async fn register_webhook(
                 ));
             }
         }
-        return Ok(Json(
-            json!({ "message": "Webhook registered successfully" }),
-        ));
+        return Ok(Json(json!({ "message": "Webhook registered successfully" })));
     }
     Err(bad_status(
         StatusCode::BAD_REQUEST,
@@ -650,22 +585,10 @@ async fn csat_create(
     let tpl = body
         .get("template")
         .filter(|t| t.is_object())
-        .ok_or_else(|| {
-            bad_status(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "Template parameters are required",
-            )
-        })?;
-    let message = tpl
-        .get("message")
-        .and_then(|m| m.as_str())
-        .unwrap_or("")
-        .trim();
+        .ok_or_else(|| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Template parameters are required"))?;
+    let message = tpl.get("message").and_then(|m| m.as_str()).unwrap_or("").trim();
     if message.is_empty() {
-        return Err(bad_status(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Message is required",
-        ));
+        return Err(bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Message is required"));
     }
     let button_text = tpl
         .get("button_text")
@@ -681,12 +604,10 @@ async fn csat_create(
     let base_url = st.frontend_url.trim_end_matches('/');
 
     if is_wa_cloud(&st.db, &inbox).await? {
-        let cfg: Value = sqlx::query_scalar(
-            "SELECT provider_config FROM channel_whatsapp WHERE id::bigint = $1",
-        )
-        .bind(inbox.channel_id)
-        .fetch_one(&st.db)
-        .await?;
+        let cfg: Value = sqlx::query_scalar("SELECT provider_config FROM channel_whatsapp WHERE id::bigint = $1")
+            .bind(inbox.channel_id)
+            .fetch_one(&st.db)
+            .await?;
         let waba_id = cfg["business_account_id"].as_str().unwrap_or("");
         let api_key = cfg["api_key"].as_str().unwrap_or("");
         let req_body = json!({
@@ -772,10 +693,7 @@ async fn csat_create(
     });
     let req_bytes = serde_json::to_vec(&req_body).map_err(|e| ApiError::bad(e.to_string()))?;
     let resp = reqwest::Client::new()
-        .post(format!(
-            "{}/v1/Content",
-            twilio_content_url.trim_end_matches('/')
-        ))
+        .post(format!("{}/v1/Content", twilio_content_url.trim_end_matches('/')))
         .basic_auth(&sid, Some(&tok))
         .header(reqwest::header::CONTENT_TYPE, "application/json")
         .body(req_bytes)
@@ -830,22 +748,10 @@ async fn csat_analyze(
     let tpl = body
         .get("template")
         .filter(|t| t.is_object())
-        .ok_or_else(|| {
-            bad_status(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "Template parameters are required",
-            )
-        })?;
-    let message = tpl
-        .get("message")
-        .and_then(Value::as_str)
-        .unwrap_or("")
-        .trim();
+        .ok_or_else(|| bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Template parameters are required"))?;
+    let message = tpl.get("message").and_then(Value::as_str).unwrap_or("").trim();
     if message.is_empty() {
-        return Err(bad_status(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Message is required",
-        ));
+        return Err(bad_status(StatusCode::UNPROCESSABLE_ENTITY, "Message is required"));
     }
     let lower = message.to_ascii_lowercase();
     let promotional = ["discount", "sale", "promo", "offer", "buy now", "coupon"]

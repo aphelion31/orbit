@@ -31,9 +31,7 @@ where
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(
-            CurrentUser::from_request_parts(parts, state).await.ok(),
-        ))
+        Ok(Self(CurrentUser::from_request_parts(parts, state).await.ok()))
     }
 }
 
@@ -56,18 +54,12 @@ fn auth_headers(uid: &str, client: &str, token: &str, expiry: i64) -> HeaderMap 
     h
 }
 
-async fn issue_token(
-    db: &PgPool,
-    user_id: i64,
-    tokens: Option<Value>,
-) -> Result<(String, String, i64), ApiError> {
+async fn issue_token(db: &PgPool, user_id: i64, tokens: Option<Value>) -> Result<(String, String, i64), ApiError> {
     let client = random_token(16);
     let token = random_token(16);
     let expiry = chrono::Utc::now().timestamp() + TOKEN_LIFESPAN_SECS;
     let hash = crate::auth::hash_password_async(token.clone()).await?;
-    let mut tokens = tokens
-        .and_then(|t| t.as_object().cloned())
-        .unwrap_or_default();
+    let mut tokens = tokens.and_then(|t| t.as_object().cloned()).unwrap_or_default();
     let now = chrono::Utc::now().timestamp();
     tokens.retain(|_, v| v["expiry"].as_i64().unwrap_or(0) > now);
     while tokens.len() >= MAX_DEVICES {
@@ -218,21 +210,13 @@ fn validate_password(pw: &str) -> Result<(), &'static str> {
     if !pw.chars().any(|c| c.is_ascii_digit()) {
         return Err("Password must contain at least 1 number");
     }
-    if !pw
-        .chars()
-        .any(|c| !c.is_ascii_alphanumeric() && !c.is_whitespace())
-    {
+    if !pw.chars().any(|c| !c.is_ascii_alphanumeric() && !c.is_whitespace()) {
         return Err("Password must contain at least 1 special character");
     }
     Ok(())
 }
 
-pub(crate) async fn send_confirmation_email(
-    email: &str,
-    name: &str,
-    token: &str,
-    redirect_url: Option<&str>,
-) {
+pub(crate) async fn send_confirmation_email(email: &str, name: &str, token: &str, redirect_url: Option<&str>) {
     let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
     let mut link = format!(
         "{}/pulsar/auth/confirmation?confirmation_token={token}",
@@ -254,10 +238,7 @@ pub(crate) async fn send_confirmation_email(
     } else if std::env::var("PULSAR_LOG_MAIL").as_deref() == Ok("1") {
         tracing::info!(to = email, subject, link, "confirmation email");
     } else {
-        tracing::warn!(
-            to = email,
-            "SMTP_ADDRESS not set; confirmation email not sent"
-        );
+        tracing::warn!(to = email, "SMTP_ADDRESS not set; confirmation email not sent");
     }
 }
 
@@ -267,12 +248,7 @@ fn generate_otp_code() -> String {
     format!("{n:06}")
 }
 
-pub(crate) async fn issue_and_send_otp(
-    db: &PgPool,
-    user_id: i64,
-    email: &str,
-    name: &str,
-) -> Result<bool, ApiError> {
+pub(crate) async fn issue_and_send_otp(db: &PgPool, user_id: i64, email: &str, name: &str) -> Result<bool, ApiError> {
     let norm = email.trim().to_lowercase();
     let otp = generate_otp_code();
     let code_hash = crate::auth::reset_digest(&format!("otp:{norm}:{otp}"));
@@ -333,10 +309,7 @@ async fn create_account_inner(
 
     if current_user.is_none() {
         if !valid_email(&email) {
-            return Ok(msg_err(
-                StatusCode::FORBIDDEN,
-                "You have entered an invalid email",
-            ));
+            return Ok(msg_err(StatusCode::FORBIDDEN, "You have entered an invalid email"));
         }
         let blocked = load_config(db, "BLOCKED_EMAIL_DOMAINS", "").await;
         if !blocked.is_empty() {
@@ -353,11 +326,10 @@ async fn create_account_inner(
                 ));
             }
         }
-        let exists: bool =
-            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = $1)")
-                .bind(&email)
-                .fetch_one(db)
-                .await?;
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM users WHERE lower(email) = $1)")
+            .bind(&email)
+            .fetch_one(db)
+            .await?;
         if exists {
             return Ok(msg_err(
                 StatusCode::UNPROCESSABLE_ENTITY,
@@ -369,16 +341,9 @@ async fn create_account_inner(
         }
     }
 
-    let locale_idx = body["locale"]
-        .as_str()
-        .and_then(crate::auth::locale_index)
-        .unwrap_or(0);
+    let locale_idx = body["locale"].as_str().and_then(crate::auth::locale_index).unwrap_or(0);
     let (ff, ff1) = crate::auth::default_feature_flags();
-    let onboarding_step = if is_v2 {
-        "profile_update"
-    } else {
-        "account_details"
-    };
+    let onboarding_step = if is_v2 { "profile_update" } else { "account_details" };
     let custom_attrs = json!({ "onboarding_step": onboarding_step });
 
     let need_approval = if current_user.is_none() {
@@ -501,12 +466,11 @@ pub async fn confirm(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiRe
     if token.is_empty() {
         return Ok(msg_err(StatusCode::UNPROCESSABLE_ENTITY, "Invalid token"));
     }
-    let row: Option<(i64, String, Option<Value>, Option<chrono::NaiveDateTime>)> = sqlx::query_as(
-        "SELECT id::bigint, uid, tokens::jsonb, confirmed_at FROM users WHERE confirmation_token = $1",
-    )
-    .bind(token)
-    .fetch_optional(&db)
-    .await?;
+    let row: Option<(i64, String, Option<Value>, Option<chrono::NaiveDateTime>)> =
+        sqlx::query_as("SELECT id::bigint, uid, tokens::jsonb, confirmed_at FROM users WHERE confirmation_token = $1")
+            .bind(token)
+            .fetch_optional(&db)
+            .await?;
     let Some((id, uid, tokens, confirmed_at)) = row else {
         return Ok((
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -582,10 +546,7 @@ pub async fn verify_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> Ap
             .bind(&email)
             .execute(&db)
             .await?;
-        return Ok(msg_err(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Kode OTP tidak cocok",
-        ));
+        return Ok(msg_err(StatusCode::UNPROCESSABLE_ENTITY, "Kode OTP tidak cocok"));
     }
 
     sqlx::query("DELETE FROM pulsar_email_otps WHERE email = $1")
@@ -600,12 +561,11 @@ pub async fn verify_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> Ap
     .execute(&db)
     .await?;
 
-    let (uid, tokens, approval_status): (String, Option<Value>, String) = sqlx::query_as(
-        "SELECT uid, tokens::jsonb, approval_status FROM users WHERE id = $1",
-    )
-    .bind(user_id)
-    .fetch_one(&db)
-    .await?;
+    let (uid, tokens, approval_status): (String, Option<Value>, String) =
+        sqlx::query_as("SELECT uid, tokens::jsonb, approval_status FROM users WHERE id = $1")
+            .bind(user_id)
+            .fetch_one(&db)
+            .await?;
 
     if approval_status == "pending" {
         return Ok(Json(json!({
@@ -639,14 +599,9 @@ pub async fn verify_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> Ap
 pub async fn resend_otp(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiResult<Response> {
     let email = body["email"].as_str().unwrap_or("").trim().to_lowercase();
     if email.is_empty() {
-        return Ok(msg_err(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Email tidak boleh kosong",
-        ));
+        return Ok(msg_err(StatusCode::UNPROCESSABLE_ENTITY, "Email tidak boleh kosong"));
     }
-    if let Some(retry_after) =
-        crate::auth::check_window_rate_limit(&db, &format!("otp_resend:{email}"), 600, 3).await
-    {
+    if let Some(retry_after) = crate::auth::check_window_rate_limit(&db, &format!("otp_resend:{email}"), 600, 3).await {
         return Ok(msg_err(
             StatusCode::TOO_MANY_REQUESTS,
             &format!("Terlalu sering meminta OTP. Coba lagi dalam {retry_after} detik."),
@@ -686,10 +641,7 @@ pub async fn resend_confirmation(
         .await
         .is_some()
     {
-        return Err(ApiError(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Retry later".into(),
-        ));
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Retry later".into()));
     }
     let query_email = q.get("email").map(String::as_str);
     if let Some(tkey) = crate::auth::normalized_auth_email(query_email, body.get("email"), None, false) {
@@ -697,10 +649,7 @@ pub async fn resend_confirmation(
             .await
             .is_some()
         {
-            return Err(ApiError(
-                StatusCode::TOO_MANY_REQUESTS,
-                "Retry later".into(),
-            ));
+            return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Retry later".into()));
         }
     }
     if !verify_captcha(&db, body["h_captcha_client_response"].as_str()).await {
@@ -726,12 +675,14 @@ pub async fn resend_confirmation(
     .flatten();
     if let Some((id, name, user_email, None)) = row {
         let token = random_token(20);
-        if sqlx::query("UPDATE users SET confirmation_token = $1, confirmation_sent_at = now(), updated_at = now() WHERE id = $2")
-            .bind(&token)
-            .bind(id)
-            .execute(&db)
-            .await
-            .is_ok()
+        if sqlx::query(
+            "UPDATE users SET confirmation_token = $1, confirmation_sent_at = now(), updated_at = now() WHERE id = $2",
+        )
+        .bind(&token)
+        .bind(id)
+        .execute(&db)
+        .await
+        .is_ok()
         {
             send_confirmation_email(&user_email, &name, &token, None).await;
         }
@@ -764,10 +715,7 @@ mod tests {
 
     #[test]
     fn config_scalar_parsing() {
-        assert_eq!(
-            parse_config_scalar(&json!({"value": false})).as_deref(),
-            Some("false")
-        );
+        assert_eq!(parse_config_scalar(&json!({"value": false})).as_deref(), Some("false"));
         assert_eq!(
             parse_config_scalar(&json!({"value": "api_only"})).as_deref(),
             Some("api_only")

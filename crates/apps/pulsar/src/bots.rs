@@ -20,26 +20,14 @@ pub fn routes() -> Router<AppState> {
                 .put(campaign_update)
                 .delete(campaign_delete),
         )
-        .route(
-            "/campaigns/{id}/analytics/metrics",
-            get(campaign_analytics_metrics),
-        )
-        .route(
-            "/campaigns/{id}/analytics/contacts",
-            get(campaign_analytics_contacts),
-        )
+        .route("/campaigns/{id}/analytics/metrics", get(campaign_analytics_metrics))
+        .route("/campaigns/{id}/analytics/contacts", get(campaign_analytics_contacts))
         .route("/agent_bots", get(bots).post(bot_create))
         .route(
             "/agent_bots/{id}",
-            get(bot_show)
-                .patch(bot_update)
-                .put(bot_update)
-                .delete(bot_delete),
+            get(bot_show).patch(bot_update).put(bot_update).delete(bot_delete),
         )
-        .route(
-            "/agent_bots/{id}/avatar",
-            axum::routing::delete(bot_avatar_delete),
-        )
+        .route("/agent_bots/{id}/avatar", axum::routing::delete(bot_avatar_delete))
         .route("/agent_bots/{id}/reset_access_token", post(bot_reset_token))
         .route("/agent_bots/{id}/reset_secret", post(bot_reset_secret))
         .route("/inboxes/{inbox_id}/agent_bot", get(inbox_bot))
@@ -47,10 +35,7 @@ pub fn routes() -> Router<AppState> {
         .route("/dashboard_apps", get(apps).post(app_create))
         .route(
             "/dashboard_apps/{id}",
-            get(app_show)
-                .patch(app_update)
-                .put(app_update)
-                .delete(app_delete),
+            get(app_show).patch(app_update).put(app_update).delete(app_delete),
         )
 }
 
@@ -77,17 +62,12 @@ fn validate_app(v: &Value) -> Result<(), ApiError> {
     Ok(())
 }
 async fn inbox_exists(st: &AppState, account: i64, id: i64) -> Result<(), ApiError> {
-    let ok: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)")
-            .bind(account)
-            .bind(id)
-            .fetch_one(&st.db)
-            .await?;
-    if ok {
-        Ok(())
-    } else {
-        Err(ApiError::not_found())
-    }
+    let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)")
+        .bind(account)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+    if ok { Ok(()) } else { Err(ApiError::not_found()) }
 }
 async fn campaign_validate(st: &AppState, account: i64, v: &Value) -> Result<(), ApiError> {
     required(v, "title")?;
@@ -102,13 +82,12 @@ async fn campaign_validate(st: &AppState, account: i64, v: &Value) -> Result<(),
         ));
     }
     if let Some(id) = v["sender_id"].as_i64() {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)",
-        )
-        .bind(account)
-        .bind(id)
-        .fetch_one(&st.db)
-        .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)")
+                .bind(account)
+                .bind(id)
+                .fetch_one(&st.db)
+                .await?;
         if !exists {
             return Err(ApiError::bad("sender must belong to account"));
         }
@@ -122,13 +101,11 @@ async fn campaign_validate(st: &AppState, account: i64, v: &Value) -> Result<(),
     Ok(())
 }
 async fn campaign_get(st: &AppState, a: i64, id: i64) -> Result<Value, ApiError> {
-    Ok(
-        sqlx::query_scalar(&format!("{CAMPAIGN_SELECT} AND c.display_id=$2"))
-            .bind(a)
-            .bind(id)
-            .fetch_one(&st.db)
-            .await?,
-    )
+    Ok(sqlx::query_scalar(&format!("{CAMPAIGN_SELECT} AND c.display_id=$2"))
+        .bind(a)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?)
 }
 async fn campaigns(State(st): State<AppState>, user: CurrentUser, Path(a): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, a).await?;
@@ -138,11 +115,7 @@ async fn campaigns(State(st): State<AppState>, user: CurrentUser, Path(a): Path<
         .await?;
     Ok(Json(json!(rows)))
 }
-async fn campaign_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn campaign_show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?;
     Ok(Json(campaign_get(&st, a, id).await?))
 }
@@ -192,11 +165,7 @@ async fn campaign_update(
     sqlx::query("UPDATE campaigns SET inbox_id=($3->>'inbox_id')::bigint,sender_id=($3->>'sender_id')::integer,title=$3->>'title',description=$3->>'description',message=$3->>'message',enabled=($3->>'enabled')::boolean,trigger_rules=$3->'trigger_rules',audience=$3->'audience',campaign_type=CASE WHEN $3->>'campaign_type'='one_off' THEN 1 ELSE 0 END,scheduled_at=CASE WHEN jsonb_typeof($3->'scheduled_at')='number' THEN to_timestamp(($3->>'scheduled_at')::double precision) AT TIME ZONE 'UTC' ELSE ($3->>'scheduled_at')::timestamp END,trigger_only_during_business_hours=($3->>'trigger_only_during_business_hours')::boolean,template_params=$3->'template_params',updated_at=now() WHERE account_id=$1 AND display_id=$2").bind(a).bind(id).bind(&v).execute(&st.db).await?;
     Ok(Json(campaign_get(&st, a, id).await?))
 }
-async fn campaign_delete(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn campaign_delete(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     let r = sqlx::query("DELETE FROM campaigns WHERE account_id=$1 AND display_id=$2")
         .bind(a)
@@ -234,13 +203,9 @@ async fn bot_payload(req: Request, st: &AppState) -> Result<Value, ApiError> {
         if field.file_name().is_some() {
             continue;
         }
-        let text = field
-            .text()
-            .await
-            .map_err(|_| ApiError::bad("invalid field"))?;
+        let text = field.text().await.map_err(|_| ApiError::bad("invalid field"))?;
         if name == "bot_config" {
-            v[&name] =
-                serde_json::from_str(&text).map_err(|_| ApiError::bad("invalid bot_config"))?;
+            v[&name] = serde_json::from_str(&text).map_err(|_| ApiError::bad("invalid bot_config"))?;
         } else if !name.is_empty() {
             v[&name] = json!(text);
         }
@@ -263,17 +228,10 @@ async fn bots(State(st): State<AppState>, user: CurrentUser, Path(a): Path<i64>)
         .bind(au.is_admin())
         .fetch_all(&st.db)
         .await?;
-    let rows: Vec<Value> = rows
-        .into_iter()
-        .map(crate::ar_encryption::reveal_secret)
-        .collect();
+    let rows: Vec<Value> = rows.into_iter().map(crate::ar_encryption::reveal_secret).collect();
     Ok(Json(json!(rows)))
 }
-async fn bot_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn bot_show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     let au = require_account(&st.db, &user, a).await?;
     Ok(Json(bot_get(&st, a, id, au.is_admin()).await?))
 }
@@ -287,12 +245,7 @@ fn bot_validate(v: &Value) -> Result<(), ApiError> {
     }
     Ok(())
 }
-async fn bot_create(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(a): Path<i64>,
-    req: Request,
-) -> ApiResult {
+async fn bot_create(State(st): State<AppState>, user: CurrentUser, Path(a): Path<i64>, req: Request) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     let body = bot_payload(req, &st).await?;
     let mut v = json!({"bot_type":"webhook","bot_config":{}});
@@ -325,11 +278,7 @@ async fn bot_update(
     Ok(Json(bot_get(&st, a, id, true).await?))
 }
 
-async fn bot_delete(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn bot_delete(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     let mut tx = st.db.begin().await?;
     let r = sqlx::query("DELETE FROM agent_bots WHERE account_id=$1 AND id=$2")
@@ -352,11 +301,7 @@ async fn bot_delete(
     tx.commit().await?;
     Ok(Json(json!({})))
 }
-async fn inbox_bot(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn inbox_bot(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     let au = require_account(&st.db, &user, a).await?;
     inbox_exists(&st, a, id).await?;
     let bot:Option<i64>=sqlx::query_scalar("SELECT abi.agent_bot_id::bigint FROM agent_bot_inboxes abi JOIN agent_bots b ON b.id=abi.agent_bot_id AND (b.account_id=$1 OR b.account_id IS NULL) WHERE abi.inbox_id=$2 AND abi.account_id=$1 ORDER BY abi.id LIMIT 1").bind(a).bind(id).fetch_optional(&st.db).await?;
@@ -414,11 +359,7 @@ async fn apps(State(st): State<AppState>, user: CurrentUser, Path(a): Path<i64>)
         .await?;
     Ok(Json(json!(v)))
 }
-async fn app_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn app_show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?;
     Ok(Json(app_get(&st, a, id).await?))
 }
@@ -448,11 +389,7 @@ async fn app_update(
     sqlx::query("UPDATE dashboard_apps SET title=$3->>'title',content=$3->'content',updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(id).bind(&v).execute(&st.db).await?;
     Ok(Json(app_get(&st, a, id).await?))
 }
-async fn app_delete(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn app_delete(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     let r = sqlx::query("DELETE FROM dashboard_apps WHERE account_id=$1 AND id=$2")
         .bind(a)
@@ -473,15 +410,8 @@ mod tests {
     fn validates_bot_and_dashboard_payloads() {
         assert!(bot_validate(&json!({"name":"bot","bot_type":"webhook","bot_config":{}})).is_ok());
         assert!(bot_validate(&json!({"name":"bot","bot_type":"other","bot_config":{}})).is_err());
-        assert!(
-            validate_app(
-                &json!({"title":"app","content":[{"type":"frame","url":"https://example.com"}]})
-            )
-            .is_ok()
-        );
-        assert!(
-            validate_app(&json!({"title":"app","content":[{"type":"script","url":"x"}]})).is_err()
-        );
+        assert!(validate_app(&json!({"title":"app","content":[{"type":"frame","url":"https://example.com"}]})).is_ok());
+        assert!(validate_app(&json!({"title":"app","content":[{"type":"script","url":"x"}]})).is_err());
     }
 }
 
@@ -489,9 +419,7 @@ mod tests {
 fn secure_token() -> String {
     const B58: &[u8] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     let mut r = rand::thread_rng();
-    (0..24)
-        .map(|_| B58[r.gen_range(0..B58.len())] as char)
-        .collect()
+    (0..24).map(|_| B58[r.gen_range(0..B58.len())] as char).collect()
 }
 
 /// DELETE /agent_bots/{id}/avatar (AgentBotsController#avatar)
@@ -507,20 +435,17 @@ async fn bot_avatar_delete(
 }
 
 /// POST /agent_bots/{id}/reset_access_token
-async fn bot_reset_token(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn bot_reset_token(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     bot_get(&st, a, id, true).await?;
     let token = secure_token();
-    let n = sqlx::query("UPDATE access_tokens SET token=$2, updated_at=now() WHERE owner_type='AgentBot' AND owner_id=$1")
-        .bind(id)
-        .bind(&token)
-        .execute(&st.db)
-        .await?
-        .rows_affected();
+    let n =
+        sqlx::query("UPDATE access_tokens SET token=$2, updated_at=now() WHERE owner_type='AgentBot' AND owner_id=$1")
+            .bind(id)
+            .bind(&token)
+            .execute(&st.db)
+            .await?
+            .rows_affected();
     if n == 0 {
         sqlx::query("INSERT INTO access_tokens(owner_type,owner_id,token,created_at,updated_at) VALUES('AgentBot',$1,$2,now(),now())")
             .bind(id)
@@ -532,40 +457,28 @@ async fn bot_reset_token(
 }
 
 /// POST /agent_bots/{id}/reset_secret (WebhookSecretable#reset_secret!)
-async fn bot_reset_secret(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn bot_reset_secret(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
-    let n = sqlx::query(
-        "UPDATE agent_bots SET secret=$3, updated_at=now() WHERE account_id=$1 AND id=$2",
-    )
-    .bind(a)
-    .bind(id)
-    .bind(crate::ar_encryption::new_secret().1)
-    .execute(&st.db)
-    .await?
-    .rows_affected();
+    let n = sqlx::query("UPDATE agent_bots SET secret=$3, updated_at=now() WHERE account_id=$1 AND id=$2")
+        .bind(a)
+        .bind(id)
+        .bind(crate::ar_encryption::new_secret().1)
+        .execute(&st.db)
+        .await?
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
     Ok(Json(bot_get(&st, a, id, true).await?))
 }
 
-async fn resolve_campaign_id(
-    st: &AppState,
-    account_id: i64,
-    display_id: i64,
-) -> Result<i64, ApiError> {
-    sqlx::query_scalar::<_, i64>(
-        "SELECT id::bigint FROM campaigns WHERE account_id = $1 AND display_id = $2",
-    )
-    .bind(account_id)
-    .bind(display_id)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)
+async fn resolve_campaign_id(st: &AppState, account_id: i64, display_id: i64) -> Result<i64, ApiError> {
+    sqlx::query_scalar::<_, i64>("SELECT id::bigint FROM campaigns WHERE account_id = $1 AND display_id = $2")
+        .bind(account_id)
+        .bind(display_id)
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or_else(ApiError::not_found)
 }
 
 fn recipient_status_name(code: i32) -> &'static str {
@@ -597,8 +510,7 @@ async fn campaign_analytics_metrics(
     .await?;
 
     let mut total = 0i64;
-    let (mut sent, mut delivered, mut read, mut failed, mut skipped) =
-        (0i64, 0i64, 0i64, 0i64, 0i64);
+    let (mut sent, mut delivered, mut read, mut failed, mut skipped) = (0i64, 0i64, 0i64, 0i64, 0i64);
     let mut status_counts = serde_json::Map::new();
     for (st_code, cnt) in rows {
         total += cnt;
@@ -631,11 +543,7 @@ async fn campaign_analytics_contacts(
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let cid = resolve_campaign_id(&st, account_id, display_id).await?;
-    let page = q
-        .get("page")
-        .and_then(|s| s.parse::<i64>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let page = q.get("page").and_then(|s| s.parse::<i64>().ok()).unwrap_or(1).max(1);
     let per_page = q
         .get("per_page")
         .and_then(|s| s.parse::<i64>().ok())

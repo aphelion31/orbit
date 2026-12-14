@@ -67,20 +67,11 @@ pub fn routes() -> Router<AppState> {
         .route("/bulk_actions", post(bulk_actions_create))
         .route("/conversations/{id}/toggle_status", post(toggle_status))
         .route("/conversations/{id}/toggle_priority", post(toggle_priority))
-        .route(
-            "/conversations/{id}/toggle_typing_status",
-            post(toggle_typing),
-        )
+        .route("/conversations/{id}/toggle_typing_status", post(toggle_typing))
         .route("/conversations/{id}/assignments", post(assign))
-        .route(
-            "/conversations/{id}/update_last_seen",
-            post(update_last_seen),
-        )
+        .route("/conversations/{id}/update_last_seen", post(update_last_seen))
         .route("/conversations/{id}/unread", post(unread))
-        .route(
-            "/conversations/{id}/custom_attributes",
-            post(custom_attributes),
-        )
+        .route("/conversations/{id}/custom_attributes", post(custom_attributes))
         .route(
             "/conversations/{id}/destroy_custom_attributes",
             post(destroy_custom_attributes),
@@ -88,10 +79,7 @@ pub fn routes() -> Router<AppState> {
         .route("/conversations/{id}/mute", post(mute))
         .route("/conversations/{id}/unmute", post(unmute))
         .route("/conversations/{id}/transcript", post(transcript))
-        .route(
-            "/conversations/{id}/labels",
-            get(labels_index).post(labels_create),
-        )
+        .route("/conversations/{id}/labels", get(labels_index).post(labels_create))
         .route("/conversations/{id}/labels/add", post(labels_add))
         .route("/conversations/{id}/labels/remove", post(labels_remove))
         .route(
@@ -105,20 +93,17 @@ pub fn routes() -> Router<AppState> {
         .route("/conversations/{id}/attachments", get(attachments_index))
         .route(
             "/conversations/{id}/messages",
-            get(messages_index).post(messages_create_any).layer(
-                axum::extract::DefaultBodyLimit::max(crate::storage::MAX_BYTES + 1024 * 1024),
-            ),
+            get(messages_index)
+                .post(messages_create_any)
+                .layer(axum::extract::DefaultBodyLimit::max(
+                    crate::storage::MAX_BYTES + 1024 * 1024,
+                )),
         )
         .route(
             "/conversations/{id}/messages/{message_id}",
-            delete(messages_destroy)
-                .patch(messages_update)
-                .put(messages_update),
+            delete(messages_destroy).patch(messages_update).put(messages_update),
         )
-        .route(
-            "/conversations/{id}/messages/{message_id}/retry",
-            post(messages_retry),
-        )
+        .route("/conversations/{id}/messages/{message_id}/retry", post(messages_retry))
         .route(
             "/conversations/{id}/messages/{message_id}/translate",
             post(messages_translate),
@@ -131,10 +116,7 @@ pub fn routes() -> Router<AppState> {
             "/conversations/{id}/messages/auto_translate",
             post(messages_auto_translate),
         )
-        .route(
-            "/conversations/{id}/request_contact_info",
-            post(request_contact_info),
-        )
+        .route("/conversations/{id}/request_contact_info", post(request_contact_info))
         .route(
             "/conversations/{id}/contact_info_request",
             get(contact_info_request_show).post(request_contact_info),
@@ -156,8 +138,7 @@ fn name_of(list: &[&'static str], i: i32) -> &'static str {
     list.get(i as usize).copied().unwrap_or(list[0])
 }
 fn num(v: &Value) -> Option<i64> {
-    v.as_i64()
-        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+    v.as_i64().or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
 }
 
 // ---------- rows ----------
@@ -268,21 +249,20 @@ async fn load(db: &PgPool, au: &AccountUser, display_id: i64) -> Result<Conv, Ap
 }
 
 pub async fn reload(db: &PgPool, id: i64) -> Result<Conv, ApiError> {
-    Ok(sqlx::query_as(&format!(
-        "SELECT {CONV_COLS} FROM conversations c WHERE c.id = $1"
-    ))
-    .bind(id)
-    .fetch_one(db)
-    .await?)
+    Ok(
+        sqlx::query_as(&format!("SELECT {CONV_COLS} FROM conversations c WHERE c.id = $1"))
+            .bind(id)
+            .fetch_one(db)
+            .await?,
+    )
 }
 
 async fn is_inbox_member(db: &PgPool, inbox_id: i64, user_id: i64) -> Result<bool, ApiError> {
-    let r: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2")
-            .bind(inbox_id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
+    let r: Option<i32> = sqlx::query_scalar("SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2")
+        .bind(inbox_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
     Ok(r.is_some())
 }
 
@@ -410,10 +390,7 @@ fn build_conv_value(
     {
         meta["team"] = t;
     }
-    let muted = sender
-        .get("blocked")
-        .and_then(Value::as_bool)
-        .unwrap_or(false);
+    let muted = sender.get("blocked").and_then(Value::as_bool).unwrap_or(false);
     let ts = |t: Option<NaiveDateTime>| t.map(|t| t.and_utc().timestamp()).unwrap_or(0);
     json!({
         "meta": meta, "id": c.display_id, "messages": if last_any.is_null() { json!([]) } else { json!([last_any]) },
@@ -606,9 +583,7 @@ pub(crate) async fn preload_message_payloads(
         .map(|m| {
             let sender = match (m.sender_type.as_deref(), m.sender_id) {
                 (Some("User"), Some(uid)) => users.get(&uid).cloned().unwrap_or(Value::Null),
-                (Some("Contact"), Some(cid)) => {
-                    contacts.get(&cid).cloned().unwrap_or_else(|| json!({}))
-                }
+                (Some("Contact"), Some(cid)) => contacts.get(&cid).cloned().unwrap_or_else(|| json!({})),
                 _ => Value::Null,
             };
             let atts = atts_map.get(&m.id).map(Vec::as_slice).unwrap_or(&[]);
@@ -634,14 +609,13 @@ pub(crate) async fn msg_json(db: &PgPool, m: &Msg, c: &Conv) -> Value {
     let (sid, _) = source_id(db, c).await;
     let unread = unread_count(db, c).await;
     let atts = crate::storage::attachments_json(db, m.id).await;
-    let err: Option<String> = sqlx::query_scalar(
-        "SELECT external_error FROM pulsar_message_errors WHERE message_id = $1",
-    )
-    .bind(m.id)
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten();
+    let err: Option<String> =
+        sqlx::query_scalar("SELECT external_error FROM pulsar_message_errors WHERE message_id = $1")
+            .bind(m.id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten();
     build_msg_value(m, c, sender, sid.as_deref(), unread, atts, err.as_deref())
 }
 
@@ -657,10 +631,7 @@ pub(crate) async fn conv_json(db: &PgPool, c: &Conv) -> Value {
 /// One statement for the whole page: latest message id, latest non-activity message id and unread count
 /// per conversation (Chatwoot #16825 Conversations::MessageSummaryQuery). Each value reads the
 /// conversation newest first and stops early; no lookup searches by a single message type.
-async fn load_message_summaries(
-    db: &PgPool,
-    conv_ids: &[i64],
-) -> Vec<(i64, Option<i64>, Option<i64>, i64)> {
+async fn load_message_summaries(db: &PgPool, conv_ids: &[i64]) -> Vec<(i64, Option<i64>, Option<i64>, i64)> {
     sqlx::query_as(
         "SELECT c.id::bigint,
                 (SELECT m.id::bigint FROM messages m
@@ -718,8 +689,7 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
     team_ids.dedup();
 
     let summaries = load_message_summaries(db, &conv_ids).await;
-    let mut summaries_map: HashMap<i64, (Option<i64>, Option<i64>, i64)> =
-        HashMap::with_capacity(summaries.len());
+    let mut summaries_map: HashMap<i64, (Option<i64>, Option<i64>, i64)> = HashMap::with_capacity(summaries.len());
     let mut msg_ids: Vec<i64> = Vec::with_capacity(summaries.len() * 2);
     for (cid, last_any_id, last_non_id, unread) in summaries {
         if let Some(id) = last_any_id {
@@ -736,16 +706,14 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
     let msgs_by_id: HashMap<i64, Msg> = if msg_ids.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query_as::<_, Msg>(&format!(
-            "SELECT {MSG_COLS} FROM messages m WHERE m.id = ANY($1)"
-        ))
-        .bind(&msg_ids)
-        .fetch_all(db)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .map(|m| (m.id, m))
-        .collect()
+        sqlx::query_as::<_, Msg>(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = ANY($1)"))
+            .bind(&msg_ids)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .map(|m| (m.id, m))
+            .collect()
     };
 
     for m in msgs_by_id.values() {
@@ -763,15 +731,13 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
     let channels: HashMap<i64, Option<String>> = if inbox_ids.is_empty() {
         HashMap::new()
     } else {
-        sqlx::query_as::<_, (i64, Option<String>)>(
-            "SELECT id::bigint, channel_type FROM inboxes WHERE id = ANY($1)",
-        )
-        .bind(&inbox_ids)
-        .fetch_all(db)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .collect()
+        sqlx::query_as::<_, (i64, Option<String>)>("SELECT id::bigint, channel_type FROM inboxes WHERE id = ANY($1)")
+            .bind(&inbox_ids)
+            .fetch_all(db)
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .collect()
     };
 
     let contact_inboxes: HashMap<i64, (Option<String>, Option<bool>)> = if contact_inbox_ids.is_empty() {
@@ -895,12 +861,9 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
                 .contact_id
                 .and_then(|cid| contacts.get(&cid).cloned())
                 .unwrap_or_else(|| json!({}));
-            let assignee = c
-                .assignee_id
-                .map(|aid| users.get(&aid).cloned().unwrap_or(Value::Null));
+            let assignee = c.assignee_id.map(|aid| users.get(&aid).cloned().unwrap_or(Value::Null));
             let team = c.team_id.and_then(|tid| teams.get(&tid).cloned());
-            let (last_any_id, last_non_id, unread) =
-                summaries_map.get(&c.id).copied().unwrap_or((None, None, 0));
+            let (last_any_id, last_non_id, unread) = summaries_map.get(&c.id).copied().unwrap_or((None, None, 0));
             let last_any = last_any_id
                 .and_then(|id| msgs_by_id.get(&id))
                 .map(|m| format_msg(m, c, sid.as_deref(), unread))
@@ -930,13 +893,7 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
         .collect()
 }
 
-pub(crate) async fn emit_changed(
-    st: &AppState,
-    c: &Conv,
-    event: &str,
-    data: Value,
-    changed: Option<Value>,
-) {
+pub(crate) async fn emit_changed(st: &AppState, c: &Conv, event: &str, data: Value, changed: Option<Value>) {
     crate::events::publish(event, c.account_id, data.clone(), changed.clone());
     st.hub
         .to_conversation(
@@ -1183,11 +1140,7 @@ fn parse_filter(q: &[(String, String)]) -> Filter {
         status,
         inbox_id: get("inbox_id").and_then(|v| v.parse().ok()),
         team_id: get("team_id").and_then(|v| v.parse().ok()),
-        labels: if labels.is_empty() {
-            None
-        } else {
-            Some(labels)
-        },
+        labels: if labels.is_empty() { None } else { Some(labels) },
         q: get("q").map(|s| format!("%{s}%")),
         conv_type: get("conversation_type")
             .filter(|t| ["mention", "participating", "unattended"].contains(&t.as_str())),
@@ -1197,10 +1150,7 @@ fn parse_filter(q: &[(String, String)]) -> Filter {
             Some("assigned") => "c.assignee_id IS NOT NULL",
             _ => "TRUE",
         },
-        page: get("page")
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(1i64)
-            .max(1),
+        page: get("page").and_then(|v| v.parse().ok()).unwrap_or(1i64).max(1),
         sort: match get("sort_by").as_deref() {
             Some("last_activity_at_asc") => "c.last_activity_at ASC, c.id ASC",
             Some("last_message_at_asc") => LAST_MESSAGE_ASC,
@@ -1252,9 +1202,7 @@ async fn counts(db: &PgPool, f: &Filter, au: &AccountUser) -> Result<Value, ApiE
         "SELECT COUNT(*) FILTER (WHERE c.assignee_id = $8), COUNT(*) FILTER (WHERE c.assignee_id IS NULL), COUNT(*) {BASE} AND {}",
         au.custom_scope_sql("$8")
     );
-    let (mine, unassigned, all): (i64, i64, i64) = bind_base!(sqlx::query_as(&sql), f, au)
-        .fetch_one(db)
-        .await?;
+    let (mine, unassigned, all): (i64, i64, i64) = bind_base!(sqlx::query_as(&sql), f, au).fetch_one(db).await?;
     Ok(
         json!({ "mine_count": mine, "unassigned_count": unassigned, "assigned_count": all - unassigned, "all_count": all }),
     )
@@ -1284,8 +1232,7 @@ async fn enforce_conv_rate_limit(
         })),
     ));
     if let Ok(val) = axum::http::HeaderValue::from_str(&retry_after.to_string()) {
-        resp.headers_mut()
-            .insert(axum::http::header::RETRY_AFTER, val);
+        resp.headers_mut().insert(axum::http::header::RETRY_AFTER, val);
     }
     Some(resp)
 }
@@ -1310,9 +1257,7 @@ async fn index_inner(
         f.sort,
         (f.page - 1) * PER_PAGE
     );
-    let rows: Vec<Conv> = bind_base!(sqlx::query_as(&sql), f, au)
-        .fetch_all(&st.db)
-        .await?;
+    let rows: Vec<Conv> = bind_base!(sqlx::query_as(&sql), f, au).fetch_all(&st.db).await?;
     let payload = convs_json_batch(&st.db, account_id, &rows).await;
     Ok(json!({ "data": { "meta": meta, "payload": payload } }))
 }
@@ -1350,11 +1295,7 @@ async fn meta(
     Ok(Json(json!({ "meta": counts(&st.db, &f, &au).await? })))
 }
 
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn show(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
     Ok(Json(conv_json(&st.db, &c).await))
@@ -1439,11 +1380,8 @@ async fn filter_conversations(
         let op = f["filter_operator"].as_str().unwrap_or("");
         let values = f["values"].as_array().cloned().unwrap_or_default();
         if op == "is_present" || op == "is_not_present" {
-            sql.push(column).push(if op == "is_present" {
-                " IS NOT NULL"
-            } else {
-                " IS NULL"
-            });
+            sql.push(column)
+                .push(if op == "is_present" { " IS NOT NULL" } else { " IS NULL" });
             continue;
         }
         if values.is_empty() {
@@ -1478,8 +1416,8 @@ async fn filter_conversations(
                         .push(" * interval '1 day'");
                 } else {
                     let s = v.as_str().ok_or_else(|| ApiError::bad("Invalid value"))?;
-                    let date = chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d")
-                        .map_err(|_| ApiError::bad("Invalid date"))?;
+                    let date =
+                        chrono::NaiveDate::parse_from_str(s, "%Y-%m-%d").map_err(|_| ApiError::bad("Invalid date"))?;
                     sql.push(column)
                         .push(match op {
                             "equal_to" => "::date = ",
@@ -1519,17 +1457,10 @@ async fn filter_conversations(
     }
     sql.push(") ORDER BY c.last_activity_at DESC, c.id DESC");
     let rows: Vec<Conv> = sql.build_query_as().fetch_all(&st.db).await?;
-    let mine = rows
-        .iter()
-        .filter(|c| c.assignee_id == Some(au.user_id))
-        .count();
+    let mine = rows.iter().filter(|c| c.assignee_id == Some(au.user_id)).count();
     let unassigned = rows.iter().filter(|c| c.assignee_id.is_none()).count();
     let count = rows.len();
-    let page = q
-        .get("page")
-        .and_then(|s| s.parse::<usize>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let page = q.get("page").and_then(|s| s.parse::<usize>().ok()).unwrap_or(1).max(1);
     let page_rows: Vec<Conv> = rows
         .into_iter()
         .skip(page.saturating_sub(1).saturating_mul(PER_PAGE as usize))
@@ -1541,18 +1472,17 @@ async fn filter_conversations(
     )))
 }
 
-async fn set_mute(
-    st: AppState,
-    user: CurrentUser,
-    account_id: i64,
-    id: i64,
-    blocked: bool,
-) -> ApiResult {
+async fn set_mute(st: AppState, user: CurrentUser, account_id: i64, id: i64, blocked: bool) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
     if let Some(contact_id) = c.contact_id {
         let mut tx = st.db.begin().await?;
-        sqlx::query("UPDATE contacts SET blocked = $1, updated_at = now() WHERE id = $2 AND account_id = $3").bind(blocked).bind(contact_id).bind(account_id).execute(&mut *tx).await?;
+        sqlx::query("UPDATE contacts SET blocked = $1, updated_at = now() WHERE id = $2 AND account_id = $3")
+            .bind(blocked)
+            .bind(contact_id)
+            .bind(account_id)
+            .execute(&mut *tx)
+            .await?;
         if blocked {
             sqlx::query("UPDATE conversations SET status = 1, updated_at = now() WHERE id = $1")
                 .bind(c.id)
@@ -1574,18 +1504,10 @@ async fn set_mute(
     }
     Ok(Json(json!({})))
 }
-async fn mute(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn mute(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     set_mute(st, user, a, id, true).await
 }
-async fn unmute(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn unmute(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     set_mute(st, user, a, id, false).await
 }
 
@@ -1638,13 +1560,11 @@ async fn destroy_custom_attributes(
             map.remove(key);
         }
     }
-    sqlx::query(
-        "UPDATE conversations SET custom_attributes = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(&attrs)
-    .bind(c.id)
-    .execute(&st.db)
-    .await?;
+    sqlx::query("UPDATE conversations SET custom_attributes = $1, updated_at = now() WHERE id = $2")
+        .bind(&attrs)
+        .bind(c.id)
+        .execute(&st.db)
+        .await?;
     emit_conv(&st, c.id, "conversation.updated").await?;
     Ok(Json(json!({"custom_attributes":attrs})))
 }
@@ -1661,10 +1581,7 @@ async fn update_conversation(
         let p = if priority.is_null() {
             None
         } else {
-            Some(
-                idx(&PRIORITIES, priority.as_str().unwrap_or(""))
-                    .ok_or_else(|| ApiError::bad("Invalid priority"))?,
-            )
+            Some(idx(&PRIORITIES, priority.as_str().unwrap_or("")).ok_or_else(|| ApiError::bad("Invalid priority"))?)
         };
         sqlx::query("UPDATE conversations SET priority = $1, updated_at = now() WHERE id = $2")
             .bind(p)
@@ -1677,13 +1594,12 @@ async fn update_conversation(
             None
         } else {
             let sid = num(sla_val).ok_or_else(|| ApiError::bad("Invalid sla_policy_id"))?;
-            let ok: Option<i64> = sqlx::query_scalar(
-                "SELECT id::bigint FROM sla_policies WHERE id = $1 AND account_id = $2",
-            )
-            .bind(sid)
-            .bind(account_id)
-            .fetch_optional(&st.db)
-            .await?;
+            let ok: Option<i64> =
+                sqlx::query_scalar("SELECT id::bigint FROM sla_policies WHERE id = $1 AND account_id = $2")
+                    .bind(sid)
+                    .bind(account_id)
+                    .fetch_optional(&st.db)
+                    .await?;
             if ok.is_none() {
                 return Err(ApiError::not_found());
             }
@@ -1744,8 +1660,13 @@ async fn destroy_conversation(
 }
 
 async fn participant_values(db: &PgPool, c: &Conv, ids: Option<&[i64]>) -> Result<Value, ApiError> {
-    let users: Vec<i64> = sqlx::query_scalar("SELECT user_id FROM conversation_participants WHERE conversation_id = $1 AND account_id = $2 ORDER BY id")
-        .bind(c.id).bind(c.account_id).fetch_all(db).await?;
+    let users: Vec<i64> = sqlx::query_scalar(
+        "SELECT user_id FROM conversation_participants WHERE conversation_id = $1 AND account_id = $2 ORDER BY id",
+    )
+    .bind(c.id)
+    .bind(c.account_id)
+    .fetch_all(db)
+    .await?;
     let mut result = Vec::new();
     for uid in users {
         if ids.is_none_or(|ids| ids.contains(&uid)) {
@@ -1783,7 +1704,13 @@ async fn participants_change(
         .map(|v| num(v).ok_or_else(|| ApiError::bad("Invalid participant IDs")))
         .collect::<Result<_, _>>()?;
     if mode != "delete" {
-        let valid: i64 = sqlx::query_scalar("SELECT count(DISTINCT user_id) FROM inbox_members WHERE inbox_id = $1 AND user_id = ANY($2)").bind(c.inbox_id).bind(&ids).fetch_one(&st.db).await?;
+        let valid: i64 = sqlx::query_scalar(
+            "SELECT count(DISTINCT user_id) FROM inbox_members WHERE inbox_id = $1 AND user_id = ANY($2)",
+        )
+        .bind(c.inbox_id)
+        .bind(&ids)
+        .fetch_one(&st.db)
+        .await?;
         let unique: std::collections::HashSet<_> = ids.iter().collect();
         if valid as usize != unique.len() {
             return Err(ApiError::bad("Invalid participant IDs"));
@@ -1842,11 +1769,7 @@ async fn attachments_index(
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
     let total: i64 = sqlx::query_scalar("SELECT count(*) FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.conversation_id = $1 AND a.account_id = $2").bind(c.id).bind(account_id).fetch_one(&st.db).await?;
-    let page = q
-        .get("page")
-        .and_then(|p| p.parse::<i64>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let page = q.get("page").and_then(|p| p.parse::<i64>().ok()).unwrap_or(1).max(1);
     let rows: Vec<(i64,i64)> = sqlx::query_as("SELECT a.id::bigint, a.message_id::bigint FROM attachments a JOIN messages m ON m.id = a.message_id WHERE m.conversation_id = $1 AND a.account_id = $2 ORDER BY a.created_at DESC, a.id DESC LIMIT 100 OFFSET $3").bind(c.id).bind(account_id).bind(page.saturating_sub(1).saturating_mul(100)).fetch_all(&st.db).await?;
     let mut payload = Vec::new();
     for (id, message_id) in rows {
@@ -1858,9 +1781,7 @@ async fn attachments_index(
             payload.push(a);
         }
     }
-    Ok(Json(
-        json!({"meta":{"total_count":total},"payload":payload}),
-    ))
+    Ok(Json(json!({"meta":{"total_count":total},"payload":payload})))
 }
 
 /// POST /conversations {inbox_id, contact_id, source_id?, status?, assignee_id?, team_id?, message:{content}}
@@ -1872,30 +1793,29 @@ async fn create(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let inbox_id = num(&b["inbox_id"]).ok_or_else(|| ApiError::bad("inbox_id is required"))?;
-    let ok: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM inboxes WHERE id = $1 AND account_id = $2")
-            .bind(inbox_id)
-            .bind(account_id)
-            .fetch_optional(&st.db)
-            .await?;
+    let ok: Option<i32> = sqlx::query_scalar("SELECT 1 FROM inboxes WHERE id = $1 AND account_id = $2")
+        .bind(inbox_id)
+        .bind(account_id)
+        .fetch_optional(&st.db)
+        .await?;
     if ok.is_none() || (!au.is_admin() && !is_inbox_member(&st.db, inbox_id, user.id).await?) {
         return Err(ApiError::not_found());
     }
-    let contact_id =
-        num(&b["contact_id"]).ok_or_else(|| ApiError::bad("contact_id is required"))?;
-    let ok: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM contacts WHERE id = $1 AND account_id = $2")
-            .bind(contact_id)
-            .bind(account_id)
-            .fetch_optional(&st.db)
-            .await?;
-    ok.ok_or_else(ApiError::not_found)?;
-
-    let ci: Option<i64> = sqlx::query_scalar("SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 ORDER BY id LIMIT 1")
+    let contact_id = num(&b["contact_id"]).ok_or_else(|| ApiError::bad("contact_id is required"))?;
+    let ok: Option<i32> = sqlx::query_scalar("SELECT 1 FROM contacts WHERE id = $1 AND account_id = $2")
         .bind(contact_id)
-        .bind(inbox_id)
+        .bind(account_id)
         .fetch_optional(&st.db)
         .await?;
+    ok.ok_or_else(ApiError::not_found)?;
+
+    let ci: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 ORDER BY id LIMIT 1",
+    )
+    .bind(contact_id)
+    .bind(inbox_id)
+    .fetch_optional(&st.db)
+    .await?;
     let ci = match ci {
         Some(ci) => ci,
         None => {
@@ -1915,10 +1835,7 @@ async fn create(
             .await?
         }
     };
-    let status = b["status"]
-        .as_str()
-        .and_then(|s| idx(&STATUSES, s))
-        .unwrap_or(0);
+    let status = b["status"].as_str().and_then(|s| idx(&STATUSES, s)).unwrap_or(0);
     let assignee = num(&b["assignee_id"]);
     if let Some(a) = assignee {
         require_member(&st.db, account_id, a).await?;
@@ -1935,8 +1852,18 @@ async fn create(
     .bind(contact_id)
     .bind(ci)
     .bind(num(&b["team_id"]))
-    .bind(b.get("additional_attributes").filter(|v| v.is_object()).cloned().unwrap_or(json!({})))
-    .bind(b.get("custom_attributes").filter(|v| v.is_object()).cloned().unwrap_or(json!({})))
+    .bind(
+        b.get("additional_attributes")
+            .filter(|v| v.is_object())
+            .cloned()
+            .unwrap_or(json!({})),
+    )
+    .bind(
+        b.get("custom_attributes")
+            .filter(|v| v.is_object())
+            .cloned()
+            .unwrap_or(json!({})),
+    )
     .fetch_one(&st.db)
     .await?;
     // chatwoot#16151: labels in the create payload are applied before conversation.created fires,
@@ -1946,34 +1873,19 @@ async fn create(
         set_labels(&st.db, id, &labels).await?;
     }
     let c = emit_conv(&st, id, "conversation.created").await?;
-    if let Some(content) = b["message"]["content"]
-        .as_str()
-        .filter(|s| !s.trim().is_empty())
-    {
-        insert_message(
-            &st,
-            &c,
-            Some(("User", user.id)),
-            content,
-            1,
-            false,
-            0,
-            json!({}),
-            None,
-        )
-        .await?;
+    if let Some(content) = b["message"]["content"].as_str().filter(|s| !s.trim().is_empty()) {
+        insert_message(&st, &c, Some(("User", user.id)), content, 1, false, 0, json!({}), None).await?;
     }
     let c = reload(&st.db, id).await?;
     Ok(Json(conv_json(&st.db, &c).await))
 }
 
 async fn require_member(db: &PgPool, account_id: i64, user_id: i64) -> Result<(), ApiError> {
-    let ok: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM account_users WHERE account_id = $1 AND user_id = $2")
-            .bind(account_id)
-            .bind(user_id)
-            .fetch_optional(db)
-            .await?;
+    let ok: Option<i32> = sqlx::query_scalar("SELECT 1 FROM account_users WHERE account_id = $1 AND user_id = $2")
+        .bind(account_id)
+        .bind(user_id)
+        .fetch_optional(db)
+        .await?;
     ok.map(|_| ())
         .ok_or_else(|| ApiError::bad("Assignee is not a member of this account"))
 }
@@ -2020,9 +1932,7 @@ async fn toggle_status(
         };
         activity(&st, &c, text).await?;
     }
-    let changed = (new != c.status).then(|| {
-        json!({ "status": { "previous_value": c.status, "current_value": new } })
-    });
+    let changed = (new != c.status).then(|| json!({ "status": { "previous_value": c.status, "current_value": new } }));
     emit_conv_changed(&st, c.id, "conversation.status_changed", changed).await?;
     Ok(Json(json!({ "meta": {}, "payload": {
         "success": true, "conversation_id": c.display_id, "current_status": name_of(&STATUSES, new), "snoozed_until": snooze,
@@ -2038,10 +1948,7 @@ async fn toggle_priority(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
-    let new = match b["priority"]
-        .as_str()
-        .filter(|s| !s.is_empty() && *s != "none")
-    {
+    let new = match b["priority"].as_str().filter(|s| !s.is_empty() && *s != "none") {
         Some(p) => Some(idx(&PRIORITIES, p).ok_or_else(|| ApiError::bad("Invalid priority"))?),
         None => None,
     };
@@ -2052,11 +1959,7 @@ async fn toggle_priority(
         .await?;
     if new != c.priority {
         let text = match (c.priority, new) {
-            (None, Some(n)) => format!(
-                "{} set the priority to {}",
-                user.name,
-                name_of(&PRIORITIES, n)
-            ),
+            (None, Some(n)) => format!("{} set the priority to {}", user.name, name_of(&PRIORITIES, n)),
             (Some(o), Some(n)) => format!(
                 "{} changed the priority from {} to {}",
                 user.name,
@@ -2141,12 +2044,11 @@ async fn assign(
     if let Some(v) = b.get("team_id") {
         let new = num(v).filter(|t| *t > 0);
         if let Some(t) = new {
-            let ok: Option<i32> =
-                sqlx::query_scalar("SELECT 1 FROM teams WHERE id = $1 AND account_id = $2")
-                    .bind(t)
-                    .bind(account_id)
-                    .fetch_optional(&st.db)
-                    .await?;
+            let ok: Option<i32> = sqlx::query_scalar("SELECT 1 FROM teams WHERE id = $1 AND account_id = $2")
+                .bind(t)
+                .bind(account_id)
+                .fetch_optional(&st.db)
+                .await?;
             ok.ok_or_else(ApiError::not_found)?;
         }
         sqlx::query("UPDATE conversations SET team_id = $1, updated_at = now() WHERE id = $2")
@@ -2199,11 +2101,7 @@ async fn update_last_seen(
 }
 
 /// POST /conversations/{id}/unread: move last-seen to just before the latest incoming message.
-async fn unread(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn unread(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
     sqlx::query(
@@ -2242,13 +2140,11 @@ async fn custom_attributes(
         }
         attrs = merged;
     }
-    sqlx::query(
-        "UPDATE conversations SET custom_attributes = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(&attrs)
-    .bind(c.id)
-    .execute(&st.db)
-    .await?;
+    sqlx::query("UPDATE conversations SET custom_attributes = $1, updated_at = now() WHERE id = $2")
+        .bind(&attrs)
+        .bind(c.id)
+        .execute(&st.db)
+        .await?;
     emit_conv(&st, c.id, "conversation.updated").await?;
     Ok(Json(json!({ "custom_attributes": attrs })))
 }
@@ -2268,12 +2164,7 @@ async fn labels_index(
 /// Parse a `labels` array: trimmed, non-empty, duplicates removed keeping first order.
 fn parse_labels(v: &Value) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for s in v
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|v| v.as_str())
-    {
+    for s in v.as_array().into_iter().flatten().filter_map(|v| v.as_str()) {
         let s = s.trim().to_string();
         if !s.is_empty() && !out.contains(&s) {
             out.push(s);
@@ -2283,33 +2174,31 @@ fn parse_labels(v: &Value) -> Vec<String> {
 }
 
 /// Write the label set on an open connection (taggings + cached_label_list).
-async fn write_labels(
-    conn: &mut sqlx::PgConnection,
-    conv_id: i64,
-    labels: &[String],
-) -> Result<(), ApiError> {
-    sqlx::query("DELETE FROM taggings WHERE taggable_type = 'Conversation' AND taggable_id = $1 AND context = 'labels'")
-        .bind(conv_id as i32)
-        .execute(&mut *conn)
-        .await?;
+async fn write_labels(conn: &mut sqlx::PgConnection, conv_id: i64, labels: &[String]) -> Result<(), ApiError> {
+    sqlx::query(
+        "DELETE FROM taggings WHERE taggable_type = 'Conversation' AND taggable_id = $1 AND context = 'labels'",
+    )
+    .bind(conv_id as i32)
+    .execute(&mut *conn)
+    .await?;
     for l in labels {
-        let tag: i32 = sqlx::query_scalar("INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id")
-            .bind(l)
-            .fetch_one(&mut *conn)
-            .await?;
+        let tag: i32 = sqlx::query_scalar(
+            "INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
+        )
+        .bind(l)
+        .fetch_one(&mut *conn)
+        .await?;
         sqlx::query("INSERT INTO taggings (tag_id, taggable_type, taggable_id, context, created_at) VALUES ($1, 'Conversation', $2, 'labels', now())")
             .bind(tag)
             .bind(conv_id as i32)
             .execute(&mut *conn)
             .await?;
     }
-    sqlx::query(
-        "UPDATE conversations SET cached_label_list = $1, updated_at = now() WHERE id = $2",
-    )
-    .bind(labels.join(", "))
-    .bind(conv_id)
-    .execute(&mut *conn)
-    .await?;
+    sqlx::query("UPDATE conversations SET cached_label_list = $1, updated_at = now() WHERE id = $2")
+        .bind(labels.join(", "))
+        .bind(conv_id)
+        .execute(&mut *conn)
+        .await?;
     Ok(())
 }
 
@@ -2371,21 +2260,16 @@ fn labels_arg(b: &Value) -> Result<Vec<String>, ApiError> {
 
 /// Chatwoot #13918 / PR #14159: only labels defined in the account may be attached. Unknown names are
 /// dropped (case-insensitive match, stored with the account's spelling) instead of creating stray tags.
-async fn known_labels(
-    db: &PgPool,
-    account_id: i64,
-    wanted: Vec<String>,
-) -> Result<Vec<String>, ApiError> {
+async fn known_labels(db: &PgPool, account_id: i64, wanted: Vec<String>) -> Result<Vec<String>, ApiError> {
     if wanted.is_empty() {
         return Ok(wanted);
     }
-    let defined: Vec<String> = sqlx::query_scalar(
-        "SELECT title FROM labels WHERE account_id = $1 AND lower(title) = ANY($2)",
-    )
-    .bind(account_id)
-    .bind(wanted.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>())
-    .fetch_all(db)
-    .await?;
+    let defined: Vec<String> =
+        sqlx::query_scalar("SELECT title FROM labels WHERE account_id = $1 AND lower(title) = ANY($2)")
+            .bind(account_id)
+            .bind(wanted.iter().map(|l| l.to_lowercase()).collect::<Vec<_>>())
+            .fetch_all(db)
+            .await?;
     Ok(wanted
         .into_iter()
         .filter_map(|w| defined.iter().find(|d| d.eq_ignore_ascii_case(&w)).cloned())
@@ -2407,12 +2291,7 @@ async fn labels_patch(
         activity(st, &c, format!("{} added {}", user.name, added.join(", "))).await?;
     }
     if !removed.is_empty() {
-        activity(
-            st,
-            &c,
-            format!("{} removed {}", user.name, removed.join(", ")),
-        )
-        .await?;
+        activity(st, &c, format!("{} removed {}", user.name, removed.join(", "))).await?;
     }
     emit_conv(st, c.id, "conversation.updated").await?;
     Ok(Json(json!({ "payload": labels })))
@@ -2466,10 +2345,7 @@ mod label_patch_tests {
 
     #[test]
     fn add_then_remove_same_label_drops_it() {
-        assert_eq!(
-            apply_label_patch(&s(&["a"]), &s(&["z"]), &s(&["z"])),
-            s(&["a"])
-        );
+        assert_eq!(apply_label_patch(&s(&["a"]), &s(&["z"]), &s(&["z"])), s(&["a"]));
     }
 }
 
@@ -2595,14 +2471,7 @@ async fn messages_index(
                 o.remove(*k);
             }
             if let Some(s) = o.get_mut("sender").and_then(Value::as_object_mut) {
-                for k in [
-                    "account_id",
-                    "auto_offline",
-                    "confirmed",
-                    "email",
-                    "provider",
-                    "role",
-                ] {
+                for k in ["account_id", "auto_offline", "confirmed", "email", "provider", "role"] {
                     s.remove(k);
                 }
             }
@@ -2661,8 +2530,7 @@ async fn messages_create_any(
 fn parse_message_type(v: Option<&Value>) -> Result<i32, ApiError> {
     match v {
         None | Some(Value::Null) => Ok(1),
-        Some(Value::String(s)) => idx(&MSG_TYPES, s)
-            .ok_or_else(|| ApiError::bad("Message type is not supported")),
+        Some(Value::String(s)) => idx(&MSG_TYPES, s).ok_or_else(|| ApiError::bad("Message type is not supported")),
         _ => Err(ApiError::bad("Message type is not supported")),
     }
 }
@@ -2695,25 +2563,17 @@ async fn messages_create(
     for signed in att_ids {
         let blob = crate::storage::find_account_blob(&st.db, account_id, signed)
             .await?
-            .ok_or_else(|| {
-                ApiError(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "Attachment blob is invalid".into(),
-                )
-            })?;
+            .ok_or_else(|| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Attachment blob is invalid".into()))?;
         validated_blobs.push(blob);
     }
     let message_type = parse_message_type(b.get("message_type"))?;
     if message_type == 0 {
-        let channel_type: Option<String> =
-            sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
-                .bind(c.inbox_id)
-                .fetch_optional(&st.db)
-                .await?;
+        let channel_type: Option<String> = sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
+            .bind(c.inbox_id)
+            .fetch_optional(&st.db)
+            .await?;
         if channel_type.as_deref() != Some("Channel::Api") {
-            return Err(ApiError::bad(
-                "Incoming messages are only allowed in Api inboxes",
-            ));
+            return Err(ApiError::bad("Incoming messages are only allowed in Api inboxes"));
         }
     }
     let content_type = b["content_type"]
@@ -2754,15 +2614,7 @@ async fn messages_create(
         && let Some(msg_id) = data["id"].as_i64()
     {
         for (blob_id, fname, ct) in &validated_blobs {
-            crate::storage::attach_existing_blob_to_message(
-                &st.db,
-                account_id,
-                msg_id,
-                *blob_id,
-                fname,
-                ct,
-            )
-            .await?;
+            crate::storage::attach_existing_blob_to_message(&st.db, account_id, msg_id, *blob_id, fname, ct).await?;
         }
         data["attachments"] = json!(crate::storage::attachments_json(&st.db, msg_id).await);
     }
@@ -2950,12 +2802,11 @@ async fn translate_one_message(
     {
         return Ok(existing.to_string());
     }
-    let acct_settings: Value =
-        sqlx::query_scalar("SELECT COALESCE(settings, '{}'::jsonb) FROM accounts WHERE id = $1")
-            .bind(account_id as i32)
-            .fetch_optional(db)
-            .await?
-            .unwrap_or_else(|| json!({}));
+    let acct_settings: Value = sqlx::query_scalar("SELECT COALESCE(settings, '{}'::jsonb) FROM accounts WHERE id = $1")
+        .bind(account_id as i32)
+        .fetch_optional(db)
+        .await?
+        .unwrap_or_else(|| json!({}));
     let provider = acct_settings
         .get("translation_provider")
         .and_then(Value::as_str)
@@ -2965,15 +2816,8 @@ async fn translate_one_message(
         || (acct_settings.get("auto_translate").and_then(Value::as_bool) == Some(true)
             && provider != Some("google_translate"));
     if use_captain
-        && let Some(translated) = crate::captain::captain_translate_message(
-            db,
-            account_id,
-            conv_id,
-            msg_id,
-            content,
-            target_language,
-        )
-        .await?
+        && let Some(translated) =
+            crate::captain::captain_translate_message(db, account_id, conv_id, msg_id, content, target_language).await?
     {
         sqlx::query(
             "UPDATE messages
@@ -3024,8 +2868,7 @@ async fn translate_one_message(
     if !resp.status().is_success() {
         return Err(ApiError::bad("Translation provider failed"));
     }
-    let res_val: Value =
-        serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let res_val: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let translated = res_val["data"]["translations"][0]["translatedText"]
         .as_str()
         .or_else(|| res_val["translatedText"].as_str())
@@ -3069,14 +2912,8 @@ async fn messages_translate(
 }
 
 /// Skip Google Translate language detection when Captain auto-translate owns it (#16982).
-pub(crate) fn should_skip_google_language_detection(
-    account_settings: &Value,
-    conv_additional_attrs: &Value,
-) -> bool {
-    let acct_enabled = account_settings
-        .get("auto_translate")
-        .and_then(Value::as_bool)
-        == Some(true);
+pub(crate) fn should_skip_google_language_detection(account_settings: &Value, conv_additional_attrs: &Value) -> bool {
+    let acct_enabled = account_settings.get("auto_translate").and_then(Value::as_bool) == Some(true);
     let conv_disabled = conv_additional_attrs
         .get("auto_translate_disabled")
         .and_then(Value::as_bool)
@@ -3100,13 +2937,12 @@ async fn messages_auto_translate(
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
     if body.get("detect_language").and_then(Value::as_bool) == Some(true) {
-        let acct_settings: Value = sqlx::query_scalar(
-            "SELECT COALESCE(settings, '{}'::jsonb) FROM accounts WHERE id = $1",
-        )
-        .bind(account_id as i32)
-        .fetch_optional(&st.db)
-        .await?
-        .unwrap_or_else(|| json!({}));
+        let acct_settings: Value =
+            sqlx::query_scalar("SELECT COALESCE(settings, '{}'::jsonb) FROM accounts WHERE id = $1")
+                .bind(account_id as i32)
+                .fetch_optional(&st.db)
+                .await?
+                .unwrap_or_else(|| json!({}));
         let conv_attrs = c.additional_attributes.clone().unwrap_or_else(|| json!({}));
         if should_skip_google_language_detection(&acct_settings, &conv_attrs) {
             tracing::info!(
@@ -3150,20 +2986,17 @@ async fn contact_info_request_show(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
-    let channel: Option<String> =
-        sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
-            .bind(c.inbox_id)
-            .fetch_optional(&st.db)
-            .await?
-            .flatten();
+    let channel: Option<String> = sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
+        .bind(c.inbox_id)
+        .fetch_optional(&st.db)
+        .await?
+        .flatten();
     if channel.as_deref() != Some("Channel::Whatsapp")
         || crate::channels::whatsapp_web::is_wa_web_inbox(&st.db, c.inbox_id)
             .await
             .unwrap_or(false)
     {
-        return Ok(Json(
-            json!({ "available": false, "reason": "unsupported_provider" }),
-        ));
+        return Ok(Json(json!({ "available": false, "reason": "unsupported_provider" })));
     }
     let window_ok: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = $1 AND message_type = 0 AND created_at > now() - interval '24 hours')",
@@ -3187,7 +3020,20 @@ async fn conversation_reporting_events(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
-    let rows: Vec<(i64, Option<String>, Option<f64>, Option<f64>, Option<NaiveDateTime>, Option<NaiveDateTime>, Option<i32>, Option<i32>, Option<i32>, Option<i32>, NaiveDateTime, NaiveDateTime)> = sqlx::query_as(
+    let rows: Vec<(
+        i64,
+        Option<String>,
+        Option<f64>,
+        Option<f64>,
+        Option<NaiveDateTime>,
+        Option<NaiveDateTime>,
+        Option<i32>,
+        Option<i32>,
+        Option<i32>,
+        Option<i32>,
+        NaiveDateTime,
+        NaiveDateTime,
+    )> = sqlx::query_as(
         "SELECT id, name, value, value_in_business_hours, event_start_time, event_end_time,
                 account_id, inbox_id, user_id, conversation_id, created_at, updated_at
          FROM reporting_events WHERE account_id = $1 AND conversation_id = $2 ORDER BY created_at DESC",
@@ -3219,12 +3065,11 @@ async fn request_contact_info(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let c = load(&st.db, &au, id).await?;
-    let channel: Option<String> =
-        sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
-            .bind(c.inbox_id)
-            .fetch_optional(&st.db)
-            .await?
-            .flatten();
+    let channel: Option<String> = sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1")
+        .bind(c.inbox_id)
+        .fetch_optional(&st.db)
+        .await?
+        .flatten();
     if channel.as_deref() != Some("Channel::Whatsapp")
         || crate::channels::whatsapp_web::is_wa_web_inbox(&st.db, c.inbox_id).await?
     {
@@ -3248,20 +3093,19 @@ async fn is_api_or_widget(db: &PgPool, inbox_id: i64) -> Result<bool, ApiError> 
         .fetch_optional(db)
         .await?
         .flatten();
-    Ok(matches!(
-        ch.as_deref(),
-        Some("Channel::Api" | "Channel::WebWidget")
-    ))
+    Ok(matches!(ch.as_deref(), Some("Channel::Api" | "Channel::WebWidget")))
 }
 
 async fn load_msg(db: &PgPool, c: &Conv, message_id: i64) -> Result<Msg, ApiError> {
-    sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"))
-        .bind(message_id)
-        .bind(c.id)
-        .bind(c.account_id)
-        .fetch_optional(db)
-        .await?
-        .ok_or_else(ApiError::not_found)
+    sqlx::query_as(&format!(
+        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"
+    ))
+    .bind(message_id)
+    .bind(c.id)
+    .bind(c.account_id)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(ApiError::not_found)
 }
 
 /// Message::statuses priority: sent=0 < delivered=1 < read=2 < failed=3. `failed` may move anywhere and
@@ -3340,11 +3184,7 @@ async fn draft_destroy(
 // ---------- unread_counts ----------
 
 /// GET /api/v1/accounts/{account_id}/conversations/unread_counts
-async fn unread_counts_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn unread_counts_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let (flags, flags_ext): (i64, i64) = sqlx::query_as(
         "SELECT COALESCE(feature_flags, 0)::bigint, COALESCE(feature_flags_ext_1, 0)::bigint FROM accounts WHERE id = $1",
@@ -3362,9 +3202,7 @@ async fn unread_counts_index(
 
     let mut scope_parts = vec!["c.account_id = $1 AND $2::bigint IS NOT NULL".to_string()];
     if !au.is_admin() {
-        scope_parts.push(
-            "c.inbox_id IN (SELECT inbox_id FROM inbox_members WHERE user_id = $2)".to_string(),
-        );
+        scope_parts.push("c.inbox_id IN (SELECT inbox_id FROM inbox_members WHERE user_id = $2)".to_string());
     }
     if au.custom_perms.is_some() && !au.is_admin() {
         scope_parts.push(au.custom_scope_sql("$2"));
@@ -3480,13 +3318,12 @@ async fn bulk_actions_create(
                 if id == 0 {
                     Some(None)
                 } else {
-                    let exists: Option<i32> = sqlx::query_scalar(
-                        "SELECT 1 FROM account_users WHERE account_id = $1 AND user_id = $2",
-                    )
-                    .bind(account_id)
-                    .bind(id)
-                    .fetch_optional(&st.db)
-                    .await?;
+                    let exists: Option<i32> =
+                        sqlx::query_scalar("SELECT 1 FROM account_users WHERE account_id = $1 AND user_id = $2")
+                            .bind(account_id)
+                            .bind(id)
+                            .fetch_optional(&st.db)
+                            .await?;
                     if exists.is_none() {
                         return Err(ApiError::bad("Invalid assignee_id"));
                     }
@@ -3519,10 +3356,7 @@ async fn bulk_actions_create(
         };
 
         // Status if present and not null
-        let status_opt: Option<i32> = match fields
-            .and_then(|f| f.get("status"))
-            .and_then(|v| v.as_str())
-        {
+        let status_opt: Option<i32> = match fields.and_then(|f| f.get("status")).and_then(|v| v.as_str()) {
             None => None,
             Some(s) => Some(idx(&STATUSES, s).ok_or_else(|| ApiError::bad("Invalid status"))?),
         };
@@ -3536,12 +3370,7 @@ async fn bulk_actions_create(
             None
         };
 
-        let ids: Vec<i64> = body["ids"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(num)
-            .collect();
+        let ids: Vec<i64> = body["ids"].as_array().into_iter().flatten().filter_map(num).collect();
 
         let add_labels = body
             .get("labels")
@@ -3560,30 +3389,22 @@ async fn bulk_actions_create(
             };
 
             if !add_labels.is_empty() || !remove_labels.is_empty() {
-                let (_, added, removed) =
-                    patch_labels(&st.db, c.id, &add_labels, &remove_labels).await?;
+                let (_, added, removed) = patch_labels(&st.db, c.id, &add_labels, &remove_labels).await?;
                 if !added.is_empty() {
                     activity(&st, &c, format!("{} added {}", user.name, added.join(", "))).await?;
                 }
                 if !removed.is_empty() {
-                    activity(
-                        &st,
-                        &c,
-                        format!("{} removed {}", user.name, removed.join(", ")),
-                    )
-                    .await?;
+                    activity(&st, &c, format!("{} removed {}", user.name, removed.join(", "))).await?;
                 }
                 emit_conv(&st, c.id, "conversation.updated").await?;
             }
 
             if let Some(new_assignee) = assignee_opt {
-                sqlx::query(
-                    "UPDATE conversations SET assignee_id = $1, updated_at = now() WHERE id = $2",
-                )
-                .bind(new_assignee.map(|a| a as i32))
-                .bind(c.id)
-                .execute(&st.db)
-                .await?;
+                sqlx::query("UPDATE conversations SET assignee_id = $1, updated_at = now() WHERE id = $2")
+                    .bind(new_assignee.map(|a| a as i32))
+                    .bind(c.id)
+                    .execute(&st.db)
+                    .await?;
                 if new_assignee != c.assignee_id {
                     let text = match new_assignee {
                         Some(a) if a == user.id => {
@@ -3611,13 +3432,11 @@ async fn bulk_actions_create(
             }
 
             if let Some(new_team) = team_opt {
-                sqlx::query(
-                    "UPDATE conversations SET team_id = $1, updated_at = now() WHERE id = $2",
-                )
-                .bind(new_team)
-                .bind(c.id)
-                .execute(&st.db)
-                .await?;
+                sqlx::query("UPDATE conversations SET team_id = $1, updated_at = now() WHERE id = $2")
+                    .bind(new_team)
+                    .bind(c.id)
+                    .execute(&st.db)
+                    .await?;
                 if new_team != c.team_id {
                     let text = match new_team {
                         Some(_) => {
@@ -3661,9 +3480,8 @@ async fn bulk_actions_create(
                     };
                     activity(&st, &c, text).await?;
                 }
-                let changed = (new_status != c.status).then(|| {
-                    json!({ "status": { "previous_value": c.status, "current_value": new_status } })
-                });
+                let changed = (new_status != c.status)
+                    .then(|| json!({ "status": { "previous_value": c.status, "current_value": new_status } }));
                 emit_conv_changed(&st, c.id, "conversation.status_changed", changed).await?;
             }
         }
@@ -3677,22 +3495,16 @@ async fn bulk_actions_create(
             au.require_admin()?;
         }
 
-        let ids: Vec<i64> = body["ids"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(num)
-            .collect();
+        let ids: Vec<i64> = body["ids"].as_array().into_iter().flatten().filter_map(num).collect();
 
         if action_name == "delete" {
             for cid in ids {
-                let exists: Option<i64> = sqlx::query_scalar(
-                    "SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2",
-                )
-                .bind(account_id)
-                .bind(cid)
-                .fetch_optional(&st.db)
-                .await?;
+                let exists: Option<i64> =
+                    sqlx::query_scalar("SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2")
+                        .bind(account_id)
+                        .bind(cid)
+                        .fetch_optional(&st.db)
+                        .await?;
                 if exists.is_none() {
                     continue;
                 }
@@ -3733,13 +3545,12 @@ async fn bulk_actions_create(
 
         if !add_labels.is_empty() || !remove_labels.is_empty() {
             for cid in ids {
-                let exists: Option<i64> = sqlx::query_scalar(
-                    "SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2",
-                )
-                .bind(account_id)
-                .bind(cid)
-                .fetch_optional(&st.db)
-                .await?;
+                let exists: Option<i64> =
+                    sqlx::query_scalar("SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2")
+                        .bind(account_id)
+                        .bind(cid)
+                        .fetch_optional(&st.db)
+                        .await?;
                 if exists.is_none() {
                     continue;
                 }
@@ -3921,15 +3732,14 @@ async fn conversation_campaign_history(
         None
     };
 
-    let first_message_id: Option<i64> = sqlx::query_scalar(
-        "SELECT MIN(id)::bigint FROM messages WHERE conversation_id = $1 AND account_id = $2",
-    )
-    .bind(c.id)
-    .bind(account_id)
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten();
+    let first_message_id: Option<i64> =
+        sqlx::query_scalar("SELECT MIN(id)::bigint FROM messages WHERE conversation_id = $1 AND account_id = $2")
+            .bind(c.id)
+            .bind(account_id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten();
 
     Ok(Json(json!({
         "payload": payload,

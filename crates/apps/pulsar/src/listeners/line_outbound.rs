@@ -38,9 +38,7 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         return Ok(());
     };
 
-    let content: String = r
-        .try_get::<Option<String>, _>("content")?
-        .unwrap_or_default();
+    let content: String = r.try_get::<Option<String>, _>("content")?.unwrap_or_default();
     if content.is_empty() {
         return Ok(());
     }

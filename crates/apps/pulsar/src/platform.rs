@@ -17,10 +17,7 @@ pub fn routes() -> Router<AppState> {
         .route("/users", axum::routing::post(user_create))
         .route(
             "/users/{id}",
-            get(user_show)
-                .patch(user_update)
-                .put(user_update)
-                .delete(user_delete),
+            get(user_show).patch(user_update).put(user_update).delete(user_delete),
         )
         .route("/users/{id}/login", get(user_login))
         .route("/users/{id}/token", axum::routing::post(user_token))
@@ -34,9 +31,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route(
             "/accounts/{id}/account_users",
-            get(account_users)
-                .post(account_user_create)
-                .delete(account_user_delete),
+            get(account_users).post(account_user_create).delete(account_user_delete),
         )
         .route(
             "/accounts/{id}/email_channel_migrations",
@@ -45,10 +40,7 @@ pub fn routes() -> Router<AppState> {
         .route("/agent_bots", get(bots).post(bot_create))
         .route(
             "/agent_bots/{id}",
-            get(bot_show)
-                .patch(bot_update)
-                .put(bot_update)
-                .delete(bot_delete),
+            get(bot_show).patch(bot_update).put(bot_update).delete(bot_delete),
         )
         .route("/agent_bots/{id}/avatar", axum::routing::delete(bot_avatar))
 }
@@ -56,10 +48,7 @@ pub fn routes() -> Router<AppState> {
 struct Platform(i64);
 impl FromRequestParts<AppState> for Platform {
     type Rejection = ApiError;
-    async fn from_request_parts(
-        parts: &mut Parts,
-        state: &AppState,
-    ) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
         let token = parts
             .headers
             .get("api_access_token")
@@ -77,18 +66,11 @@ async fn permit(db: &PgPool, app: i64, kind: &str, id: i64) -> Result<(), ApiErr
     if ok {
         Ok(())
     } else {
-        Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Non permissible resource".into(),
-        ))
+        Err(ApiError(StatusCode::UNAUTHORIZED, "Non permissible resource".into()))
     }
 }
 fn token() -> String {
-    format!(
-        "{}{}",
-        uuid::Uuid::new_v4().simple(),
-        uuid::Uuid::new_v4().simple()
-    )
+    format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
 }
 fn text<'a>(v: &'a Value, key: &str) -> Result<&'a str, ApiError> {
     v[key]
@@ -117,20 +99,14 @@ async fn account_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
 }
 async fn user_json(db: &PgPool, id: i64, app: i64) -> Result<Value, ApiError> {
     let mut u: Value = sqlx::query_scalar("SELECT jsonb_build_object('id',u.id,'name',u.name,'display_name',u.display_name,'email',u.email,'provider',u.provider,'uid',u.uid,'pubsub_token',u.pubsub_token,'confirmed',u.confirmed_at IS NOT NULL,'message_signature',u.message_signature,'ui_settings',u.ui_settings,'custom_attributes',u.custom_attributes,'avatar_url','', 'available_name',COALESCE(NULLIF(u.display_name,''),u.name),'access_token',t.token,'account_id',au.account_id,'role',CASE au.role WHEN 0 THEN 'agent' WHEN 1 THEN 'administrator' END,'accounts',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'name',a.name,'active_at',x.active_at,'role',CASE x.role WHEN 0 THEN 'agent' WHEN 1 THEN 'administrator' END)) FROM account_users x JOIN accounts a ON a.id=x.account_id WHERE x.user_id=u.id),'[]'::jsonb)) FROM users u LEFT JOIN access_tokens t ON t.owner_type='User' AND t.owner_id=u.id LEFT JOIN LATERAL (SELECT * FROM account_users WHERE user_id=u.id ORDER BY active_at DESC NULLS LAST LIMIT 1) au ON true WHERE u.id=$1 LIMIT 1").bind(id).fetch_one(db).await?;
-    if u["custom_attributes"]
-        .as_object()
-        .is_some_and(|m| m.is_empty())
-    {
+    if u["custom_attributes"].as_object().is_some_and(|m| m.is_empty()) {
         u.as_object_mut().unwrap().remove("custom_attributes");
     }
     let allowed = ids(db, app, "Account").await?;
     if let Some(accounts) = u["accounts"].as_array_mut() {
         accounts.retain(|a| a["id"].as_i64().is_some_and(|id| allowed.contains(&id)));
     }
-    if !u["account_id"]
-        .as_i64()
-        .is_some_and(|id| allowed.contains(&id))
-    {
+    if !u["account_id"].as_i64().is_some_and(|id| allowed.contains(&id)) {
         u["account_id"] = Value::Null;
         u["role"] = Value::Null;
     }
@@ -152,23 +128,14 @@ async fn accounts(State(db): State<PgPool>, Platform(app): Platform) -> ApiResul
     }
     Ok(Json(json!(out)))
 }
-async fn account_show(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn account_show(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "Account", id).await?;
     Ok(Json(account_json(&db, id).await?))
 }
-async fn account_create(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Json(v): Json<Value>,
-) -> ApiResult {
+async fn account_create(State(db): State<PgPool>, Platform(app): Platform, Json(v): Json<Value>) -> ApiResult {
     let name = text(&v, "name")?;
     let locale = match v.get("locale") {
-        Some(x) => auth::locale_index(x.as_str().unwrap_or(""))
-            .ok_or_else(|| ApiError::bad("invalid locale"))?,
+        Some(x) => auth::locale_index(x.as_str().unwrap_or("")).ok_or_else(|| ApiError::bad("invalid locale"))?,
         None => 0,
     };
     let (f, g) = auth::default_feature_flags();
@@ -185,10 +152,7 @@ async fn update_account(db: &PgPool, id: i64, v: &Value) -> Result<(), ApiError>
     }
     let locale = v
         .get("locale")
-        .map(|x| {
-            auth::locale_index(x.as_str().unwrap_or(""))
-                .ok_or_else(|| ApiError::bad("invalid locale"))
-        })
+        .map(|x| auth::locale_index(x.as_str().unwrap_or("")).ok_or_else(|| ApiError::bad("invalid locale")))
         .transpose()?;
     let status = v
         .get("status")
@@ -377,45 +341,39 @@ async fn account_delete(
     tx.commit().await?;
     Ok(StatusCode::OK)
 }
-async fn user_create(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Json(v): Json<Value>,
-) -> ApiResult {
+async fn user_create(State(db): State<PgPool>, Platform(app): Platform, Json(v): Json<Value>) -> ApiResult {
     let email = text(&v, "email")?.trim().to_lowercase();
     if !email.contains('@') {
         return Err(ApiError::bad("invalid email"));
     }
-    if let Some(id) =
-        sqlx::query_scalar::<_, i64>("SELECT id::bigint FROM users WHERE lower(email)=$1 LIMIT 1")
-            .bind(&email)
-            .fetch_optional(&db)
-            .await?
+    if let Some(id) = sqlx::query_scalar::<_, i64>("SELECT id::bigint FROM users WHERE lower(email)=$1 LIMIT 1")
+        .bind(&email)
+        .fetch_optional(&db)
+        .await?
     {
         permit(&db, app, "User", id).await?;
         return Ok(Json(user_json(&db, id, app).await?));
     }
     let name = text(&v, "name")?;
-    let password = v["password"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(token);
+    let password = v["password"].as_str().map(str::to_owned).unwrap_or_else(token);
     if password.len() < 6 {
         return Err(ApiError::bad("password is too short"));
     }
     let hash = crate::auth::hash_password_async(password).await?;
     let mut tx = db.begin().await?;
     let id:i64=sqlx::query_scalar("INSERT INTO users(uid,email,name,display_name,encrypted_password,confirmed_at,pubsub_token,tokens,custom_attributes,created_at,updated_at) VALUES($1,$1,$2,$3,$4,now(),$5,'{}',$6,now(),now()) RETURNING id::bigint").bind(&email).bind(name).bind(v["display_name"].as_str()).bind(hash).bind(token()).bind(v.get("custom_attributes").filter(|x| x.is_object()).cloned().unwrap_or(json!({}))).fetch_one(&mut *tx).await?;
-    sqlx::query("INSERT INTO access_tokens(owner_type,owner_id,token,created_at,updated_at) VALUES('User',$1,$2,now(),now())").bind(id).bind(token()).execute(&mut *tx).await?;
+    sqlx::query(
+        "INSERT INTO access_tokens(owner_type,owner_id,token,created_at,updated_at) VALUES('User',$1,$2,now(),now())",
+    )
+    .bind(id)
+    .bind(token())
+    .execute(&mut *tx)
+    .await?;
     sqlx::query("INSERT INTO platform_app_permissibles(platform_app_id,permissible_type,permissible_id,created_at,updated_at) VALUES($1,'User',$2,now(),now())").bind(app).bind(id).execute(&mut *tx).await?;
     tx.commit().await?;
     Ok(Json(user_json(&db, id, app).await?))
 }
-async fn user_show(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn user_show(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "User", id).await?;
     Ok(Json(user_json(&db, id, app).await?))
 }
@@ -447,17 +405,11 @@ async fn user_update(
     sqlx::query("UPDATE users SET name=COALESCE($2,name),display_name=COALESCE($3,display_name),email=COALESCE($4,email),uid=COALESCE($4,uid),encrypted_password=COALESCE($5,encrypted_password),custom_attributes=COALESCE(custom_attributes,'{}'::jsonb) || COALESCE($6,'{}'::jsonb),updated_at=now() WHERE id=$1").bind(id).bind(v["name"].as_str()).bind(v["display_name"].as_str()).bind(email).bind(hash).bind(v.get("custom_attributes")).execute(&db).await?;
     Ok(Json(user_json(&db, id, app).await?))
 }
-async fn user_delete(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
+async fn user_delete(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult<StatusCode> {
     permit(&db, app, "User", id).await?;
     let occupied:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM account_users WHERE user_id=$1) OR EXISTS(SELECT 1 FROM messages WHERE sender_type='User' AND sender_id=$1)").bind(id).fetch_one(&db).await?;
     if occupied {
-        return Err(ApiError::bad(
-            "Cannot safely delete a user with associated records",
-        ));
+        return Err(ApiError::bad("Cannot safely delete a user with associated records"));
     }
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM users WHERE id=$1")
@@ -468,20 +420,14 @@ async fn user_delete(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "DELETE FROM platform_app_permissibles WHERE permissible_type='User' AND permissible_id=$1",
-    )
-    .bind(id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("DELETE FROM platform_app_permissibles WHERE permissible_type='User' AND permissible_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(StatusCode::OK)
 }
-async fn user_login(
-    State(st): State<AppState>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn user_login(State(st): State<AppState>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&st.db, app, "User", id).await?;
     let email: String = sqlx::query_scalar("SELECT email FROM users WHERE id = $1")
         .bind(id)
@@ -497,22 +443,14 @@ async fn user_login(
         "url": format!("{}/master/auth/login?{qs}", st.frontend_url.trim_end_matches('/')),
     })))
 }
-async fn user_token(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn user_token(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "User", id).await?;
     let u = user_json(&db, id, app).await?;
     Ok(Json(
         json!({"access_token":u["access_token"],"expiry":null,"user":{"id":u["id"],"name":u["name"],"display_name":u["display_name"],"email":u["email"],"pubsub_token":u["pubsub_token"]}}),
     ))
 }
-async fn account_users(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn account_users(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "Account", id).await?;
     let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(au) || jsonb_build_object('role',CASE role WHEN 0 THEN 'agent' WHEN 1 THEN 'administrator' END) FROM account_users au WHERE account_id=$1 AND EXISTS (SELECT 1 FROM platform_app_permissibles p WHERE p.platform_app_id=$2 AND p.permissible_type='User' AND p.permissible_id=au.user_id) ORDER BY id").bind(id).bind(app).fetch_all(&db).await?;
     Ok(Json(json!(rows)))
@@ -547,11 +485,14 @@ async fn account_user_delete(
         .as_i64()
         .ok_or_else(|| ApiError::bad("user_id is required"))?;
     permit(&db, app, "User", uid).await?;
+    let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM account_users WHERE account_id=$1 AND user_id=$2")
         .bind(id)
         .bind(uid)
-        .execute(&db)
+        .execute(&mut *tx)
         .await?;
+    crate::settings::remove_personal_canned_responses(&mut tx, id, uid).await?;
+    tx.commit().await?;
     Ok(StatusCode::OK)
 }
 async fn bots(State(db): State<PgPool>, Platform(app): Platform) -> ApiResult {
@@ -563,19 +504,11 @@ async fn bots(State(db): State<PgPool>, Platform(app): Platform) -> ApiResult {
     }
     Ok(Json(json!(out)))
 }
-async fn bot_show(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn bot_show(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "AgentBot", id).await?;
     Ok(Json(bot_json(&db, id).await?))
 }
-async fn bot_create(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Json(v): Json<Value>,
-) -> ApiResult {
+async fn bot_create(State(db): State<PgPool>, Platform(app): Platform, Json(v): Json<Value>) -> ApiResult {
     let name = text(&v, "name")?;
     let aid = v["account_id"].as_i64();
     if let Some(a) = aid {
@@ -599,11 +532,10 @@ async fn bot_update(
 ) -> ApiResult {
     permit(&db, app, "AgentBot", id).await?;
     if let Some(a) = v["account_id"].as_i64() {
-        let existing: Option<i64> =
-            sqlx::query_scalar("SELECT account_id FROM agent_bots WHERE id=$1")
-                .bind(id)
-                .fetch_one(&db)
-                .await?;
+        let existing: Option<i64> = sqlx::query_scalar("SELECT account_id FROM agent_bots WHERE id=$1")
+            .bind(id)
+            .fetch_one(&db)
+            .await?;
         if existing != Some(a) {
             permit(&db, app, "Account", a).await?;
         }
@@ -617,11 +549,7 @@ async fn bot_update(
     sqlx::query("UPDATE agent_bots SET name=COALESCE($2,name),description=COALESCE($3,description),outgoing_url=COALESCE($4,outgoing_url),account_id=COALESCE($5,account_id),updated_at=now() WHERE id=$1").bind(id).bind(v["name"].as_str()).bind(v["description"].as_str()).bind(v["outgoing_url"].as_str()).bind(v["account_id"].as_i64()).execute(&db).await?;
     Ok(Json(bot_json(&db, id).await?))
 }
-async fn bot_delete(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult<StatusCode> {
+async fn bot_delete(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult<StatusCode> {
     permit(&db, app, "AgentBot", id).await?;
     let mut tx = db.begin().await?;
     sqlx::query("DELETE FROM agent_bots WHERE id=$1")
@@ -632,18 +560,22 @@ async fn bot_delete(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query("DELETE FROM platform_app_permissibles WHERE permissible_type='AgentBot' AND permissible_id=$1").bind(id).execute(&mut *tx).await?;
+    sqlx::query("DELETE FROM platform_app_permissibles WHERE permissible_type='AgentBot' AND permissible_id=$1")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(StatusCode::OK)
 }
-async fn bot_avatar(
-    State(db): State<PgPool>,
-    Platform(app): Platform,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn bot_avatar(State(db): State<PgPool>, Platform(app): Platform, Path(id): Path<i64>) -> ApiResult {
     permit(&db, app, "AgentBot", id).await?;
     // Remove the association only; blob storage may be shared, so do not delete blobs here.
-    sqlx::query("DELETE FROM active_storage_attachments WHERE record_type='AgentBot' AND record_id=$1 AND name='avatar'").bind(id).execute(&db).await?;
+    sqlx::query(
+        "DELETE FROM active_storage_attachments WHERE record_type='AgentBot' AND record_id=$1 AND name='avatar'",
+    )
+    .bind(id)
+    .execute(&db)
+    .await?;
     Ok(Json(bot_json(&db, id).await?))
 }
 

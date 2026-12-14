@@ -76,8 +76,7 @@ impl VeyraConfig {
         let base_url = opt_env("VEYRA_BASE_URL").map(|s| s.trim_end_matches('/').to_string());
         let sso_secret = opt_env("VEYRA_SSO_SECRET").or_else(|| opt_env("ORBIT_SSO_SECRET"));
         let api_key = opt_env("VEYRA_API_KEY");
-        let fallback_version =
-            opt_env("VEYRA_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let fallback_version = opt_env("VEYRA_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(15))
@@ -143,10 +142,7 @@ impl VeyraConfig {
         }
         let base = self.base_url.as_deref()?;
         let url = format!("{base}/api/lookup/{canonical}");
-        let mut req = self
-            .http
-            .get(&url)
-            .header("x-veyra-proxy", proxy_header_value(true));
+        let mut req = self.http.get(&url).header("x-veyra-proxy", proxy_header_value(true));
         if let Some(ticket) = self.mint_superadmin_ticket("orbit-audit@internal", "Orbit Audit") {
             req = req.header("x-orbit-superadmin", ticket);
         }
@@ -209,8 +205,7 @@ impl VeyraConfig {
             stats_req = stats_req.header("x-orbit-superadmin", ticket);
         }
 
-        if let Ok(Ok(resp)) =
-            tokio::time::timeout(Duration::from_millis(1500), stats_req.send()).await
+        if let Ok(Ok(resp)) = tokio::time::timeout(Duration::from_millis(1500), stats_req.send()).await
             && resp.status().is_success()
             && let Ok(bytes) = resp.bytes().await
             && let Ok(val) = serde_json::from_slice::<Value>(&bytes)
@@ -229,10 +224,7 @@ impl VeyraConfig {
                 .iter()
                 .filter(|k| dbs.get(**k).and_then(Value::as_bool).unwrap_or(false))
                 .count();
-            let cache_entries = val
-                .get("cache_entries")
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
+            let cache_entries = val.get("cache_entries").and_then(Value::as_u64).unwrap_or(0);
             return json!({
                 "key": "veyra",
                 "name": db_name,
@@ -308,7 +300,8 @@ pub fn is_local_or_private_ip(ip: IpAddr) -> bool {
                 || v6.is_unspecified()
                 || (seg0 & 0xfe00) == 0xfc00
                 || (seg0 & 0xffc0) == 0xfe80
-                || v6.to_ipv4_mapped()
+                || v6
+                    .to_ipv4_mapped()
                     .is_some_and(|v4| is_local_or_private_ip(IpAddr::V4(v4)))
         }
     }
@@ -352,19 +345,10 @@ pub fn parse_lookup_response(val: &Value, fallback_ip: &str, source: Option<Stri
 }
 
 pub fn proxy_header_value(is_orbit_superadmin: bool) -> &'static str {
-    if is_orbit_superadmin {
-        "orbit"
-    } else {
-        "external"
-    }
+    if is_orbit_superadmin { "orbit" } else { "external" }
 }
 
-pub fn mint_ticket_with_secret(
-    secret: &str,
-    email: &str,
-    name: &str,
-    exp: i64,
-) -> Option<String> {
+pub fn mint_ticket_with_secret(secret: &str, email: &str, name: &str, exp: i64) -> Option<String> {
     if secret.trim().is_empty() || email.trim().is_empty() {
         return None;
     }
@@ -449,10 +433,7 @@ pub fn router(cfg: Arc<VeyraConfig>) -> Router {
         .with_state(Arc::clone(&cfg));
 
     Router::new()
-        .route(
-            "/tools/veyra",
-            get(|| async { Redirect::to("/tools/veyra/") }),
-        )
+        .route("/tools/veyra", get(|| async { Redirect::to("/tools/veyra/") }))
         .nest("/tools/veyra/", sub)
 }
 
@@ -487,12 +468,7 @@ async fn proxy_path(
     forward(cfg, actor.map(|e| e.0), &target_path, req).await
 }
 
-async fn forward(
-    cfg: Arc<VeyraConfig>,
-    actor: Option<VeyraActor>,
-    target_path: &str,
-    req: Request,
-) -> Response {
+async fn forward(cfg: Arc<VeyraConfig>, actor: Option<VeyraActor>, target_path: &str, req: Request) -> Response {
     let Some(base) = cfg.base_url.as_deref() else {
         return (
             StatusCode::SERVICE_UNAVAILABLE,
@@ -506,11 +482,7 @@ async fn forward(
         Ok(m) => m,
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
-    let query = parts
-        .uri
-        .query()
-        .map(|q| format!("?{q}"))
-        .unwrap_or_default();
+    let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
     let url = format!("{base}{target_path}{query}");
 
     let body_bytes = match axum::body::to_bytes(body, MAX_BODY_BYTES).await {
@@ -547,8 +519,7 @@ async fn forward(
         }
     };
 
-    let status = StatusCode::from_u16(upstream_resp.status().as_u16())
-        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let status = StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let mut out_headers = HeaderMap::new();
     let mut is_html = false;
 
@@ -602,20 +573,12 @@ async fn forward(
     (status, out_headers, Body::from(bytes)).into_response()
 }
 
-fn copy_request_headers(
-    src: &HeaderMap,
-    mut dst: reqwest::RequestBuilder,
-) -> reqwest::RequestBuilder {
+fn copy_request_headers(src: &HeaderMap, mut dst: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
     for (k, v) in src {
         let name = k.as_str().to_ascii_lowercase();
         if matches!(
             name.as_str(),
-            "host"
-                | "connection"
-                | "content-length"
-                | "accept-encoding"
-                | "x-orbit-superadmin"
-                | "x-veyra-proxy"
+            "host" | "connection" | "content-length" | "accept-encoding" | "x-orbit-superadmin" | "x-veyra-proxy"
         ) {
             continue;
         }
@@ -695,8 +658,7 @@ mod tests {
     #[test]
     fn mints_verifiable_superadmin_ticket_and_rewrites_html() {
         let secret = "orbit-veyra-test-secret";
-        let ticket = mint_ticket_with_secret(secret, "admin@circleit.dev", "Admin", 1_900_000_000)
-            .expect("ticket");
+        let ticket = mint_ticket_with_secret(secret, "admin@circleit.dev", "Admin", 1_900_000_000).expect("ticket");
         let (b64, sig) = ticket.split_once('.').expect("dot separator");
         assert_eq!(sig.len(), 64);
         let decoded = URL_SAFE_NO_PAD.decode(b64).expect("b64 decode");
@@ -722,8 +684,7 @@ mod tests {
         assert!(without_bar.contains("window.location.assign('/tools/veyra/ui')"));
 
         assert_eq!(
-            rewrite_set_cookie_path("veyra_session=abc; Path=/; HttpOnly; SameSite=Lax")
-                .as_deref(),
+            rewrite_set_cookie_path("veyra_session=abc; Path=/; HttpOnly; SameSite=Lax").as_deref(),
             Some("veyra_session=abc; Path=/tools/veyra; HttpOnly; SameSite=Lax")
         );
 

@@ -194,10 +194,7 @@ async fn on_status_changed(db: &PgPool, ev: &Event) -> anyhow::Result<()> {
     let conv_at: NaiveDateTime = r.try_get("conv_at")?;
     let changed_at: NaiveDateTime = r.try_get("changed_at")?;
 
-    let prev_status = ev
-        .changed
-        .as_ref()
-        .and_then(|c| c["status"]["previous_value"].as_i64());
+    let prev_status = ev.changed.as_ref().and_then(|c| c["status"]["previous_value"].as_i64());
     let curr_status = ev
         .changed
         .as_ref()
@@ -257,9 +254,7 @@ mod tests {
 
     #[test]
     fn classifies_and_clamps_deltas() {
-        let t0 = chrono::DateTime::from_timestamp(1_000, 0)
-            .unwrap()
-            .naive_utc();
+        let t0 = chrono::DateTime::from_timestamp(1_000, 0).unwrap().naive_utc();
         let t1 = chrono::DateTime::from_timestamp(1_042, 500_000_000)
             .unwrap()
             .naive_utc();

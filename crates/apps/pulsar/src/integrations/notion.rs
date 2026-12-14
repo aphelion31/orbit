@@ -14,9 +14,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 use crate::{
-    common::{
-        ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims, verify_oauth_claims,
-    },
+    common::{ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims, verify_oauth_claims},
     integrations::{delete_hook, post_form_json, upsert_hook},
 };
 
@@ -37,14 +35,8 @@ fn token_url() -> String {
         .unwrap_or_else(|| "https://api.notion.com/v1/oauth/token".into())
 }
 
-async fn authorization(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn authorization(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_id = std::env::var("NOTION_CLIENT_ID").unwrap_or_default();
     let base = st.frontend_url.trim_end_matches('/');
     let state = sign_oauth_claims(&json!({
@@ -71,17 +63,12 @@ async fn destroy(
     user: CurrentUser,
     Path(account_id): Path<i64>,
 ) -> Result<StatusCode, crate::common::ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     delete_hook(&st.db, account_id, "notion").await?;
     Ok(StatusCode::OK)
 }
 
-async fn callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some(account_id) = q
         .get("state")

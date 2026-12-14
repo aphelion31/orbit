@@ -81,11 +81,10 @@ async fn conversation_created(st: &AppState, ev: &Event) -> sqlx::Result<()> {
     if conv.status == PENDING {
         return Ok(());
     }
-    let members: Vec<i64> =
-        sqlx::query_scalar("SELECT user_id::bigint FROM inbox_members WHERE inbox_id = $1::bigint")
-            .bind(conv.inbox_id)
-            .fetch_all(&st.db)
-            .await?;
+    let members: Vec<i64> = sqlx::query_scalar("SELECT user_id::bigint FROM inbox_members WHERE inbox_id = $1::bigint")
+        .bind(conv.inbox_id)
+        .fetch_all(&st.db)
+        .await?;
     for uid in members {
         build(st, ev.account_id, &conv, uid, CONVERSATION_CREATION, None).await?;
     }
@@ -109,10 +108,7 @@ async fn assignee_changed(st: &AppState, ev: &Event) -> sqlx::Result<()> {
     if conv.status == PENDING {
         return Ok(());
     }
-    let prev_assignee = ev
-        .changed
-        .as_ref()
-        .and_then(|c| c.get("previous_assignee_id"));
+    let prev_assignee = ev.changed.as_ref().and_then(|c| c.get("previous_assignee_id"));
     if let Some(prev) = prev_assignee {
         if prev.as_i64() == Some(assignee) {
             return Ok(());
@@ -131,15 +127,7 @@ async fn assignee_changed(st: &AppState, ev: &Event) -> sqlx::Result<()> {
             return Ok(());
         }
     }
-    build(
-        st,
-        ev.account_id,
-        &conv,
-        assignee,
-        CONVERSATION_ASSIGNMENT,
-        None,
-    )
-    .await
+    build(st, ev.account_id, &conv, assignee, CONVERSATION_ASSIGNMENT, None).await
 }
 
 async fn message_created(st: &AppState, ev: &Event) -> sqlx::Result<()> {
@@ -196,15 +184,7 @@ async fn message_created(st: &AppState, ev: &Event) -> sqlx::Result<()> {
         for uid in ids {
             add_participant(db, ev.account_id, uid, conv.id).await?;
             if Some(uid) != sender {
-                build(
-                    st,
-                    ev.account_id,
-                    &conv,
-                    uid,
-                    CONVERSATION_MENTION,
-                    secondary,
-                )
-                .await?;
+                build(st, ev.account_id, &conv, uid, CONVERSATION_MENTION, secondary).await?;
             }
         }
     }
@@ -219,25 +199,16 @@ async fn message_created(st: &AppState, ev: &Event) -> sqlx::Result<()> {
             build(st, ev.account_id, &conv, a, ASSIGNED_NEW_MESSAGE, secondary).await?;
         }
     }
-    let participants: Vec<i64> = sqlx::query_scalar(
-        "SELECT user_id::bigint FROM conversation_participants WHERE conversation_id = $1::bigint",
-    )
-    .bind(conv.id)
-    .fetch_all(db)
-    .await?;
+    let participants: Vec<i64> =
+        sqlx::query_scalar("SELECT user_id::bigint FROM conversation_participants WHERE conversation_id = $1::bigint")
+            .bind(conv.id)
+            .fetch_all(db)
+            .await?;
     for uid in participants {
         if Some(uid) == sender || already_notified(db, conv.id, uid, msg_id).await? {
             continue;
         }
-        build(
-            st,
-            ev.account_id,
-            &conv,
-            uid,
-            PARTICIPATING_NEW_MESSAGE,
-            secondary,
-        )
-        .await?;
+        build(st, ev.account_id, &conv, uid, PARTICIPATING_NEW_MESSAGE, secondary).await?;
     }
     Ok(())
 }
@@ -251,12 +222,7 @@ pub(crate) fn mention_ids(text: &str, kind: &str) -> Vec<i64> {
         .collect()
 }
 
-async fn already_notified(
-    db: &PgPool,
-    conv_id: i64,
-    user_id: i64,
-    msg_id: i64,
-) -> sqlx::Result<bool> {
+async fn already_notified(db: &PgPool, conv_id: i64, user_id: i64, msg_id: i64) -> sqlx::Result<bool> {
     sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM notifications WHERE user_id = $1::bigint AND primary_actor_type = 'Conversation'
            AND primary_actor_id = $2::bigint AND secondary_actor_type = 'Message' AND secondary_actor_id = $3::bigint)",
@@ -268,12 +234,7 @@ async fn already_notified(
     .await
 }
 
-async fn add_participant(
-    db: &PgPool,
-    account_id: i64,
-    user_id: i64,
-    conv_id: i64,
-) -> sqlx::Result<()> {
+async fn add_participant(db: &PgPool, account_id: i64, user_id: i64, conv_id: i64) -> sqlx::Result<()> {
     sqlx::query(
         "INSERT INTO conversation_participants (account_id, user_id, conversation_id, created_at, updated_at)
          VALUES ($1::bigint, $2::bigint, $3::bigint, now(), now()) ON CONFLICT DO NOTHING",
@@ -310,12 +271,11 @@ async fn build(
     }
     if kind != CONVERSATION_MENTION {
         if let Some(cid) = conv.contact_id {
-            let blocked: bool =
-                sqlx::query_scalar("SELECT blocked FROM contacts WHERE id = $1::bigint")
-                    .bind(cid)
-                    .fetch_optional(db)
-                    .await?
-                    .unwrap_or(false);
+            let blocked: bool = sqlx::query_scalar("SELECT blocked FROM contacts WHERE id = $1::bigint")
+                .bind(cid)
+                .fetch_optional(db)
+                .await?
+                .unwrap_or(false);
             if blocked {
                 return Ok(());
             }
@@ -402,20 +362,7 @@ async fn email(st: &AppState, id: i64) -> anyhow::Result<()> {
     .bind(id)
     .fetch_optional(&st.db)
     .await?;
-    let Some((
-        account_id,
-        user_id,
-        kind,
-        conv_id,
-        display_id,
-        to,
-        name,
-        confirmed,
-        read,
-        flags,
-        inbox,
-        message_id,
-    )) = r
+    let Some((account_id, user_id, kind, conv_id, display_id, to, name, confirmed, read, flags, inbox, message_id)) = r
     else {
         return Ok(());
     };
@@ -424,8 +371,7 @@ async fn email(st: &AppState, id: i64) -> anyhow::Result<()> {
         return Ok(());
     }
     // assigned/participating new message: skip when the agent is online
-    if (kind == 3 || kind == 5) && crate::cable::presence_snapshot().is_online(account_id, user_id)
-    {
+    if (kind == 3 || kind == 5) && crate::cable::presence_snapshot().is_online(account_id, user_id) {
         return Ok(());
     }
     let snippet: Option<String> = match message_id {
@@ -449,11 +395,7 @@ async fn email(st: &AppState, id: i64) -> anyhow::Result<()> {
         .as_deref()
         .map(render_notification_preview)
         .filter(|s| !s.is_empty())
-        .map(|s| {
-            format!(
-                "<blockquote style=\"padding:8px 16px;border-left:5px solid #eeeeee\">{s}</blockquote>"
-            )
-        })
+        .map(|s| format!("<blockquote style=\"padding:8px 16px;border-left:5px solid #eeeeee\">{s}</blockquote>"))
         .unwrap_or_default();
     let url = format!(
         "{}/app/accounts/{account_id}/conversations/{display_id}",
@@ -474,33 +416,25 @@ async fn email(st: &AppState, id: i64) -> anyhow::Result<()> {
             ),
         ),
         2 => (
-            format!(
-                "{subject_name}, A new conversation [ID - {display_id}] has been assigned to you."
-            ),
+            format!("{subject_name}, A new conversation [ID - {display_id}] has been assigned to you."),
             format!(
                 "<p>Hi {name},</p><p>Time to save the world. A new conversation has been assigned to you</p>{quote}<p>Click {link}here</a> to get cracking.</p>"
             ),
         ),
         3 => (
-            format!(
-                "{subject_name}, New message in your assigned conversation [ID - {display_id}]."
-            ),
+            format!("{subject_name}, New message in your assigned conversation [ID - {display_id}]."),
             format!(
                 "<p>Hi {name},</p><p>You have received a new message in your assigned conversation.</p>{quote}<p>Click {link}here</a> to get cracking.</p>"
             ),
         ),
         4 => (
-            format!(
-                "{subject_name}, You have been mentioned in conversation [ID - {display_id}]"
-            ),
+            format!("{subject_name}, You have been mentioned in conversation [ID - {display_id}]"),
             format!(
                 "<p>Hi {name}, </p><p>You've been mentioned in a conversation.</p>{quote}<p>{link}View Message</a></p>"
             ),
         ),
         5 => (
-            format!(
-                "{subject_name}, New message in your participating conversation [ID - {display_id}]."
-            ),
+            format!("{subject_name}, New message in your participating conversation [ID - {display_id}]."),
             format!(
                 "<p>Hi {name},</p><p>You have received a new message in a conversation you are participating.</p>{quote}<p>Click {link}here</a> to view.</p>"
             ),
@@ -553,8 +487,7 @@ fn push_summary(
         ),
         2 => (
             format!("Conversation [ID - {display_id}] assigned to you"),
-            text.unwrap_or("A conversation has been assigned to you.")
-                .to_string(),
+            text.unwrap_or("A conversation has been assigned to you.").to_string(),
         ),
         3 => (
             format!("New message in assigned conversation [ID - {display_id}]"),
@@ -563,8 +496,7 @@ fn push_summary(
         ),
         4 => (
             format!("Mentioned in conversation [ID - {display_id}]"),
-            text.unwrap_or("You were mentioned in a conversation.")
-                .to_string(),
+            text.unwrap_or("You were mentioned in a conversation.").to_string(),
         ),
         5 => (
             format!("New message in conversation [ID - {display_id}]"),
@@ -700,12 +632,8 @@ async fn deliver_push(
         "{}/app/accounts/{account_id}/conversations/{display_id}",
         st.frontend_url.trim_end_matches('/')
     );
-    let fcm_key = std::env::var("FCM_SERVER_KEY")
-        .ok()
-        .filter(|s| !s.trim().is_empty());
-    let fcm_url = std::env::var("FCM_API_URL")
-        .ok()
-        .filter(|s| !s.trim().is_empty());
+    let fcm_key = std::env::var("FCM_SERVER_KEY").ok().filter(|s| !s.trim().is_empty());
+    let fcm_url = std::env::var("FCM_API_URL").ok().filter(|s| !s.trim().is_empty());
     let web_push_relay = std::env::var("WEB_PUSH_RELAY_URL")
         .ok()
         .filter(|s| !s.trim().is_empty());
@@ -749,11 +677,10 @@ async fn deliver_push(
                 if web_push_relay.is_none()
                     && !endpoint.is_some_and(crate::web_push::is_supported_browser_push_endpoint)
                 {
-                    let _ =
-                        sqlx::query("DELETE FROM notification_subscriptions WHERE id = $1::bigint")
-                            .bind(sub_id)
-                            .execute(&st.db)
-                            .await;
+                    let _ = sqlx::query("DELETE FROM notification_subscriptions WHERE id = $1::bigint")
+                        .bind(sub_id)
+                        .execute(&st.db)
+                        .await;
                     continue;
                 }
                 let p256dh = attrs["keys"]["p256dh"].as_str().filter(|s| !s.is_empty());
@@ -769,14 +696,7 @@ async fn deliver_push(
                         "conversation_id": display_id,
                         "notification_type": "conversation_creation",
                     });
-                    match crate::web_push::send_encrypted(
-                        ep,
-                        k,
-                        a,
-                        encrypted_payload.to_string().as_bytes(),
-                    )
-                    .await
-                    {
+                    match crate::web_push::send_encrypted(ep, k, a, encrypted_payload.to_string().as_bytes()).await {
                         Ok(r) => Some(r.status().as_u16()),
                         Err(e) => {
                             tracing::warn!(error = %e, sub_id, "encrypted web push failed");
@@ -784,13 +704,10 @@ async fn deliver_push(
                         }
                     }
                 } else {
-                    let target = web_push_relay.as_deref().or_else(|| {
-                        if allow_direct_web_push {
-                            endpoint
-                        } else {
-                            None
-                        }
-                    });
+                    let target =
+                        web_push_relay
+                            .as_deref()
+                            .or_else(|| if allow_direct_web_push { endpoint } else { None });
                     let Some(target) = target else { continue };
                     let payload = json!({
                         "title": title,
@@ -830,10 +747,7 @@ mod tests {
     #[test]
     fn parses_user_and_team_mentions() {
         assert_eq!(
-            mention_ids(
-                "hi (mention://user/12/Ann) and (mention://user/7/Bo)",
-                "user"
-            ),
+            mention_ids("hi (mention://user/12/Ann) and (mention://user/7/Bo)", "user"),
             vec![12, 7]
         );
         assert_eq!(mention_ids("(mention://team/3/Support)", "team"), vec![3]);

@@ -49,12 +49,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     let assignee_id: Option<i64> = r.try_get("assignee_id")?;
     let status: i32 = r.try_get("status")?;
     let content: String = r.try_get::<Option<String>, _>("content")?.unwrap_or_default();
-    if msg_type != 0
-        || private
-        || content.trim().is_empty()
-        || assignee_id.is_some()
-        || !matches!(status, 0 | 2)
-    {
+    if msg_type != 0 || private || content.trim().is_empty() || assignee_id.is_some() || !matches!(status, 0 | 2) {
         return Ok(());
     }
 
@@ -86,18 +81,12 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .collect::<Vec<_>>()
         .join("\n---\n");
 
-    let conv_custom_attrs: Value = r
-        .try_get::<Option<Value>, _>("conv_custom_attrs")?
-        .unwrap_or(json!({}));
-    let conv_add_attrs: Value = r
-        .try_get::<Option<Value>, _>("conv_add_attrs")?
-        .unwrap_or(json!({}));
+    let conv_custom_attrs: Value = r.try_get::<Option<Value>, _>("conv_custom_attrs")?.unwrap_or(json!({}));
+    let conv_add_attrs: Value = r.try_get::<Option<Value>, _>("conv_add_attrs")?.unwrap_or(json!({}));
     let contact_custom_attrs: Value = r
         .try_get::<Option<Value>, _>("contact_custom_attrs")?
         .unwrap_or(json!({}));
-    let contact_add_attrs: Value = r
-        .try_get::<Option<Value>, _>("contact_add_attrs")?
-        .unwrap_or(json!({}));
+    let contact_add_attrs: Value = r.try_get::<Option<Value>, _>("contact_add_attrs")?.unwrap_or(json!({}));
     let mut attr_sections = Vec::new();
     if let Some(block) = format_delimited_attributes(&contact_custom_attrs, &contact_add_attrs, &[]) {
         attr_sections.push(format!("Contact Attributes:\n{block}"));
@@ -133,9 +122,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     .map_err(|e| anyhow::anyhow!("captain llm failed: {e:?}"))?;
 
     let conv_id: i64 = r.try_get("conv_id")?;
-    let conv = reload(&st.db, conv_id)
-        .await
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let conv = reload(&st.db, conv_id).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
 
     let trimmed = reply.trim();
     if trimmed.contains("[HANDOFF]") {
@@ -155,12 +142,10 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
             .await
             .map_err(|e| anyhow::anyhow!("{e:?}"))?;
         }
-        sqlx::query(
-            "UPDATE conversations SET status = 0, status_changed_at = now(), updated_at = now() WHERE id = $1",
-        )
-        .bind(conv_id)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE conversations SET status = 0, status_changed_at = now(), updated_at = now() WHERE id = $1")
+            .bind(conv_id)
+            .execute(&st.db)
+            .await?;
         let _ = emit_conv_changed(
             st,
             conv_id,

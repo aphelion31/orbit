@@ -21,22 +21,14 @@ fn clean_hex_color(raw: Option<&str>, fallback: &'static str) -> String {
         return fallback.to_string();
     };
     let hex_part = s.strip_prefix('#').unwrap_or(s);
-    if (hex_part.len() == 6 || hex_part.len() == 3)
-        && hex_part.chars().all(|c| c.is_ascii_hexdigit())
-    {
+    if (hex_part.len() == 6 || hex_part.len() == 3) && hex_part.chars().all(|c| c.is_ascii_hexdigit()) {
         format!("#{hex_part}")
     } else {
         fallback.to_string()
     }
 }
 
-pub fn render_qr_svg(
-    url: &str,
-    size: u32,
-    fg: &str,
-    bg: &str,
-    quiet_zone: bool,
-) -> Result<String, String> {
+pub fn render_qr_svg(url: &str, size: u32, fg: &str, bg: &str, quiet_zone: bool) -> Result<String, String> {
     let qr = QrCode::new(url.as_bytes()).map_err(|e| format!("QR encode error: {e}"))?;
     let px = size.clamp(128, 1024);
     let out = qr
@@ -54,7 +46,10 @@ pub async fn get_qr(Query(q): Query<QrQuery>) -> Response {
     if target.is_empty() || target.len() > 2048 || !crate::core::is_safe_redirect_url(target) {
         return (
             StatusCode::BAD_REQUEST,
-            [(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))],
+            [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            )],
             "Invalid url query parameter",
         )
             .into_response();
@@ -77,10 +72,7 @@ pub async fn get_qr(Query(q): Query<QrQuery>) -> Response {
                     header::CONTENT_TYPE,
                     HeaderValue::from_static("image/svg+xml; charset=utf-8"),
                 ),
-                (
-                    header::CACHE_CONTROL,
-                    HeaderValue::from_static("public, max-age=86400"),
-                ),
+                (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400")),
             ],
             svg_doc,
         )

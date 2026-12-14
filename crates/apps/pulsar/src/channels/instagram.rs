@@ -16,9 +16,7 @@ use sha2_compat::Sha256;
 use std::collections::HashMap;
 
 use crate::{
-    channels::facebook::{
-        find_or_create_social_contact, find_or_create_social_conversation, graph_base,
-    },
+    channels::facebook::{find_or_create_social_contact, find_or_create_social_conversation, graph_base},
     common::{ApiError, ApiResult, AppState, CurrentUser, require_account},
     conversations::insert_message,
     events::Event,
@@ -49,11 +47,7 @@ static PENDING_IG: std::sync::LazyLock<
     std::sync::Mutex<std::collections::HashMap<String, (i64, String, i64, Vec<PendingIgAccount>)>>,
 > = std::sync::LazyLock::new(Default::default);
 
-fn store_pending_connection(
-    account_id: i64,
-    return_to: String,
-    accounts: Vec<PendingIgAccount>,
-) -> String {
+fn store_pending_connection(account_id: i64, return_to: String, accounts: Vec<PendingIgAccount>) -> String {
     use rand::RngCore;
     let mut raw = [0u8; 32];
     rand::rngs::OsRng.fill_bytes(&mut raw);
@@ -67,10 +61,7 @@ fn store_pending_connection(
     token
 }
 
-fn load_pending_connection(
-    account_id: i64,
-    token: &str,
-) -> Result<(String, Vec<PendingIgAccount>), ApiError> {
+fn load_pending_connection(account_id: i64, token: &str) -> Result<(String, Vec<PendingIgAccount>), ApiError> {
     if token.len() != 64 || !token.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -98,9 +89,7 @@ async fn connections_accounts(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let token = body["connection_token"].as_str().unwrap_or_default();
     let (_ret, accounts) = load_pending_connection(account_id, token)?;
     let list: Vec<Value> = accounts
@@ -116,9 +105,7 @@ async fn connections_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let token = body["connection_token"].as_str().unwrap_or_default();
     let ig_id = body["instagram_id"]
         .as_str()
@@ -131,12 +118,11 @@ async fn connections_create(
         .ok_or_else(|| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Invalid Instagram account".into()))?;
 
     let mut tx = st.db.begin().await?;
-    let existing: Option<(i64, i64)> = sqlx::query_as(
-        "SELECT id::bigint, account_id::bigint FROM channel_instagram WHERE instagram_id = $1 LIMIT 1",
-    )
-    .bind(&acct.instagram_id)
-    .fetch_optional(&mut *tx)
-    .await?;
+    let existing: Option<(i64, i64)> =
+        sqlx::query_as("SELECT id::bigint, account_id::bigint FROM channel_instagram WHERE instagram_id = $1 LIMIT 1")
+            .bind(&acct.instagram_id)
+            .fetch_optional(&mut *tx)
+            .await?;
 
     let inbox_id: i64 = if let Some((cid, owner_aid)) = existing {
         if owner_aid != account_id {
@@ -225,9 +211,7 @@ async fn authorization(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let app_id = std::env::var("INSTAGRAM_APP_ID").unwrap_or_default();
     let base = st.frontend_url.trim_end_matches('/');
     let redirect_uri = format!("{base}/instagram/callback");
@@ -245,10 +229,7 @@ async fn authorization(
     Ok(Json(json!({ "success": true, "url": url })))
 }
 
-async fn callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some((account_id, return_to)) = q.get("state").and_then(|s| verify_oauth_state(s)) else {
         return Redirect::temporary(&format!("{base}/master/auth/login")).into_response();
@@ -286,10 +267,7 @@ async fn callback(
 
     let Ok(resp) = reqwest::Client::new()
         .post(&token_url)
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(form_body)
         .send()
         .await
@@ -316,17 +294,12 @@ async fn callback(
 
     let me_resp = reqwest::Client::new()
         .get(format!("{}/me", ig_api_base()))
-        .query(&[
-            ("fields", "user_id,username,name"),
-            ("access_token", access_token),
-        ])
+        .query(&[("fields", "user_id,username,name"), ("access_token", access_token)])
         .send()
         .await
         .ok();
     let me_json: Value = match me_resp {
-        Some(r) => {
-            serde_json::from_slice(&r.bytes().await.unwrap_or_default()).unwrap_or(Value::Null)
-        }
+        Some(r) => serde_json::from_slice(&r.bytes().await.unwrap_or_default()).unwrap_or(Value::Null),
         None => Value::Null,
     };
     let username = me_json["username"]
@@ -376,10 +349,8 @@ async fn callback(
         .bind(account_id as i32)
         .execute(&st.db)
         .await;
-        return Redirect::temporary(&format!(
-            "{base}/app/accounts/{account_id}/settings/inboxes/{iid}"
-        ))
-        .into_response();
+        return Redirect::temporary(&format!("{base}/app/accounts/{account_id}/settings/inboxes/{iid}"))
+            .into_response();
     }
 
     let channel_id: Result<i64, _> = sqlx::query_scalar(
@@ -411,10 +382,8 @@ async fn callback(
 
     st.hub.invalidate_cache(account_id, "inbox");
     if return_to == "onboarding" {
-        return Redirect::temporary(&format!(
-            "{base}/app/accounts/{account_id}/onboarding/inbox-setup"
-        ))
-        .into_response();
+        return Redirect::temporary(&format!("{base}/app/accounts/{account_id}/onboarding/inbox-setup"))
+            .into_response();
     }
     Redirect::temporary(&format!(
         "{base}/app/accounts/{account_id}/settings/inboxes/new/{inbox_id}/agents"
@@ -426,10 +395,7 @@ fn verify_ig_sig(secret: &str, sig_header: &str, body: &[u8]) -> bool {
     if secret.is_empty() {
         return false;
     }
-    let Some(sig) = sig_header
-        .strip_prefix("sha256=")
-        .and_then(|s| hex::decode(s).ok())
-    else {
+    let Some(sig) = sig_header.strip_prefix("sha256=").and_then(|s| hex::decode(s).ok()) else {
         return false;
     };
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
@@ -446,11 +412,7 @@ async fn verify_webhook(Query(q): Query<HashMap<String, String>>) -> Response {
     let expected = std::env::var("IG_VERIFY_TOKEN")
         .ok()
         .filter(|s| !s.is_empty())
-        .or_else(|| {
-            std::env::var("INSTAGRAM_VERIFY_TOKEN")
-                .ok()
-                .filter(|s| !s.is_empty())
-        })
+        .or_else(|| std::env::var("INSTAGRAM_VERIFY_TOKEN").ok().filter(|s| !s.is_empty()))
         .or_else(|| std::env::var("FB_VERIFY_TOKEN").ok())
         .unwrap_or_default();
     if mode == Some("subscribe") && !expected.is_empty() && token == Some(expected.as_str()) {
@@ -519,13 +481,12 @@ async fn process_ig_entries(st: &AppState, payload: &Value) -> Result<(), ApiErr
             let Some(mid) = msg["mid"].as_str().filter(|s| !s.is_empty()) else {
                 continue;
             };
-            let dup: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)",
-            )
-            .bind(inbox_id as i32)
-            .bind(mid)
-            .fetch_one(&st.db)
-            .await?;
+            let dup: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)")
+                    .bind(inbox_id as i32)
+                    .bind(mid)
+                    .fetch_one(&st.db)
+                    .await?;
             if dup {
                 continue;
             }
@@ -546,29 +507,11 @@ async fn process_ig_entries(st: &AppState, payload: &Value) -> Result<(), ApiErr
                 &format!("Instagram User {ig_sid}"),
             )
             .await?;
-            let conv = find_or_create_social_conversation(
-                &st.db,
-                account_id,
-                inbox_id,
-                contact_id,
-                ci_id,
-                lock_single,
-            )
-            .await?;
+            let conv = find_or_create_social_conversation(&st.db, account_id, inbox_id, contact_id, ci_id, lock_single)
+                .await?;
             let msg_type = if is_echo { 1 } else { 0 };
             let sender = (!is_echo).then_some(("Contact", contact_id));
-            insert_message(
-                st,
-                &conv,
-                sender,
-                content,
-                msg_type,
-                false,
-                0,
-                json!({}),
-                Some(mid),
-            )
-            .await?;
+            insert_message(st, &conv, sender, content, msg_type, false, 0, json!({}), Some(mid)).await?;
         }
     }
     Ok(())
@@ -618,27 +561,19 @@ async fn send_outbound(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     let bytes = resp.bytes().await.unwrap_or_default();
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if !status.is_success() {
-        sqlx::query(
-            "UPDATE messages SET status = 3, external_error = $2, updated_at = now() WHERE id = $1",
-        )
-        .bind(msg_id)
-        .bind(
-            v["error"]["message"]
-                .as_str()
-                .unwrap_or("Instagram send failed"),
-        )
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE messages SET status = 3, external_error = $2, updated_at = now() WHERE id = $1")
+            .bind(msg_id)
+            .bind(v["error"]["message"].as_str().unwrap_or("Instagram send failed"))
+            .execute(&st.db)
+            .await?;
         return Ok(());
     }
     if let Some(mid) = v["message_id"].as_str() {
-        sqlx::query(
-            "UPDATE messages SET source_id = $2, status = 1, updated_at = now() WHERE id = $1",
-        )
-        .bind(msg_id)
-        .bind(mid)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE messages SET source_id = $2, status = 1, updated_at = now() WHERE id = $1")
+            .bind(msg_id)
+            .bind(mid)
+            .execute(&st.db)
+            .await?;
     }
     Ok(())
 }

@@ -165,7 +165,8 @@ async fn auto_resolve(st: &AppState) -> anyhow::Result<()> {
                 .bind(id)
                 .execute(&st.db)
                 .await?;
-            let content_attributes = json!({ "activity": { "type": "conversation_status_changed", "status": "resolved" } });
+            let content_attributes =
+                json!({ "activity": { "type": "conversation_status_changed", "status": "resolved" } });
             conversations::insert_message(
                 st,
                 &c,
@@ -215,19 +216,16 @@ pub async fn dispatch_scheduled_campaigns(st: &AppState) -> anyhow::Result<()> {
         let inbox_id: i64 = row.try_get("inbox_id")?;
         let sender_id: Option<i64> = row.try_get("sender_id")?;
         let message: String = row.try_get("message")?;
-        let audience: Value = row
-            .try_get::<Option<Value>, _>("audience")?
-            .unwrap_or(json!([]));
+        let audience: Value = row.try_get::<Option<Value>, _>("audience")?.unwrap_or(json!([]));
         let template_params: Option<Value> = row.try_get("template_params")?;
 
-        let channel_type: String = sqlx::query_scalar(
-            "SELECT channel_type FROM inboxes WHERE id = $1 AND account_id = $2",
-        )
-        .bind(inbox_id)
-        .bind(account_id)
-        .fetch_optional(&st.db)
-        .await?
-        .unwrap_or_default();
+        let channel_type: String =
+            sqlx::query_scalar("SELECT channel_type FROM inboxes WHERE id = $1 AND account_id = $2")
+                .bind(inbox_id)
+                .bind(account_id)
+                .fetch_optional(&st.db)
+                .await?
+                .unwrap_or_default();
 
         if crate::channels::whatsapp_web::is_wa_web_inbox(&st.db, inbox_id)
             .await
@@ -251,12 +249,7 @@ pub async fn dispatch_scheduled_campaigns(st: &AppState) -> anyhow::Result<()> {
             .as_array()
             .into_iter()
             .flatten()
-            .filter(|a| {
-                a["type"]
-                    .as_str()
-                    .unwrap_or("Label")
-                    .eq_ignore_ascii_case("label")
-            })
+            .filter(|a| a["type"].as_str().unwrap_or("Label").eq_ignore_ascii_case("label"))
             .filter_map(|a| a["id"].as_i64())
             .collect();
 
@@ -309,15 +302,17 @@ pub async fn dispatch_scheduled_campaigns(st: &AppState) -> anyhow::Result<()> {
             .await?;
             let ci_id = match ci_id {
                 Some(id) => id,
-                None => sqlx::query_scalar(
-                    "INSERT INTO contact_inboxes (contact_id, inbox_id, source_id, created_at, updated_at)
+                None => {
+                    sqlx::query_scalar(
+                        "INSERT INTO contact_inboxes (contact_id, inbox_id, source_id, created_at, updated_at)
                      VALUES ($1, $2, $3, now(), now()) RETURNING id::bigint",
-                )
-                .bind(contact_id)
-                .bind(inbox_id)
-                .bind(&source_id)
-                .fetch_one(&st.db)
-                .await?,
+                    )
+                    .bind(contact_id)
+                    .bind(inbox_id)
+                    .bind(&source_id)
+                    .fetch_one(&st.db)
+                    .await?
+                }
             };
             let conv = crate::channels::facebook::find_or_create_social_conversation(
                 &st.db, account_id, inbox_id, contact_id, ci_id, false,
@@ -327,23 +322,12 @@ pub async fn dispatch_scheduled_campaigns(st: &AppState) -> anyhow::Result<()> {
 
             let mut content_attrs = json!({});
             if let Some(tp) = template_params.as_ref().filter(|v| v.is_object()) {
-                content_attrs[conversations::EXTRA_ADDITIONAL_ATTRS_KEY] =
-                    json!({ "template_params": tp });
+                content_attrs[conversations::EXTRA_ADDITIONAL_ATTRS_KEY] = json!({ "template_params": tp });
             }
             let sender = sender_id.map(|sid| ("User", sid));
-            let sent = conversations::insert_message(
-                st,
-                &conv,
-                sender,
-                &message,
-                1,
-                false,
-                0,
-                content_attrs,
-                None,
-            )
-            .await
-            .is_ok();
+            let sent = conversations::insert_message(st, &conv, sender, &message, 1, false, 0, content_attrs, None)
+                .await
+                .is_ok();
             let status_code = if sent { 0 } else { 3 };
             sqlx::query(
                 "INSERT INTO campaign_recipients
@@ -362,12 +346,10 @@ pub async fn dispatch_scheduled_campaigns(st: &AppState) -> anyhow::Result<()> {
             .await?;
         }
 
-        sqlx::query(
-            "UPDATE campaigns SET campaign_status = 1, completed_at = now(), updated_at = now() WHERE id = $1",
-        )
-        .bind(campaign_id)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE campaigns SET campaign_status = 1, completed_at = now(), updated_at = now() WHERE id = $1")
+            .bind(campaign_id)
+            .execute(&st.db)
+            .await?;
     }
     Ok(())
 }

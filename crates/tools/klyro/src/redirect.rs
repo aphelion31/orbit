@@ -16,10 +16,10 @@ use crate::{
     cache::{CachedDomain, CachedLink},
     config::normalize_domain_host,
     core::{
-        TestVariant, construct_url_with_utm, extract_query_map, extract_referer_domain,
-        html_escape, is_reserved_key_global, is_safe_redirect_url, is_unsupported_key,
-        merge_incoming_query_params, normalize_lookup_key, parse_user_agent, pick_geo_target,
-        resolve_ab_test_url, sanitize_utm_fields, verify_password,
+        TestVariant, construct_url_with_utm, extract_query_map, extract_referer_domain, html_escape,
+        is_reserved_key_global, is_safe_redirect_url, is_unsupported_key, merge_incoming_query_params,
+        normalize_lookup_key, parse_user_agent, pick_geo_target, resolve_ab_test_url, sanitize_utm_fields,
+        verify_password,
     },
     geo::{connect_ip_from_extensions, extract_client_ip, hash_visitor_ip, lookup_geo},
     webhooks,
@@ -42,8 +42,7 @@ pub async fn handle_short_domain_request(st: KlyroState, req: Request) -> Respon
     let raw_path = req.uri().path().to_string();
     let method = req.method().clone();
     if method == Method::GET && raw_path == "/health" {
-        return axum::Json(json!({ "status": "ok", "service": "klyro", "version": crate::VERSION }))
-            .into_response();
+        return axum::Json(json!({ "status": "ok", "service": "klyro", "version": crate::VERSION })).into_response();
     }
     serve_redirect(&st, &host, &raw_path, req).await
 }
@@ -66,7 +65,10 @@ async fn serve_redirect(st: &KlyroState, domain: &str, raw_path: &str, req: Requ
     if key == "robots.txt" {
         return (
             StatusCode::OK,
-            [(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"))],
+            [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/plain; charset=utf-8"),
+            )],
             "User-agent: *\nDisallow:\n",
         )
             .into_response();
@@ -75,7 +77,10 @@ async fn serve_redirect(st: &KlyroState, domain: &str, raw_path: &str, req: Requ
         return (
             StatusCode::OK,
             [
-                (header::CONTENT_TYPE, HeaderValue::from_static("image/svg+xml; charset=utf-8")),
+                (
+                    header::CONTENT_TYPE,
+                    HeaderValue::from_static("image/svg+xml; charset=utf-8"),
+                ),
                 (header::CACHE_CONTROL, HeaderValue::from_static("public, max-age=86400")),
             ],
             include_str!("../../../../web/tools/klyro-mark.svg"),
@@ -150,17 +155,13 @@ async fn serve_redirect(st: &KlyroState, domain: &str, raw_path: &str, req: Requ
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("");
             let submitted = if ct.contains("application/json") {
-                serde_json::from_slice::<UnlockForm>(&bytes)
-                    .ok()
-                    .map(|f| f.password)
+                serde_json::from_slice::<UnlockForm>(&bytes).ok().map(|f| f.password)
             } else {
                 url::form_urlencoded::parse(&bytes)
                     .find(|(k, _)| k == "password")
                     .map(|(_, v)| v.into_owned())
             };
-            let ok = submitted
-                .as_deref()
-                .is_some_and(|pw| verify_password(pw, pw_hash));
+            let ok = submitted.as_deref().is_some_and(|pw| verify_password(pw, pw_hash));
             if !ok {
                 return render_password_prompt(&link, Some("Kata sandi tidak sesuai."));
             }
@@ -200,21 +201,16 @@ async fn serve_redirect(st: &KlyroState, domain: &str, raw_path: &str, req: Requ
         && let Some(geo_map) = link.geo_map.as_ref().filter(|m| !m.is_empty())
     {
         pre_geo = lookup_geo(&st.veyra, client_ip.as_deref(), 150).await;
-        if let Some(geo_target) = pick_geo_target(
-            Some(geo_map),
-            pre_geo.as_ref().and_then(|g| g.country_code.as_deref()),
-        ) {
+        if let Some(geo_target) =
+            pick_geo_target(Some(geo_map), pre_geo.as_ref().and_then(|g| g.country_code.as_deref()))
+        {
             base_target = geo_target;
         }
     }
 
     if base_target == link.url
         && !link.test_variants.is_empty()
-        && let Some(ab_target) = resolve_ab_test_url(
-            &link.test_variants,
-            link.test_completed,
-            rand::random::<f64>(),
-        )
+        && let Some(ab_target) = resolve_ab_test_url(&link.test_variants, link.test_completed, rand::random::<f64>())
     {
         base_target = ab_target;
     }
@@ -231,9 +227,8 @@ async fn serve_redirect(st: &KlyroState, domain: &str, raw_path: &str, req: Requ
     }
 
     let query_map = extract_query_map(query.as_deref());
-    let skip_track = query_map.contains_key("klyro-no-track")
-        || query_map.contains_key("dub-no-track")
-        || method == Method::HEAD;
+    let skip_track =
+        query_map.contains_key("klyro-no-track") || query_map.contains_key("dub-no-track") || method == Method::HEAD;
 
     if !skip_track {
         spawn_record_click(
@@ -651,7 +646,10 @@ fn render_inspect_page(link: &CachedLink) -> Response {
         .map(html_escape)
         .unwrap_or_else(|| "Pratinjau tujuan aman sebelum dialihkan oleh Klyro.".to_string());
     let stats_line = if link.public_stats {
-        format!(r#"<div class="stat">Total klik tercatat: <strong>{}</strong></div>"#, link.clicks)
+        format!(
+            r#"<div class="stat">Total klik tercatat: <strong>{}</strong></div>"#,
+            link.clicks
+        )
     } else {
         String::new()
     };
@@ -703,9 +701,7 @@ fn render_og_proxy_page(link: &CachedLink) -> Response {
         .filter(|u| is_safe_redirect_url(u))
         .map(|u| {
             let esc = html_escape(u);
-            format!(
-                r#"<meta property="og:image" content="{esc}" /><meta name="twitter:image" content="{esc}" />"#
-            )
+            format!(r#"<meta property="og:image" content="{esc}" /><meta name="twitter:image" content="{esc}" />"#)
         })
         .unwrap_or_default();
 

@@ -32,10 +32,7 @@ pub fn account_routes() -> Router<AppState> {
         .route("/monitors", get(index).post(create))
         .route("/monitors/preview", post(preview))
         .route("/monitors/preview/{token}", get(preview_status))
-        .route(
-            "/monitors/{id}",
-            get(show).patch(update).put(update).delete(destroy),
-        )
+        .route("/monitors/{id}", get(show).patch(update).put(update).delete(destroy))
         .route("/monitors/{id}/timeseries", get(timeseries))
         .route("/monitors/{id}/conversations", get(conversations))
         .route("/monitors/{id}/retry_evaluations", post(retry_evaluations))
@@ -193,11 +190,7 @@ async fn index(
     })))
 }
 
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn show(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     Ok(Json(monitor_json(&st.db, account_id, id).await?))
 }
@@ -207,9 +200,7 @@ async fn evaluate_conversation_text(condition: &str, text: &str) -> bool {
     let text_lower = text.to_ascii_lowercase();
     cond_lower
         .split(|c: char| !c.is_alphanumeric())
-        .filter(|w| {
-            w.len() >= 3 && !matches!(*w, "and" | "the" | "with" | "for" | "that" | "are" | "when")
-        })
+        .filter(|w| w.len() >= 3 && !matches!(*w, "and" | "the" | "with" | "for" | "that" | "are" | "when"))
         .any(|kw| text_lower.contains(kw))
 }
 
@@ -219,9 +210,7 @@ async fn create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let active_count: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM conversation_monitors WHERE account_id = $1 AND deleted_at IS NULL AND paused_at IS NULL",
     )
@@ -284,10 +273,7 @@ async fn create(
         .await;
     }
 
-    Ok((
-        StatusCode::CREATED,
-        Json(monitor_json(&st.db, account_id, id).await?),
-    ))
+    Ok((StatusCode::CREATED, Json(monitor_json(&st.db, account_id, id).await?)))
 }
 
 async fn update(
@@ -296,18 +282,14 @@ async fn update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let cur = monitor_json(&st.db, account_id, id).await?;
 
     let name = sopt(&body, "name").unwrap_or_else(|| cur["name"].as_str().unwrap_or("").into());
-    let condition =
-        sopt(&body, "condition").unwrap_or_else(|| cur["condition"].as_str().unwrap_or("").into());
-    let icon =
-        sopt(&body, "icon").unwrap_or_else(|| cur["icon"].as_str().unwrap_or("chat-3-line").into());
-    let icon_color = sopt(&body, "icon_color")
-        .unwrap_or_else(|| cur["icon_color"].as_str().unwrap_or("#3B82F6").into());
+    let condition = sopt(&body, "condition").unwrap_or_else(|| cur["condition"].as_str().unwrap_or("").into());
+    let icon = sopt(&body, "icon").unwrap_or_else(|| cur["icon"].as_str().unwrap_or("chat-3-line").into());
+    let icon_color =
+        sopt(&body, "icon_color").unwrap_or_else(|| cur["icon_color"].as_str().unwrap_or("#3B82F6").into());
     let slack_channel_id = if body.get("slack_channel_id").is_some() {
         sopt(&body, "slack_channel_id")
     } else {
@@ -344,9 +326,7 @@ async fn destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query(
         "UPDATE conversation_monitors SET deleted_at = now(), updated_at = now()
          WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL",
@@ -368,9 +348,7 @@ async fn preview(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let condition = sopt(&body, "condition").ok_or_else(|| ApiError::bad("invalid_parameters"))?;
     let convs = sqlx::query(
         "SELECT c.id::bigint AS id, c.display_id::bigint AS display_id, c.status,
@@ -422,9 +400,7 @@ async fn preview_status(
     user: CurrentUser,
     Path((account_id, token)): Path<(i64, String)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let cached = preview_cache()
         .lock()
         .ok()
@@ -547,9 +523,7 @@ async fn retry_evaluations(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let m = monitor_json(&st.db, account_id, id).await?;
     if !m["paused_at"].is_null() {
         return Err(ApiError::bad("monitor_paused"));
@@ -570,9 +544,7 @@ async fn resume(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let _mode = body["mode"].as_str().unwrap_or("continue");
     let n = sqlx::query(
         "UPDATE conversation_monitors SET paused_at = NULL, resumed_at = now(), updated_at = now()

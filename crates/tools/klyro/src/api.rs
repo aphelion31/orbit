@@ -17,8 +17,8 @@ use crate::{
     KlyroActor, KlyroState, analytics,
     config::normalize_domain_host,
     core::{
-        TestVariant, generate_nanoid, hash_password, is_reserved_key_global, is_safe_redirect_url,
-        is_unsupported_key, is_valid_key, normalize_destination_url,
+        TestVariant, generate_nanoid, hash_password, is_reserved_key_global, is_safe_redirect_url, is_unsupported_key,
+        is_valid_key, normalize_destination_url,
     },
     hash_api_token, meta, qr, redirect, refresh_domain_cache, verify_api_key, webhooks,
 };
@@ -107,28 +107,19 @@ pub fn router(st: KlyroState) -> Router {
         .route("/links/bulk-action", post(bulk_link_action))
         .route("/links/export", get(export_links_csv))
         .route("/links/exists", get(check_link_exists))
-        .route(
-            "/links/{id}",
-            get(get_link).patch(update_link).delete(delete_link),
-        )
+        .route("/links/{id}", get(get_link).patch(update_link).delete(delete_link))
         .route("/analytics/summary", get(analytics::get_summary))
         .route("/analytics/timeseries", get(analytics::get_timeseries))
         .route("/analytics/breakdown", get(analytics::get_breakdown))
         .route("/analytics/events", get(analytics::get_events))
         .route("/domains", get(list_domains).post(create_domain))
-        .route(
-            "/domains/{id}",
-            patch(update_domain).delete(delete_domain),
-        )
+        .route("/domains/{id}", patch(update_domain).delete(delete_domain))
         .route("/domains/{id}/verify", post(verify_domain))
         .route("/folders", get(list_folders).post(create_folder))
         .route("/folders/{id}", patch(update_folder).delete(delete_folder))
         .route("/tags", get(list_tags).post(create_tag))
         .route("/tags/{id}", patch(update_tag).delete(delete_tag))
-        .route(
-            "/utm-templates",
-            get(list_utm_templates).post(create_utm_template),
-        )
+        .route("/utm-templates", get(list_utm_templates).post(create_utm_template))
         .route(
             "/utm-templates/{id}",
             patch(update_utm_template).delete(delete_utm_template),
@@ -144,18 +135,20 @@ pub fn router(st: KlyroState) -> Router {
     let klyro_router = Router::new()
         .route("/health", get(health))
         .route("/klyro-mark.svg", get(klyro_mark_svg))
+        .route("/public/stats/{domain}/{key}", get(analytics::get_public_stats))
         .route(
-            "/public/stats/{domain}/{key}",
-            get(analytics::get_public_stats),
+            "/s",
+            axum::routing::any(|State(st): State<KlyroState>, req| async move {
+                redirect::handle_fallback_redirect(State(st), "/".to_string(), req).await
+            }),
         )
-        .route("/s", axum::routing::any(|State(st): State<KlyroState>, req| async move {
-            redirect::handle_fallback_redirect(State(st), "/".to_string(), req).await
-        }))
         .route(
             "/s/{*key}",
-            axum::routing::any(|State(st): State<KlyroState>, Path(key): Path<String>, req| async move {
-                redirect::handle_fallback_redirect(State(st), key, req).await
-            }),
+            axum::routing::any(
+                |State(st): State<KlyroState>, Path(key): Path<String>, req| async move {
+                    redirect::handle_fallback_redirect(State(st), key, req).await
+                },
+            ),
         )
         .nest("/api/v1", api_routes)
         .route_service("/", ServeFile::new(&index_html))
@@ -164,10 +157,7 @@ pub fn router(st: KlyroState) -> Router {
         .with_state(st);
 
     Router::new()
-        .route(
-            "/tools/klyro",
-            get(|| async { Redirect::to("/tools/klyro/") }),
-        )
+        .route("/tools/klyro", get(|| async { Redirect::to("/tools/klyro/") }))
         .nest("/tools/klyro/", klyro_router)
 }
 
@@ -312,11 +302,7 @@ async fn list_links(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| format!("%{s}%"));
-    let domain = q
-        .domain
-        .as_deref()
-        .map(normalize_domain_host)
-        .filter(|d| !d.is_empty());
+    let domain = q.domain.as_deref().map(normalize_domain_host).filter(|d| !d.is_empty());
     let archived = q.archived.unwrap_or(false);
     let sort_mode = match q.sort.as_deref() {
         Some("clicks") => "clicks",
@@ -428,14 +414,13 @@ async fn check_link_exists(
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| st.cfg.default_domain.clone());
     let key = normalize_new_key(&st, &domain, q.key.trim()).await?;
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM klyro_links WHERE lower(domain) = lower($1) AND key = $2)",
-    )
-    .bind(&domain)
-    .bind(&key)
-    .fetch_one(&st.db)
-    .await
-    .map_err(ApiError::db)?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM klyro_links WHERE lower(domain) = lower($1) AND key = $2)")
+            .bind(&domain)
+            .bind(&key)
+            .fetch_one(&st.db)
+            .await
+            .map_err(ApiError::db)?;
     Ok(Json(json!({ "exists": exists, "domain": domain, "key": key })).into_response())
 }
 
@@ -476,11 +461,7 @@ async fn bulk_create_links(
     .into_response())
 }
 
-async fn insert_one_link(
-    st: &KlyroState,
-    owner_email: &str,
-    body: UpsertLinkBody,
-) -> Result<Value, ApiError> {
+async fn insert_one_link(st: &KlyroState, owner_email: &str, body: UpsertLinkBody) -> Result<Value, ApiError> {
     let raw_url = body
         .url
         .as_deref()
@@ -495,13 +476,12 @@ async fn insert_one_link(
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| st.cfg.default_domain.clone());
 
-    let domain_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM klyro_domains WHERE lower(slug) = lower($1) LIMIT 1",
-    )
-    .bind(&domain)
-    .fetch_optional(&st.db)
-    .await
-    .map_err(ApiError::db)?;
+    let domain_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM klyro_domains WHERE lower(slug) = lower($1) LIMIT 1")
+            .bind(&domain)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(ApiError::db)?;
 
     let key = match body.key.as_deref().map(str::trim).filter(|k| !k.is_empty()) {
         Some(custom) => normalize_new_key(st, &domain, custom).await?,
@@ -614,8 +594,7 @@ async fn update_link(
     let old_key: String = existing.get("key");
 
     let url = match body.url.as_deref() {
-        Some(u) => normalize_destination_url(u)
-            .ok_or_else(|| ApiError::bad("Invalid or unsafe destination URL"))?,
+        Some(u) => normalize_destination_url(u).ok_or_else(|| ApiError::bad("Invalid or unsafe destination URL"))?,
         None => existing.get("url"),
     };
     let domain = match body.domain.as_deref() {
@@ -629,23 +608,22 @@ async fn update_link(
         Some(k) if !k.is_empty() => normalize_new_key(&st, &domain, k).await?,
         _ => old_key.clone(),
     };
-    let domain_id: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM klyro_domains WHERE lower(slug) = lower($1) LIMIT 1",
-    )
-    .bind(&domain)
-    .fetch_optional(&st.db)
-    .await
-    .map_err(ApiError::db)?;
+    let domain_id: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM klyro_domains WHERE lower(slug) = lower($1) LIMIT 1")
+            .bind(&domain)
+            .fetch_optional(&st.db)
+            .await
+            .map_err(ApiError::db)?;
 
     let password_hash: Option<String> = match body.password {
-        Some(Some(pw)) if !pw.trim().is_empty() => {
-            Some(hash_password(pw.trim()).map_err(ApiError::bad)?)
-        }
+        Some(Some(pw)) if !pw.trim().is_empty() => Some(hash_password(pw.trim()).map_err(ApiError::bad)?),
         Some(Some(_)) | Some(None) => None,
         None => existing.get("password_hash"),
     };
     let disabled_at: Option<DateTime<Utc>> = match body.disabled {
-        Some(true) => existing.get::<Option<DateTime<Utc>>, _>("disabled_at").or_else(|| Some(Utc::now())),
+        Some(true) => existing
+            .get::<Option<DateTime<Utc>>, _>("disabled_at")
+            .or_else(|| Some(Utc::now())),
         Some(false) => None,
         None => existing.get("disabled_at"),
     };
@@ -689,33 +667,78 @@ async fn update_link(
     .bind(&domain)
     .bind(&key)
     .bind(&url)
-    .bind(match body.title { Some(v) => clean_opt(v), None => existing.get("title") })
-    .bind(match body.description { Some(v) => clean_opt(v), None => existing.get("description") })
-    .bind(match body.image { Some(u) => validate_optional_url(u)?, None => existing.get("image") })
-    .bind(match body.video { Some(u) => validate_optional_url(u)?, None => existing.get("video") })
+    .bind(match body.title {
+        Some(v) => clean_opt(v),
+        None => existing.get("title"),
+    })
+    .bind(match body.description {
+        Some(v) => clean_opt(v),
+        None => existing.get("description"),
+    })
+    .bind(match body.image {
+        Some(u) => validate_optional_url(u)?,
+        None => existing.get("image"),
+    })
+    .bind(match body.video {
+        Some(u) => validate_optional_url(u)?,
+        None => existing.get("video"),
+    })
     .bind(body.proxy.unwrap_or_else(|| existing.get("proxy")))
     .bind(body.rewrite.unwrap_or_else(|| existing.get("rewrite")))
     .bind(body.do_index.unwrap_or_else(|| existing.get("do_index")))
     .bind(body.archived.unwrap_or_else(|| existing.get("archived")))
     .bind(disabled_at)
-    .bind(match body.expires_at { Some(v) => v, None => existing.get("expires_at") })
+    .bind(match body.expires_at {
+        Some(v) => v,
+        None => existing.get("expires_at"),
+    })
     .bind(expired_url)
     .bind(password_hash)
     .bind(ios_url)
     .bind(android_url)
     .bind(geo_json)
     .bind(test_variants)
-    .bind(match body.test_completed_at { Some(v) => v, None => existing.get("test_completed_at") })
-    .bind(match body.utm_source { Some(v) => clean_opt(v), None => existing.get("utm_source") })
-    .bind(match body.utm_medium { Some(v) => clean_opt(v), None => existing.get("utm_medium") })
-    .bind(match body.utm_campaign { Some(v) => clean_opt(v), None => existing.get("utm_campaign") })
-    .bind(match body.utm_term { Some(v) => clean_opt(v), None => existing.get("utm_term") })
-    .bind(match body.utm_content { Some(v) => clean_opt(v), None => existing.get("utm_content") })
-    .bind(match body.utm_ref { Some(v) => clean_opt(v), None => existing.get("utm_ref") })
-    .bind(match body.comments { Some(v) => clean_opt(v), None => existing.get("comments") })
+    .bind(match body.test_completed_at {
+        Some(v) => v,
+        None => existing.get("test_completed_at"),
+    })
+    .bind(match body.utm_source {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_source"),
+    })
+    .bind(match body.utm_medium {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_medium"),
+    })
+    .bind(match body.utm_campaign {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_campaign"),
+    })
+    .bind(match body.utm_term {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_term"),
+    })
+    .bind(match body.utm_content {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_content"),
+    })
+    .bind(match body.utm_ref {
+        Some(v) => clean_opt(v),
+        None => existing.get("utm_ref"),
+    })
+    .bind(match body.comments {
+        Some(v) => clean_opt(v),
+        None => existing.get("comments"),
+    })
     .bind(body.public_stats.unwrap_or_else(|| existing.get("public_stats")))
-    .bind(match body.external_id { Some(v) => clean_opt(v), None => existing.get("external_id") })
-    .bind(match body.folder_id { Some(v) => v, None => existing.get("folder_id") })
+    .bind(match body.external_id {
+        Some(v) => clean_opt(v),
+        None => existing.get("external_id"),
+    })
+    .bind(match body.folder_id {
+        Some(v) => v,
+        None => existing.get("folder_id"),
+    })
     .fetch_one(&st.db)
     .await
     .map_err(|e| {
@@ -774,39 +797,31 @@ async fn bulk_link_action(
         return Err(ApiError::bad("No link ids provided"));
     }
     let affected = match body.action.as_str() {
-        "archive" => {
-            sqlx::query("UPDATE klyro_links SET archived = TRUE, updated_at = now() WHERE id = ANY($1)")
-                .bind(&body.ids)
-                .execute(&st.db)
-                .await
-                .map_err(ApiError::db)?
-                .rows_affected()
-        }
-        "unarchive" => {
-            sqlx::query("UPDATE klyro_links SET archived = FALSE, updated_at = now() WHERE id = ANY($1)")
-                .bind(&body.ids)
-                .execute(&st.db)
-                .await
-                .map_err(ApiError::db)?
-                .rows_affected()
-        }
-        "delete" => {
-            sqlx::query("DELETE FROM klyro_links WHERE id = ANY($1)")
-                .bind(&body.ids)
-                .execute(&st.db)
-                .await
-                .map_err(ApiError::db)?
-                .rows_affected()
-        }
-        "move_folder" => {
-            sqlx::query("UPDATE klyro_links SET folder_id = $2, updated_at = now() WHERE id = ANY($1)")
-                .bind(&body.ids)
-                .bind(body.folder_id)
-                .execute(&st.db)
-                .await
-                .map_err(ApiError::db)?
-                .rows_affected()
-        }
+        "archive" => sqlx::query("UPDATE klyro_links SET archived = TRUE, updated_at = now() WHERE id = ANY($1)")
+            .bind(&body.ids)
+            .execute(&st.db)
+            .await
+            .map_err(ApiError::db)?
+            .rows_affected(),
+        "unarchive" => sqlx::query("UPDATE klyro_links SET archived = FALSE, updated_at = now() WHERE id = ANY($1)")
+            .bind(&body.ids)
+            .execute(&st.db)
+            .await
+            .map_err(ApiError::db)?
+            .rows_affected(),
+        "delete" => sqlx::query("DELETE FROM klyro_links WHERE id = ANY($1)")
+            .bind(&body.ids)
+            .execute(&st.db)
+            .await
+            .map_err(ApiError::db)?
+            .rows_affected(),
+        "move_folder" => sqlx::query("UPDATE klyro_links SET folder_id = $2, updated_at = now() WHERE id = ANY($1)")
+            .bind(&body.ids)
+            .bind(body.folder_id)
+            .execute(&st.db)
+            .await
+            .map_err(ApiError::db)?
+            .rows_affected(),
         "add_tag" => {
             let tag_id = body
                 .tag_id
@@ -853,7 +868,8 @@ async fn export_links_csv(
     .await
     .map_err(ApiError::db)?;
 
-    let mut csv = String::from("short_link,domain,key,url,title,clicks,archived,utm_source,utm_medium,utm_campaign,created_at\n");
+    let mut csv =
+        String::from("short_link,domain,key,url,title,clicks,archived,utm_source,utm_medium,utm_campaign,created_at\n");
     for r in rows {
         let domain: String = r.get("domain");
         let key: String = r.get("key");
@@ -887,7 +903,10 @@ async fn export_links_csv(
     Ok((
         StatusCode::OK,
         [
-            (header::CONTENT_TYPE, HeaderValue::from_static("text/csv; charset=utf-8")),
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/csv; charset=utf-8"),
+            ),
             (
                 header::CONTENT_DISPOSITION,
                 HeaderValue::from_static("attachment; filename=\"klyro-links.csv\""),
@@ -1319,23 +1338,21 @@ async fn create_tag(
         return Err(ApiError::bad("Tag name is required"));
     }
     let color = sanitize_tag_color(body.color.as_deref());
-    let row = sqlx::query(
-        "INSERT INTO klyro_tags (id, name, color, owner_email) VALUES ($1, $2, $3, $4) RETURNING *",
-    )
-    .bind(Uuid::new_v4())
-    .bind(name)
-    .bind(color)
-    .bind(&actor.email)
-    .fetch_one(&st.db)
-    .await
-    .map_err(|e| {
-        if let Some(db_err) = e.as_database_error()
-            && db_err.code().as_deref() == Some("23505")
-        {
-            return ApiError::conflict("Tag with that name already exists");
-        }
-        ApiError::db(e)
-    })?;
+    let row = sqlx::query("INSERT INTO klyro_tags (id, name, color, owner_email) VALUES ($1, $2, $3, $4) RETURNING *")
+        .bind(Uuid::new_v4())
+        .bind(name)
+        .bind(color)
+        .bind(&actor.email)
+        .fetch_one(&st.db)
+        .await
+        .map_err(|e| {
+            if let Some(db_err) = e.as_database_error()
+                && db_err.code().as_deref() == Some("23505")
+            {
+                return ApiError::conflict("Tag with that name already exists");
+            }
+            ApiError::db(e)
+        })?;
     Ok((
         StatusCode::CREATED,
         Json(json!({
@@ -1361,16 +1378,14 @@ async fn update_tag(
         return Err(ApiError::bad("Tag name is required"));
     }
     let color = sanitize_tag_color(body.color.as_deref());
-    let row = sqlx::query(
-        "UPDATE klyro_tags SET name = $2, color = $3, updated_at = now() WHERE id = $1 RETURNING *",
-    )
-    .bind(id)
-    .bind(name)
-    .bind(color)
-    .fetch_optional(&st.db)
-    .await
-    .map_err(ApiError::db)?
-    .ok_or_else(|| ApiError::not_found("Tag not found"))?;
+    let row = sqlx::query("UPDATE klyro_tags SET name = $2, color = $3, updated_at = now() WHERE id = $1 RETURNING *")
+        .bind(id)
+        .bind(name)
+        .bind(color)
+        .fetch_optional(&st.db)
+        .await
+        .map_err(ApiError::db)?
+        .ok_or_else(|| ApiError::not_found("Tag not found"))?;
     Ok(Json(json!({
         "id": row.get::<Uuid, _>("id"),
         "name": row.get::<String, _>("name"),
@@ -1715,9 +1730,7 @@ async fn create_webhook(
         .map(str::trim)
         .filter(|u| is_safe_redirect_url(u))
         .ok_or_else(|| ApiError::bad("Valid http/https webhook URL is required"))?;
-    webhooks::verify_webhook_target(url)
-        .await
-        .map_err(ApiError::bad)?;
+    webhooks::verify_webhook_target(url).await.map_err(ApiError::bad)?;
     let secret = format!("whsec_{}", hex::encode(rand::random::<[u8; 16]>()));
     let events = body.events.unwrap_or_else(|| {
         vec![
@@ -1773,9 +1786,7 @@ async fn update_webhook(
     let url = match body.url.as_deref() {
         Some(u) => {
             let trimmed = u.trim();
-            webhooks::verify_webhook_target(trimmed)
-                .await
-                .map_err(ApiError::bad)?;
+            webhooks::verify_webhook_target(trimmed).await.map_err(ApiError::bad)?;
             trimmed.to_string()
         }
         None => existing.get("url"),
@@ -1784,7 +1795,13 @@ async fn update_webhook(
         "UPDATE klyro_webhooks SET name = $2, url = $3, events = $4, enabled = $5 WHERE id = $1 RETURNING *",
     )
     .bind(id)
-    .bind(body.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(&existing.get::<String, _>("name")))
+    .bind(
+        body.name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&existing.get::<String, _>("name")),
+    )
     .bind(url)
     .bind(body.events.unwrap_or_else(|| existing.get("events")))
     .bind(body.enabled.unwrap_or_else(|| existing.get("enabled")))
@@ -1846,11 +1863,7 @@ async fn test_webhook(
 
 // --- Shared helpers ---
 
-async fn normalize_new_key(
-    st: &KlyroState,
-    domain: &str,
-    raw_key: &str,
-) -> Result<String, ApiError> {
+async fn normalize_new_key(st: &KlyroState, domain: &str, raw_key: &str) -> Result<String, ApiError> {
     let case_sensitive: bool = sqlx::query_scalar(
         "SELECT COALESCE((SELECT case_sensitive FROM klyro_domains WHERE lower(slug) = lower($1) LIMIT 1), FALSE)",
     )
@@ -1873,14 +1886,13 @@ async fn normalize_new_key(
 async fn next_available_nanoid(st: &KlyroState, domain: &str) -> Result<String, ApiError> {
     for _ in 0..8 {
         let candidate = generate_nanoid(7);
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM klyro_links WHERE lower(domain) = lower($1) AND key = $2)",
-        )
-        .bind(domain)
-        .bind(&candidate)
-        .fetch_one(&st.db)
-        .await
-        .map_err(ApiError::db)?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM klyro_links WHERE lower(domain) = lower($1) AND key = $2)")
+                .bind(domain)
+                .bind(&candidate)
+                .fetch_one(&st.db)
+                .await
+                .map_err(ApiError::db)?;
         if !exists {
             return Ok(candidate);
         }
@@ -1888,10 +1900,7 @@ async fn next_available_nanoid(st: &KlyroState, domain: &str) -> Result<String, 
     Ok(generate_nanoid(10))
 }
 
-async fn fetch_tags_for_links(
-    st: &KlyroState,
-    link_ids: &[Uuid],
-) -> Result<HashMap<Uuid, Vec<Value>>, ApiError> {
+async fn fetch_tags_for_links(st: &KlyroState, link_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Value>>, ApiError> {
     let mut map: HashMap<Uuid, Vec<Value>> = HashMap::new();
     if link_ids.is_empty() {
         return Ok(map);
@@ -1958,8 +1967,8 @@ fn validate_geo_map(raw: Option<HashMap<String, String>>) -> Result<Option<Value
         if cc.len() != 2 || !cc.chars().all(|c| c.is_ascii_alphabetic()) {
             return Err(ApiError::bad(format!("Invalid ISO country code: {k}")));
         }
-        let target = normalize_destination_url(&v)
-            .ok_or_else(|| ApiError::bad(format!("Invalid geo redirect URL for {cc}")))?;
+        let target =
+            normalize_destination_url(&v).ok_or_else(|| ApiError::bad(format!("Invalid geo redirect URL for {cc}")))?;
         cleaned.insert(cc, target);
     }
     if cleaned.is_empty() {
@@ -1981,8 +1990,7 @@ fn validate_test_variants(raw: Option<Vec<TestVariant>>) -> Result<Option<Value>
         return Err(ApiError::bad("A/B test requires 2 to 4 variants"));
     }
     for v in &mut list {
-        v.url = normalize_destination_url(&v.url)
-            .ok_or_else(|| ApiError::bad("Invalid A/B variant URL"))?;
+        v.url = normalize_destination_url(&v.url).ok_or_else(|| ApiError::bad("Invalid A/B variant URL"))?;
         v.percentage = v.percentage.clamp(1.0, 100.0);
     }
     Ok(Some(serde_json::to_value(list).unwrap_or(Value::Null)))
@@ -2072,15 +2080,13 @@ mod tests {
         assert!(omitted.folder_id.is_none());
 
         let cleared: UpsertLinkBody =
-            serde_json::from_str(r#"{"password":null,"expires_at":null,"title":null,"folder_id":null}"#)
-                .unwrap();
+            serde_json::from_str(r#"{"password":null,"expires_at":null,"title":null,"folder_id":null}"#).unwrap();
         assert_eq!(cleared.password, Some(None));
         assert_eq!(cleared.expires_at, Some(None));
         assert_eq!(cleared.title, Some(None));
         assert_eq!(cleared.folder_id, Some(None));
 
-        let set: UpsertLinkBody =
-            serde_json::from_str(r#"{"password":"secret","title":"Hello"}"#).unwrap();
+        let set: UpsertLinkBody = serde_json::from_str(r#"{"password":"secret","title":"Hello"}"#).unwrap();
         assert_eq!(set.password, Some(Some("secret".to_string())));
         assert_eq!(set.title, Some(Some("Hello".to_string())));
     }
