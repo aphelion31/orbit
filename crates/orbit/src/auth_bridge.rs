@@ -22,7 +22,10 @@ pub async fn authenticate_browser_session(st: &OrbitState, headers: &HeaderMap) 
         Some(k) => (k, false),
         None => (saturn::session::cookie(headers, saturn::session::ADMIN_COOKIE)?, true),
     };
-    let saturn_uid = saturn::session::load(&st.saturn, &key, require_admin).await.ok().flatten()?;
+    let saturn_uid = saturn::session::load(&st.saturn, &key, require_admin)
+        .await
+        .ok()
+        .flatten()?;
     let row: (String, String) = sqlx::query_as(
         "SELECT email,
                 COALESCE(NULLIF(display_name, ''), NULLIF(TRIM(COALESCE(first_name, '') || ' ' || COALESCE(last_name, '')), ''), email)
@@ -183,8 +186,7 @@ async fn me(
                 "admin_email": c.admin_email,
             })
         });
-    let (veyra_version, polaris_version) =
-        tokio::join!(st.veyra.live_version(), st.polaris.live_version());
+    let (veyra_version, polaris_version) = tokio::join!(st.veyra.live_version(), st.polaris.live_version());
     let tools = if acc.is_superadmin && imp.is_none() {
         json!({
             "veyra": {
@@ -353,9 +355,10 @@ async fn exchange_venus(
     if !acc.venus {
         return Err(pulsar::common::ApiError::forbidden());
     }
-    let (token, venus_user) = venus::auth::provision_and_issue_sso_token(&st.venus, &user.email, &user.name, &acc.venus_role)
-        .await
-        .map_err(|_| pulsar::common::ApiError::bad("Could not issue Venus SSO session"))?;
+    let (token, venus_user) =
+        venus::auth::provision_and_issue_sso_token(&st.venus, &user.email, &user.name, &acc.venus_role)
+            .await
+            .map_err(|_| pulsar::common::ApiError::bad("Could not issue Venus SSO session"))?;
     let mut res = Json(json!({ "token": token, "user": venus_user })).into_response();
     let hdrs = res.headers_mut();
     hdrs.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store, private"));

@@ -54,25 +54,17 @@ fn parse_serialized(v: &Value) -> Value {
     match line {
         "true" => json!(true),
         "false" => json!(false),
-        _ => line
-            .parse::<i64>()
-            .map(Value::from)
-            .unwrap_or_else(|_| json!(line)),
+        _ => line.parse::<i64>().map(Value::from).unwrap_or_else(|_| json!(line)),
     }
 }
 
 pub async fn global_config(db: &PgPool) -> Map<String, Value> {
-    let defaults: Map<String, Value> =
-        serde_json::from_str(include_str!("../installation_defaults.json")).unwrap();
-    let rows: Vec<(String, Value)> =
-        sqlx::query_as("SELECT name, serialized_value FROM installation_configs")
-            .fetch_all(db)
-            .await
-            .unwrap_or_default();
-    let stored: Map<String, Value> = rows
-        .into_iter()
-        .map(|(k, v)| (k, parse_serialized(&v)))
-        .collect();
+    let defaults: Map<String, Value> = serde_json::from_str(include_str!("../installation_defaults.json")).unwrap();
+    let rows: Vec<(String, Value)> = sqlx::query_as("SELECT name, serialized_value FROM installation_configs")
+        .fetch_all(db)
+        .await
+        .unwrap_or_default();
+    let stored: Map<String, Value> = rows.into_iter().map(|(k, v)| (k, parse_serialized(&v))).collect();
     let mut out = Map::new();
     for k in GLOBAL_KEYS {
         let v = stored
@@ -85,14 +77,8 @@ pub async fn global_config(db: &PgPool) -> Map<String, Value> {
     let env = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.to_string());
     out.insert("APP_VERSION".into(), json!("4.20.3"));
     out.insert("IS_ENTERPRISE".into(), json!(true));
-    if out
-        .get("INSTALLATION_PRICING_PLAN")
-        .is_none_or(|v| v.is_null())
-    {
-        out.insert(
-            "INSTALLATION_PRICING_PLAN".into(),
-            json!("open-source-enterprise"),
-        );
+    if out.get("INSTALLATION_PRICING_PLAN").is_none_or(|v| v.is_null()) {
+        out.insert("INSTALLATION_PRICING_PLAN".into(), json!("open-source-enterprise"));
     }
     out.insert(
         "FACEBOOK_API_VERSION".into(),
@@ -181,7 +167,8 @@ pub async fn openapi_json() -> Json<Value> {
 }
 
 pub async fn swagger_ui() -> Html<&'static str> {
-    Html(r#"<!doctype html>
+    Html(
+        r#"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
@@ -215,7 +202,8 @@ pub async fn swagger_ui() -> Html<&'static str> {
     });
   </script>
 </body>
-</html>"#)
+</html>"#,
+    )
 }
 
 pub async fn health() -> Json<Value> {
@@ -236,9 +224,7 @@ pub async fn not_implemented(OriginalUri(uri): OriginalUri) -> Response {
 mod tests {
     #[test]
     fn yaml_value() {
-        let v = serde_json::json!(
-            "--- !ruby/hash:ActiveSupport::HashWithIndifferentAccess\nvalue: Acme\n"
-        );
+        let v = serde_json::json!("--- !ruby/hash:ActiveSupport::HashWithIndifferentAccess\nvalue: Acme\n");
         assert_eq!(super::parse_serialized(&v), serde_json::json!("Acme"));
         let v = serde_json::json!("---\nvalue: false\n");
         assert_eq!(super::parse_serialized(&v), serde_json::json!(false));

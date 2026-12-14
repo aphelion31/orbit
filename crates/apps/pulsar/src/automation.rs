@@ -75,33 +75,22 @@ fn validate_url(v: &str) -> Result<(), ApiError> {
 }
 async fn check_inbox(db: &sqlx::PgPool, account: i64, v: &Value) -> Result<(), ApiError> {
     if let Some(id) = v.get("inbox_id").filter(|v| !v.is_null()) {
-        let id = id
-            .as_i64()
-            .ok_or_else(|| ApiError::bad("Invalid inbox_id"))?;
-        let ok: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)",
-        )
-        .bind(account)
-        .bind(id)
-        .fetch_one(db)
-        .await?;
+        let id = id.as_i64().ok_or_else(|| ApiError::bad("Invalid inbox_id"))?;
+        let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)")
+            .bind(account)
+            .bind(id)
+            .fetch_one(db)
+            .await?;
         if !ok {
             return Err(ApiError::bad("Invalid inbox_id"));
         }
     }
     Ok(())
 }
-async fn webhooks_index(
-    State(st): State<AppState>,
-    Path(a): Path<i64>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn webhooks_index(State(st): State<AppState>, Path(a): Path<i64>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     let rows: Vec<Value> = sqlx::query_scalar(&format!("SELECT {WEBHOOK} FROM webhooks w LEFT JOIN inboxes i ON i.id=w.inbox_id AND i.account_id=w.account_id WHERE w.account_id=$1 ORDER BY w.id")).bind(a).fetch_all(&st.db).await?;
-    let rows: Vec<Value> = rows
-        .into_iter()
-        .map(crate::ar_encryption::reveal_secret)
-        .collect();
+    let rows: Vec<Value> = rows.into_iter().map(crate::ar_encryption::reveal_secret).collect();
     Ok(Json(json!({"payload":{"webhooks":rows}})))
 }
 async fn webhooks_create(
@@ -119,9 +108,7 @@ async fn webhooks_create(
     check_inbox(&st.db, a, v).await?;
     let subs = array(v, "subscriptions")?;
     let id: i64=sqlx::query_scalar("INSERT INTO webhooks(account_id,url,inbox_id,name,subscriptions,secret,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,now(),now()) RETURNING id").bind(a as i32).bind(url).bind(v.get("inbox_id").and_then(Value::as_i64).map(|x| x as i32)).bind(v.get("name").and_then(Value::as_str)).bind(subs).bind(crate::ar_encryption::new_secret().1).fetch_one(&st.db).await?;
-    Ok(Json(
-        json!({"payload":{"webhook":webhook(&st.db,a,id).await?}}),
-    ))
+    Ok(Json(json!({"payload":{"webhook":webhook(&st.db,a,id).await?}})))
 }
 async fn webhooks_update(
     State(st): State<AppState>,
@@ -153,15 +140,9 @@ async fn webhooks_update(
     };
     let name = v.get("name").unwrap_or(&old["name"]).as_str();
     sqlx::query("UPDATE webhooks SET url=$3,inbox_id=$4,name=$5,subscriptions=$6,updated_at=now() WHERE account_id=$1 AND id=$2").bind(a as i32).bind(id).bind(url).bind(inbox.map(|x| x as i32)).bind(name).bind(subs).execute(&st.db).await?;
-    Ok(Json(
-        json!({"payload":{"webhook":webhook(&st.db,a,id).await?}}),
-    ))
+    Ok(Json(json!({"payload":{"webhook":webhook(&st.db,a,id).await?}})))
 }
-async fn webhooks_delete(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn webhooks_delete(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM webhooks WHERE account_id=$1 AND id=$2")
         .bind(a as i32)
@@ -179,11 +160,7 @@ async fn macros_index(State(st): State<AppState>, Path(a): Path<i64>, u: Current
     let rows:Vec<Value>=sqlx::query_scalar(&format!("SELECT {MACRO} FROM macros m LEFT JOIN users u ON u.id=m.created_by_id LEFT JOIN users v ON v.id=m.updated_by_id WHERE m.account_id=$1 AND (m.visibility=1 OR m.created_by_id=$2) ORDER BY m.id")).bind(a).bind(u.id).fetch_all(&st.db).await?;
     Ok(Json(json!({"payload":rows})))
 }
-async fn macros_show(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn macros_show(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?;
     Ok(Json(json!({"payload":macro_get(&st.db,a,id,u.id).await?})))
 }
@@ -256,10 +233,7 @@ async fn macros_update(
     } else {
         old["name"].as_str().unwrap()
     };
-    let vis = visibility(
-        v.get("visibility").unwrap_or(&old["visibility"]),
-        au.is_admin(),
-    )?;
+    let vis = visibility(v.get("visibility").unwrap_or(&old["visibility"]), au.is_admin())?;
     let acts = if v.get("actions").is_some() {
         actions(&v)?
     } else {
@@ -268,11 +242,7 @@ async fn macros_update(
     sqlx::query("UPDATE macros SET name=$3,visibility=$4,actions=$5,updated_by_id=$6,updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(id).bind(name).bind(vis).bind(acts).bind(u.id).execute(&st.db).await?;
     Ok(Json(json!({"payload":macro_get(&st.db,a,id,u.id).await?})))
 }
-async fn macros_delete(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn macros_delete(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     let au = require_account(&st.db, &u, a).await?;
     let old = macro_get(&st.db, a, id, u.id).await?;
     if old["visibility"] == "global" && !au.is_admin() {
@@ -296,11 +266,7 @@ async fn rules_index(State(st): State<AppState>, Path(a): Path<i64>, u: CurrentU
     .await?;
     Ok(Json(json!({"payload":rows})))
 }
-async fn rules_show(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn rules_show(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     Ok(Json(json!({"payload":rule(&st.db,a,id).await?})))
 }
@@ -312,9 +278,7 @@ async fn rules_create(
 ) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     if !v["execution_delay"].is_null() {
-        return Err(ApiError::bad(
-            "Delayed automations are not enabled for this account.",
-        ));
+        return Err(ApiError::bad("Delayed automations are not enabled for this account."));
     }
     let acts = array(&v, "actions")?;
     validate_automation_actions(&st.db, a, &acts).await?;
@@ -329,9 +293,7 @@ async fn rules_update(
 ) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     if !v["execution_delay"].is_null() {
-        return Err(ApiError::bad(
-            "Delayed automations are not enabled for this account.",
-        ));
+        return Err(ApiError::bad("Delayed automations are not enabled for this account."));
     }
     let old = rule(&st.db, a, id).await?;
     let name = if v.get("name").is_some() {
@@ -358,11 +320,7 @@ async fn rules_update(
     sqlx::query("UPDATE automation_rules SET name=$3,description=$4,event_name=$5,conditions=$6,actions=$7,active=$8,updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(id).bind(name).bind(v.get("description").unwrap_or(&old["description"]).as_str()).bind(event).bind(conditions).bind(acts).bind(v.get("active").unwrap_or(&old["active"]).as_bool().unwrap_or(true)).execute(&st.db).await?;
     Ok(Json(json!({"payload":rule(&st.db,a,id).await?})))
 }
-async fn rules_delete(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn rules_delete(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM automation_rules WHERE account_id=$1 AND id=$2")
         .bind(a)
@@ -375,17 +333,11 @@ async fn rules_delete(
     }
     Ok(Json(json!({})))
 }
-async fn rules_clone(
-    State(st): State<AppState>,
-    Path((a, id)): Path<(i64, i64)>,
-    u: CurrentUser,
-) -> ApiResult {
+async fn rules_clone(State(st): State<AppState>, Path((a, id)): Path<(i64, i64)>, u: CurrentUser) -> ApiResult {
     require_account(&st.db, &u, a).await?.require_admin()?;
     let old = rule(&st.db, a, id).await?;
     if !old["execution_delay"].is_null() {
-        return Err(ApiError::bad(
-            "Delayed automations are not enabled for this account.",
-        ));
+        return Err(ApiError::bad("Delayed automations are not enabled for this account."));
     }
     let new_id:i64=sqlx::query_scalar("INSERT INTO automation_rules(account_id,name,description,event_name,conditions,actions,active,created_at,updated_at) SELECT account_id,name,description,event_name,conditions,actions,active,now(),now() FROM automation_rules WHERE account_id=$1 AND id=$2 RETURNING id").bind(a).bind(id).fetch_one(&st.db).await?;
     Ok(Json(json!({"payload":rule(&st.db,a,new_id).await?})))
@@ -416,13 +368,12 @@ async fn macros_execute(
         .await?;
         // agents may only act on conversations in inboxes they belong to (same rule as conversations.rs)
         if !au.is_admin() {
-            let member: Option<i32> = sqlx::query_scalar(
-                "SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2",
-            )
-            .bind(conv.inbox_id)
-            .bind(u.id)
-            .fetch_optional(&st.db)
-            .await?;
+            let member: Option<i32> =
+                sqlx::query_scalar("SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2")
+                    .bind(conv.inbox_id)
+                    .bind(u.id)
+                    .fetch_optional(&st.db)
+                    .await?;
             member.ok_or_else(ApiError::not_found)?;
         }
         for action in mac["actions"]
@@ -441,12 +392,10 @@ async fn macros_execute(
                             .filter(|s| !s.trim().is_empty())
                             .ok_or_else(|| ApiError::bad("Invalid label"))?;
                         if action["action_name"] == "add_label" {
-                            sqlx::query(
-                                "INSERT INTO tags(name) VALUES($1) ON CONFLICT(name) DO NOTHING",
-                            )
-                            .bind(label)
-                            .execute(&st.db)
-                            .await?;
+                            sqlx::query("INSERT INTO tags(name) VALUES($1) ON CONFLICT(name) DO NOTHING")
+                                .bind(label)
+                                .execute(&st.db)
+                                .await?;
                             sqlx::query("INSERT INTO taggings(tag_id,taggable_type,taggable_id,context,created_at) SELECT t.id,'Conversation',c.id,'labels',now() FROM tags t JOIN conversations c ON c.account_id=$1 AND c.id=$2 WHERE t.name=$3 AND NOT EXISTS (SELECT 1 FROM taggings x WHERE x.tag_id=t.id AND x.taggable_type='Conversation' AND x.taggable_id=c.id AND x.context='labels')").bind(a).bind(conv.id).bind(label).execute(&st.db).await?;
                         } else {
                             sqlx::query("DELETE FROM taggings tg USING tags t, conversations c WHERE c.account_id=$1 AND c.id=$2 AND tg.taggable_id=c.id AND tg.taggable_type='Conversation' AND tg.context='labels' AND tg.tag_id=t.id AND t.name=$3").bind(a).bind(conv.id).bind(label).execute(&st.db).await?;
@@ -457,12 +406,10 @@ async fn macros_execute(
                 // mirrors chatwoot/app/services/action_service.rb + macros/execution_service.rb
                 "mute_conversation" => {
                     if let Some(cid) = conv.contact_id {
-                        sqlx::query(
-                            "UPDATE contacts SET blocked=true,updated_at=now() WHERE id=$1",
-                        )
-                        .bind(cid)
-                        .execute(&st.db)
-                        .await?;
+                        sqlx::query("UPDATE contacts SET blocked=true,updated_at=now() WHERE id=$1")
+                            .bind(cid)
+                            .execute(&st.db)
+                            .await?;
                     }
                     sqlx::query("UPDATE conversations SET status=1,status_changed_at=now(),updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(conv.id).execute(&st.db).await?;
                 }
@@ -472,7 +419,13 @@ async fn macros_execute(
                     } else {
                         "team_id"
                     };
-                    sqlx::query(&format!("UPDATE conversations SET {col}=NULL,updated_at=now() WHERE account_id=$1 AND id=$2")).bind(a).bind(conv.id).execute(&st.db).await?;
+                    sqlx::query(&format!(
+                        "UPDATE conversations SET {col}=NULL,updated_at=now() WHERE account_id=$1 AND id=$2"
+                    ))
+                    .bind(a)
+                    .bind(conv.id)
+                    .execute(&st.db)
+                    .await?;
                 }
                 "send_webhook_event" => {
                     if !text.is_empty() {
@@ -480,8 +433,7 @@ async fn macros_execute(
                         payload["event"] = json!("macro.executed");
                         let url = text.to_string();
                         tokio::spawn(async move {
-                            let _ =
-                                crate::listeners::automation::send_webhook(&url, &payload).await;
+                            let _ = crate::listeners::automation::send_webhook(&url, &payload).await;
                         });
                     }
                 }
@@ -514,7 +466,12 @@ async fn macros_execute(
                         "urgent" => Some(3),
                         _ => return Err(ApiError::bad("Invalid priority")),
                     };
-                    sqlx::query("UPDATE conversations SET priority=$3,updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(conv.id).bind(priority).execute(&st.db).await?;
+                    sqlx::query("UPDATE conversations SET priority=$3,updated_at=now() WHERE account_id=$1 AND id=$2")
+                        .bind(a)
+                        .bind(conv.id)
+                        .bind(priority)
+                        .execute(&st.db)
+                        .await?;
                 }
                 "assign_agent" | "assign_team" => {
                     let target = if first.is_null() || text == "nil" || text == "0" {
@@ -612,10 +569,7 @@ fn whatsapp_values_present(values: Option<&Value>, keys: &[String]) -> bool {
     })
 }
 
-pub(crate) fn whatsapp_template_values_filled(
-    components: &[Value],
-    processed_params: &Value,
-) -> bool {
+pub(crate) fn whatsapp_template_values_filled(components: &[Value], processed_params: &Value) -> bool {
     let body = components
         .iter()
         .find(|c| c.get("type").and_then(Value::as_str) == Some("BODY"));
@@ -635,11 +589,7 @@ pub(crate) fn whatsapp_template_values_filled(
         && whatsapp_values_present(processed_params.get("header"), &header_keys)
 }
 
-async fn validate_automation_actions(
-    db: &sqlx::PgPool,
-    account_id: i64,
-    actions: &Value,
-) -> Result<(), ApiError> {
+async fn validate_automation_actions(db: &sqlx::PgPool, account_id: i64, actions: &Value) -> Result<(), ApiError> {
     let Some(list) = actions.as_array() else {
         return Ok(());
     };

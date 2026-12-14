@@ -34,8 +34,7 @@ impl PolarisConfig {
     pub fn from_env() -> Self {
         let base_url = opt_env("POLARIS_BASE_URL").map(|s| s.trim_end_matches('/').to_string());
         let jwt_secret = opt_env("POLARIS_JWT_SECRET").map(|s| s.into_bytes());
-        let fallback_version =
-            opt_env("POLARIS_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+        let fallback_version = opt_env("POLARIS_VERSION").unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5))
@@ -210,9 +209,7 @@ pub fn mint_jwt_with_secret(secret: &[u8], now_secs: u64) -> Option<String> {
 }
 
 pub fn is_public_llm_api_path(path: &str) -> bool {
-    let sub = path
-        .strip_prefix("/tools/polaris")
-        .unwrap_or(path);
+    let sub = path.strip_prefix("/tools/polaris").unwrap_or(path);
     sub == "/api/health"
         || sub == "/v1"
         || sub.starts_with("/v1/")
@@ -233,28 +230,18 @@ pub fn router(cfg: Arc<PolarisConfig>) -> Router {
         .with_state(Arc::clone(&cfg));
 
     Router::new()
-        .route(
-            "/tools/polaris",
-            get(|| async { Redirect::to("/tools/polaris/") }),
-        )
+        .route("/tools/polaris", get(|| async { Redirect::to("/tools/polaris/") }))
         .nest("/tools/polaris/", sub)
 }
 
 async fn proxy_root(State(cfg): State<Arc<PolarisConfig>>, req: Request) -> Response {
-    if matches!(
-        *req.method(),
-        axum::http::Method::GET | axum::http::Method::HEAD
-    ) {
+    if matches!(*req.method(), axum::http::Method::GET | axum::http::Method::HEAD) {
         return Redirect::to("/tools/polaris/dashboard/").into_response();
     }
     forward(cfg, "/dashboard/", req).await
 }
 
-async fn proxy_path(
-    State(cfg): State<Arc<PolarisConfig>>,
-    Path(rest): Path<String>,
-    req: Request,
-) -> Response {
+async fn proxy_path(State(cfg): State<Arc<PolarisConfig>>, Path(rest): Path<String>, req: Request) -> Response {
     let target_path = if rest.trim_matches('/').is_empty() {
         "/dashboard/".to_string()
     } else {
@@ -279,11 +266,7 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         Err(_) => return StatusCode::BAD_REQUEST.into_response(),
     };
     let is_head = method == reqwest::Method::HEAD;
-    let query = parts
-        .uri
-        .query()
-        .map(|q| format!("?{q}"))
-        .unwrap_or_default();
+    let query = parts.uri.query().map(|q| format!("?{q}")).unwrap_or_default();
     let url = format!("{base}{target_path}{query}");
 
     let mut req_builder = cfg.http.request(method.clone(), &url);
@@ -325,8 +308,7 @@ async fn forward(cfg: Arc<PolarisConfig>, target_path: &str, req: Request) -> Re
         }
     };
 
-    let status = StatusCode::from_u16(upstream_resp.status().as_u16())
-        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let status = StatusCode::from_u16(upstream_resp.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
     let content_type = upstream_resp
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
@@ -613,10 +595,8 @@ mod tests {
         let jwt = mint_jwt_with_secret(secret, 1_900_000_000).expect("jwt");
         let parts: Vec<&str> = jwt.split('.').collect();
         assert_eq!(parts.len(), 3);
-        let hdr: Value =
-            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[0]).unwrap()).unwrap();
-        let pay: Value =
-            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+        let hdr: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[0]).unwrap()).unwrap();
+        let pay: Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
         assert_eq!(hdr["alg"], "HS256");
         assert_eq!(pay["sub"], "orbit-superadmin");
         assert_eq!(pay["exp"], 1_900_003_600);
@@ -667,7 +647,10 @@ mod tests {
         assert!(rsc.contains(r#""/tools/polaris/providers/a.png""#));
         assert!(rsc.contains("localStorage.getItem('polaris.theme')"));
 
-        let css = rewrite_css(r#"@font-face{src:url(/_next/static/a.woff2)}.material-symbols-outlined{opacity:0}.dark pre,.neu-inset{background:#0e0e12}"#, true);
+        let css = rewrite_css(
+            r#"@font-face{src:url(/_next/static/a.woff2)}.material-symbols-outlined{opacity:0}.dark pre,.neu-inset{background:#0e0e12}"#,
+            true,
+        );
         assert!(css.contains("url(/tools/polaris/_next/static/a.woff2)"));
         assert!(css.contains(",.dark .neu-inset{"));
         assert!(css.contains("html:not(.dark) .neu-inset{"));
@@ -676,7 +659,9 @@ mod tests {
         let html_fonts = rewrite_html(
             r#"<html><head><script>var d=document,r=d.documentElement,f=function(){r.classList.add('fonts-loaded')};if(d.fonts&&d.fonts.load){d.fonts.load('24px "Material Symbols Outlined"').then(f).catch(f);setTimeout(f,3000)}else{f()}</script></head><body><script>d.fonts.load('24px \"Material Symbols Outlined\"').then(f).catch(f);setTimeout(f,3000)</script><script>self.__next_f.push([1,"{\"__html\":\"d.fonts.load('24px \\\"Material Symbols Outlined\\\"').then(f).catch(f);setTimeout(f,3000)\"}"])</script></body></html>"#,
         );
-        assert!(html_fonts.contains(r#"href="/tools/polaris/_next/static/media/material-symbols-outlined.ec1fa111.woff2" as="font""#));
+        assert!(html_fonts.contains(
+            r#"href="/tools/polaris/_next/static/media/material-symbols-outlined.ec1fa111.woff2" as="font""#
+        ));
         assert!(!html_fonts.contains("setTimeout(f,3000)"));
         assert!(html_fonts.contains("if(ls&&ls.length){f();}"));
 
@@ -723,10 +708,7 @@ mod tests {
             12,
         );
         assert_eq!(deg_res["status"], "ok");
-        assert_eq!(
-            deg_res["detail"],
-            "PostgreSQL · 14/21 provider conn · 1 breaker open"
-        );
+        assert_eq!(deg_res["detail"], "PostgreSQL · 14/21 provider conn · 1 breaker open");
         assert_eq!(deg_res["size_pretty"], "169 MB");
         assert_eq!(deg_res["latency_ms"], 12);
 

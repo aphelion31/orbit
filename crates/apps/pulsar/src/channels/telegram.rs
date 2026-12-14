@@ -60,8 +60,7 @@ pub(crate) async fn create_channel(
         .bytes()
         .await
         .map_err(|e| ApiError::bad(format!("Invalid bot token: {e}")))?;
-    let me_json: Value =
-        serde_json::from_slice(&me_bytes).map_err(|_| ApiError::bad("Invalid bot token"))?;
+    let me_json: Value = serde_json::from_slice(&me_bytes).map_err(|_| ApiError::bad("Invalid bot token"))?;
     if me_json["ok"].as_bool() != Some(true) {
         return Err(ApiError::bad("Invalid bot token"));
     }
@@ -78,14 +77,8 @@ pub(crate) async fn create_channel(
     .await?;
 
     // Register webhook (deleteWebhook best-effort, then setWebhook).
-    let _ = client
-        .post(format!("{base}/bot{bot_token}/deleteWebhook"))
-        .send()
-        .await;
-    let webhook_url = format!(
-        "{}/webhooks/telegram/{bot_token}",
-        frontend_url.trim_end_matches('/')
-    );
+    let _ = client.post(format!("{base}/bot{bot_token}/deleteWebhook")).send().await;
+    let webhook_url = format!("{}/webhooks/telegram/{bot_token}", frontend_url.trim_end_matches('/'));
     let hook_body = serde_json::to_vec(&json!({ "url": webhook_url }))
         .map_err(|e| ApiError::bad(format!("Webhook JSON error: {e}")))?;
     let hook_resp = client
@@ -120,11 +113,7 @@ async fn webhook(
     .await?;
 
     let Some(inbox_row) = inbox_row else {
-        return Ok((
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "Inbox not found" })),
-        )
-            .into_response());
+        return Ok((StatusCode::NOT_FOUND, Json(json!({ "error": "Inbox not found" }))).into_response());
     };
 
     let inbox_id: i64 = inbox_row.try_get("inbox_id")?;
@@ -159,9 +148,7 @@ async fn process_update(
     lock_to_single: bool,
     payload: &Value,
 ) -> Result<(), ApiError> {
-    let msg = payload
-        .get("message")
-        .or_else(|| payload.get("business_message"));
+    let msg = payload.get("message").or_else(|| payload.get("business_message"));
     let callback = payload.get("callback_query");
 
     // Chatwoot only processes private chats (not groups).
@@ -203,11 +190,7 @@ async fn process_update(
             .as_array()
             .and_then(|a| a.last())
             .map(|f| (f, 0))
-            .or_else(|| {
-                m["sticker"]["thumb"]
-                    .as_object()
-                    .map(|_| (&m["sticker"]["thumb"], 0))
-            })
+            .or_else(|| m["sticker"]["thumb"].as_object().map(|_| (&m["sticker"]["thumb"], 0)))
             .or_else(|| m["video"].as_object().map(|_| (&m["video"], 2)))
             .or_else(|| m["video_note"].as_object().map(|_| (&m["video_note"], 2)))
             .or_else(|| m["voice"].as_object().map(|_| (&m["voice"], 1)))
@@ -219,12 +202,11 @@ async fn process_update(
     }
 
     // Deduplicate by message source_id within this inbox.
-    let dup: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
-            .bind(inbox_id as i32)
-            .bind(&msg_id_str)
-            .fetch_optional(&st.db)
-            .await?;
+    let dup: Option<i32> = sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
+        .bind(inbox_id as i32)
+        .bind(&msg_id_str)
+        .fetch_optional(&st.db)
+        .await?;
     if dup.is_some() {
         return Ok(());
     }
@@ -236,9 +218,7 @@ async fn process_update(
     };
     let from = &base_obj["from"];
     let chat_id = chat["id"].as_i64().unwrap_or(0);
-    let business_conn_id = base_obj["business_connection_id"]
-        .as_str()
-        .map(str::to_string);
+    let business_conn_id = base_obj["business_connection_id"].as_str().map(str::to_string);
     let from_id = from["id"].as_i64().unwrap_or(chat_id);
     if from_id == 0 {
         return Ok(());

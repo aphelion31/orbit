@@ -104,12 +104,11 @@ async fn enterprise_account_limits(
     .fetch_one(&st.db)
     .await
     .unwrap_or(0);
-    let agents: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM account_users WHERE account_id = $1")
-            .bind(account_id)
-            .fetch_one(&st.db)
-            .await
-            .unwrap_or(0);
+    let agents: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM account_users WHERE account_id = $1")
+        .bind(account_id)
+        .fetch_one(&st.db)
+        .await
+        .unwrap_or(0);
     let non_web: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM inboxes WHERE account_id = $1 AND channel_type <> 'Channel::WebWidget'",
     )
@@ -285,13 +284,12 @@ async fn resolve_billing_help(
         }
         _ => return Ok(None),
     };
-    let user_locale: Option<String> = sqlx::query_scalar(
-        "SELECT NULLIF(btrim(ui_settings->>'locale'), '') FROM users WHERE id = $1::bigint",
-    )
-    .bind(user_id)
-    .fetch_optional(db)
-    .await?
-    .flatten();
+    let user_locale: Option<String> =
+        sqlx::query_scalar("SELECT NULLIF(btrim(ui_settings->>'locale'), '') FROM users WHERE id = $1::bigint")
+            .bind(user_id)
+            .fetch_optional(db)
+            .await?
+            .flatten();
 
     let pick = |loc: &str| -> Option<String> {
         parsed_map
@@ -364,17 +362,11 @@ pub fn router(state: AppState) -> Router {
         .route("/auth/sign_in", post(auth::sign_in))
         .route("/auth/sso_exchange", post(auth::sso_exchange))
         .route("/omniauth/google_oauth2", get(auth::google_omniauth_start))
-        .route(
-            "/omniauth/google_oauth2/callback",
-            get(auth::google_omniauth_callback),
-        )
+        .route("/omniauth/google_oauth2/callback", get(auth::google_omniauth_callback))
         .route("/auth/confirmation", post(registration::confirm))
         .route("/auth/verify_otp", post(registration::verify_otp))
         .route("/auth/resend_otp", post(registration::resend_otp))
-        .route(
-            "/resend_confirmation",
-            post(registration::resend_confirmation),
-        )
+        .route("/resend_confirmation", post(registration::resend_confirmation))
         .route(
             "/auth/password",
             post(auth::request_password_reset).put(auth::reset_password),
@@ -386,22 +378,14 @@ pub fn router(state: AppState) -> Router {
             get(auth::profile_show)
                 .put(auth::profile_update)
                 .patch(auth::profile_update)
-                .layer(axum::extract::DefaultBodyLimit::max(
-                    storage::MAX_BYTES + 1024 * 1024,
-                )),
+                .layer(axum::extract::DefaultBodyLimit::max(storage::MAX_BYTES + 1024 * 1024)),
         )
         .route(
             "/api/v1/profile/avatar",
             axum::routing::delete(auth::profile_avatar_destroy),
         )
-        .route(
-            "/api/v1/profile/resend_confirmation",
-            post(auth::resend_confirmation),
-        )
-        .route(
-            "/api/v1/profile/reset_access_token",
-            post(auth::reset_access_token),
-        )
+        .route("/api/v1/profile/resend_confirmation", post(auth::resend_confirmation))
+        .route("/api/v1/profile/reset_access_token", post(auth::reset_access_token))
         .route(
             "/api/v1/profile/set_active_account",
             axum::routing::put(auth::set_active_account),
@@ -456,8 +440,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/v1/auth/saml_login", post(saml::saml_login))
         .route(
             "/api/v1/notification_subscriptions",
-            post(auth::notification_subscription_create)
-                .delete(auth::notification_subscription_destroy),
+            post(auth::notification_subscription_create).delete(auth::notification_subscription_destroy),
         )
         .route(
             "/api/v1/changelog",
@@ -472,9 +455,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route(
             "/.well-known/apple-app-site-association",
-            get(|| async {
-                axum::Json(serde_json::json!({ "applinks": { "apps": [], "details": [] } }))
-            }),
+            get(|| async { axum::Json(serde_json::json!({ "applinks": { "apps": [], "details": [] } })) }),
         )
         .route(
             "/.well-known/microsoft-identity-association.json",
@@ -484,10 +465,7 @@ pub fn router(state: AppState) -> Router {
             "/.well-known/cf-custom-hostname-challenge/{id}",
             get(|axum::extract::Path(id): axum::extract::Path<String>| async move { id }),
         )
-        .route_service(
-            "/survey/responses/{id}",
-            ServeFile::new(web_dir.join("index.html")),
-        )
+        .route_service("/survey/responses/{id}", ServeFile::new(web_dir.join("index.html")))
         .nest("/api/v1/accounts/{account_id}", account_routes())
         .nest(
             "/api/v2/accounts/{account_id}",
@@ -590,14 +568,8 @@ pub fn router(state: AppState) -> Router {
                 axum::response::Redirect::to(&target)
             }),
         )
-        .route(
-            "/app",
-            get(|| async { axum::response::Redirect::to("/apps/pulsar/") }),
-        )
-        .route(
-            "/app/",
-            get(|| async { axum::response::Redirect::to("/apps/pulsar/") }),
-        )
+        .route("/app", get(|| async { axum::response::Redirect::to("/apps/pulsar/") }))
+        .route("/app/", get(|| async { axum::response::Redirect::to("/apps/pulsar/") }))
         .route(
             "/app/{*rest}",
             get(|uri: axum::http::Uri| async move {
@@ -616,10 +588,9 @@ pub fn router(state: AppState) -> Router {
 
 /// Apply base schema (when DB is empty), performance indexes, and Pulsar-owned additive migrations.
 pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
-    let has_accounts: bool =
-        sqlx::query_scalar("SELECT to_regclass('public.accounts') IS NOT NULL")
-            .fetch_one(db)
-            .await?;
+    let has_accounts: bool = sqlx::query_scalar("SELECT to_regclass('public.accounts') IS NOT NULL")
+        .fetch_one(db)
+        .await?;
     if !has_accounts {
         tracing::info!("applying Pulsar base schema (0001_schema)");
         sqlx::raw_sql(include_str!("../migrations/0001_schema.sql"))
@@ -644,12 +615,11 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
     }
 
     const SCHEMA: &str = "20261202172547";
-    let db_schema: Option<String> =
-        sqlx::query_scalar("SELECT max(version) FROM schema_migrations")
-            .fetch_one(db)
-            .await
-            .ok()
-            .flatten();
+    let db_schema: Option<String> = sqlx::query_scalar("SELECT max(version) FROM schema_migrations")
+        .fetch_one(db)
+        .await
+        .ok()
+        .flatten();
     if db_schema.as_deref().is_none_or(|v| v < SCHEMA) {
         tracing::warn!(
             "database schema {} is older than {SCHEMA} (Chatwoot 4.20)",
@@ -666,17 +636,13 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
     .await?;
     let _ = common::HAS_WORK_PREFERENCES.set(has_wp);
     if !has_wp {
-        tracing::info!(
-            "account_users work preferences not in this schema; using Chatwoot defaults (accept all)"
-        );
+        tracing::info!("account_users work preferences not in this schema; using Chatwoot defaults (accept all)");
     }
 
-    sqlx::query(include_str!(
-        "../migrations/0003_pulsar_widget_token_floor.sql"
-    ))
-    .execute(db)
-    .await
-    .map_err(|e| anyhow::anyhow!("creating pulsar_widget_token_floors: {e}"))?;
+    sqlx::query(include_str!("../migrations/0003_pulsar_widget_token_floor.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("creating pulsar_widget_token_floors: {e}"))?;
     sqlx::query(include_str!("../migrations/0004_pulsar_draft_messages.sql"))
         .execute(db)
         .await
@@ -701,12 +667,10 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("applying chatwoot 4.20.3 schema delta: {e}"))?;
-    sqlx::raw_sql(include_str!(
-        "../migrations/0010_chatwoot_exports_shopify.sql"
-    ))
-    .execute(db)
-    .await
-    .map_err(|e| anyhow::anyhow!("applying chatwoot exports and shopify schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0010_chatwoot_exports_shopify.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("applying chatwoot exports and shopify schema delta: {e}"))?;
     sqlx::raw_sql(include_str!("../migrations/0009_whatsapp_web_store.sql"))
         .execute(db)
         .await
@@ -715,6 +679,10 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("creating signup otp/approval schema: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0011_canned_response_visibility.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("applying canned response visibility schema delta: {e}"))?;
     Ok(())
 }
 
@@ -723,15 +691,9 @@ pub fn spawn_background(state: AppState) {
     events::start(
         state.clone(),
         vec![
-            (
-                "notifications",
-                events::listener(listeners::notifications::handle),
-            ),
+            ("notifications", events::listener(listeners::notifications::handle)),
             ("webhooks", events::listener(listeners::webhooks::handle)),
-            (
-                "automation",
-                events::listener(listeners::automation::handle),
-            ),
+            ("automation", events::listener(listeners::automation::handle)),
             ("csat", events::listener(listeners::csat::handle)),
             (
                 "reporting_events",
@@ -739,38 +701,17 @@ pub fn spawn_background(state: AppState) {
             ),
             ("agent_bots", events::listener(listeners::agent_bots::handle)),
             ("captain", events::listener(listeners::captain::handle)),
-            (
-                "email_outbound",
-                events::listener(listeners::email_outbound::handle),
-            ),
+            ("email_outbound", events::listener(listeners::email_outbound::handle)),
             (
                 "telegram_outbound",
                 events::listener(listeners::telegram_outbound::handle),
             ),
-            (
-                "line_outbound",
-                events::listener(listeners::line_outbound::handle),
-            ),
-            (
-                "twilio_outbound",
-                events::listener(listeners::twilio_outbound::handle),
-            ),
-            (
-                "whatsapp_outbound",
-                events::listener(channels::whatsapp::outbound),
-            ),
-            (
-                "sms_outbound",
-                events::listener(listeners::sms_outbound::handle),
-            ),
-            (
-                "facebook_outbound",
-                events::listener(channels::facebook::outbound),
-            ),
-            (
-                "instagram_outbound",
-                events::listener(channels::instagram::outbound),
-            ),
+            ("line_outbound", events::listener(listeners::line_outbound::handle)),
+            ("twilio_outbound", events::listener(listeners::twilio_outbound::handle)),
+            ("whatsapp_outbound", events::listener(channels::whatsapp::outbound)),
+            ("sms_outbound", events::listener(listeners::sms_outbound::handle)),
+            ("facebook_outbound", events::listener(channels::facebook::outbound)),
+            ("instagram_outbound", events::listener(channels::instagram::outbound)),
             (
                 "tiktok_outbound",
                 events::listener(channels::social_oauth::tiktok_outbound),
@@ -779,10 +720,7 @@ pub fn spawn_background(state: AppState) {
                 "twitter_outbound",
                 events::listener(channels::social_oauth::twitter_outbound),
             ),
-            (
-                "dialogflow",
-                events::listener(listeners::dialogflow::handle),
-            ),
+            ("dialogflow", events::listener(listeners::dialogflow::handle)),
         ],
     );
     email_inbound::spawn(state.clone());

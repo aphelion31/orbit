@@ -11,14 +11,13 @@ use sqlx::{PgPool, Row};
 use whatsapp_rust::async_trait;
 use whatsapp_rust::bytes::Bytes;
 use whatsapp_rust::wacore::appstate::hash::HashState;
+use whatsapp_rust::wacore::appstate::processor::AppStateMutationMAC;
 use whatsapp_rust::wacore::store::Device;
 use whatsapp_rust::wacore::store::error::{Result as StoreResult, StoreError};
 use whatsapp_rust::wacore::store::traits::{
-    AppStateSyncKey, AppSyncStore, DeviceListRecord, DeviceStore, LidPnMappingEntry,
-    MsgSecretEntry, MsgSecretStore, ProtocolStore, SignalStore, TcTokenEntry,
-    merge_msg_secret_expiry, merge_msg_secret_message_ts,
+    AppStateSyncKey, AppSyncStore, DeviceListRecord, DeviceStore, LidPnMappingEntry, MsgSecretEntry, MsgSecretStore,
+    ProtocolStore, SignalStore, TcTokenEntry, merge_msg_secret_expiry, merge_msg_secret_message_ts,
 };
-use whatsapp_rust::wacore::appstate::processor::AppStateMutationMAC;
 
 const SEP: char = '\x1f';
 
@@ -106,14 +105,12 @@ impl PgWaStore {
     }
 
     async fn list_ns(&self, ns: &str) -> StoreResult<Vec<(String, Vec<u8>, i64, i64)>> {
-        let rows = sqlx::query(
-            "SELECT k, val, meta, meta2 FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = $2",
-        )
-        .bind(self.channel_id)
-        .bind(ns)
-        .fetch_all(&self.db)
-        .await
-        .map_err(db_err)?;
+        let rows = sqlx::query("SELECT k, val, meta, meta2 FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = $2")
+            .bind(self.channel_id)
+            .bind(ns)
+            .fetch_all(&self.db)
+            .await
+            .map_err(db_err)?;
         let mut out = Vec::with_capacity(rows.len());
         for r in rows {
             out.push((
@@ -137,9 +134,9 @@ impl SignalStore for PgWaStore {
         let Some(bytes) = self.get_val("identity", address).await? else {
             return Ok(None);
         };
-        let arr: [u8; 32] = bytes.try_into().map_err(|_| {
-            StoreError::Validation(format!("Invalid identity key length for {address}"))
-        })?;
+        let arr: [u8; 32] = bytes
+            .try_into()
+            .map_err(|_| StoreError::Validation(format!("Invalid identity key length for {address}")))?;
         Ok(Some(arr))
     }
 
@@ -184,10 +181,7 @@ impl SignalStore for PgWaStore {
     }
 
     async fn load_prekey(&self, id: u32) -> StoreResult<Option<Bytes>> {
-        Ok(self
-            .get_val("prekey", &id.to_string())
-            .await?
-            .map(Bytes::from))
+        Ok(self.get_val("prekey", &id.to_string()).await?.map(Bytes::from))
     }
 
     async fn mark_prekeys_uploaded(&self, ids: &[u32]) -> StoreResult<()> {
@@ -226,8 +220,7 @@ impl SignalStore for PgWaStore {
     }
 
     async fn store_signed_prekey(&self, id: u32, record: &[u8]) -> StoreResult<()> {
-        self.put_row("signed_prekey", &id.to_string(), record, 0, 0)
-            .await
+        self.put_row("signed_prekey", &id.to_string(), record, 0, 0).await
     }
 
     async fn load_signed_prekey(&self, id: u32) -> StoreResult<Option<Vec<u8>>> {
@@ -273,8 +266,7 @@ impl AppSyncStore for PgWaStore {
 
     async fn set_sync_key(&self, key_id: &[u8], key: AppStateSyncKey) -> StoreResult<()> {
         let bytes = serde_json::to_vec(&key).map_err(ser_err)?;
-        self.put_row("sync_key", &hex::encode(key_id), &bytes, 0, 0)
-            .await?;
+        self.put_row("sync_key", &hex::encode(key_id), &bytes, 0, 0).await?;
         self.put_row("meta", "latest_sync_key_id", key_id, 0, 0).await
     }
 
@@ -290,12 +282,7 @@ impl AppSyncStore for PgWaStore {
         self.put_row("app_version", name, &bytes, 0, 0).await
     }
 
-    async fn put_mutation_macs(
-        &self,
-        name: &str,
-        _version: u64,
-        mutations: &[AppStateMutationMAC],
-    ) -> StoreResult<()> {
+    async fn put_mutation_macs(&self, name: &str, _version: u64, mutations: &[AppStateMutationMAC]) -> StoreResult<()> {
         for m in mutations {
             let k = format!("{name}{SEP}{}", hex::encode(&m.index_mac));
             self.put_row("mutation_mac", &k, &m.value_mac, 0, 0).await?;
@@ -372,11 +359,7 @@ impl ProtocolStore for PgWaStore {
         Ok(out)
     }
 
-    async fn set_sender_key_status(
-        &self,
-        group_jid: &str,
-        entries: &[(&str, bool)],
-    ) -> StoreResult<()> {
+    async fn set_sender_key_status(&self, group_jid: &str, entries: &[(&str, bool)]) -> StoreResult<()> {
         for (dev, has_key) in entries {
             let k = format!("{group_jid}{SEP}{dev}");
             self.put_row("skdm", &k, &[], i64::from(*has_key), 0).await?;
@@ -386,14 +369,12 @@ impl ProtocolStore for PgWaStore {
 
     async fn clear_sender_key_devices(&self, group_jid: &str) -> StoreResult<()> {
         let like = format!("{group_jid}{SEP}%");
-        sqlx::query(
-            "DELETE FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = 'skdm' AND k LIKE $2",
-        )
-        .bind(self.channel_id)
-        .bind(&like)
-        .execute(&self.db)
-        .await
-        .map_err(db_err)?;
+        sqlx::query("DELETE FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = 'skdm' AND k LIKE $2")
+            .bind(self.channel_id)
+            .bind(&like)
+            .execute(&self.db)
+            .await
+            .map_err(db_err)?;
         Ok(())
     }
 
@@ -404,14 +385,12 @@ impl ProtocolStore for PgWaStore {
         let suffixes: Vec<String> = device_jids.iter().map(|d| format!("{SEP}{d}")).collect();
         for suf in suffixes {
             let pattern = format!("%{suf}");
-            sqlx::query(
-                "DELETE FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = 'skdm' AND k LIKE $2",
-            )
-            .bind(self.channel_id)
-            .bind(&pattern)
-            .execute(&self.db)
-            .await
-            .map_err(db_err)?;
+            sqlx::query("DELETE FROM pulsar_wa_web_kv WHERE channel_id = $1 AND ns = 'skdm' AND k LIKE $2")
+                .bind(self.channel_id)
+                .bind(&pattern)
+                .execute(&self.db)
+                .await
+                .map_err(db_err)?;
         }
         Ok(())
     }
@@ -442,16 +421,9 @@ impl ProtocolStore for PgWaStore {
 
     async fn put_lid_mapping(&self, entry: &LidPnMappingEntry) -> StoreResult<()> {
         let bytes = serde_json::to_vec(entry).map_err(ser_err)?;
-        self.put_row("lid", &entry.lid, &bytes, entry.updated_at, 0)
-            .await?;
-        self.put_row(
-            "pn",
-            &entry.phone_number,
-            entry.lid.as_bytes(),
-            entry.updated_at,
-            0,
-        )
-        .await
+        self.put_row("lid", &entry.lid, &bytes, entry.updated_at, 0).await?;
+        self.put_row("pn", &entry.phone_number, entry.lid.as_bytes(), entry.updated_at, 0)
+            .await
     }
 
     async fn get_all_lid_mappings(&self) -> StoreResult<Vec<LidPnMappingEntry>> {
@@ -470,12 +442,7 @@ impl ProtocolStore for PgWaStore {
         self.put_row("base_key", &k, base_key, 0, 0).await
     }
 
-    async fn has_same_base_key(
-        &self,
-        address: &str,
-        message_id: &str,
-        current_base_key: &[u8],
-    ) -> StoreResult<bool> {
+    async fn has_same_base_key(&self, address: &str, message_id: &str, current_base_key: &[u8]) -> StoreResult<bool> {
         let k = format!("{address}{SEP}{message_id}");
         Ok(self
             .get_val("base_key", &k)
@@ -569,15 +536,9 @@ impl ProtocolStore for PgWaStore {
         Ok(u32::try_from(res.rows_affected()).unwrap_or(u32::MAX))
     }
 
-    async fn store_sent_message(
-        &self,
-        chat_jid: &str,
-        message_id: &str,
-        payload: &[u8],
-    ) -> StoreResult<()> {
+    async fn store_sent_message(&self, chat_jid: &str, message_id: &str, payload: &[u8]) -> StoreResult<()> {
         let k = format!("{chat_jid}{SEP}{message_id}");
-        self.put_row("sent_msg", &k, payload, Utc::now().timestamp(), 0)
-            .await
+        self.put_row("sent_msg", &k, payload, Utc::now().timestamp(), 0).await
     }
 
     async fn take_sent_message(&self, chat_jid: &str, message_id: &str) -> StoreResult<Option<Vec<u8>>> {
@@ -629,12 +590,7 @@ impl MsgSecretStore for PgWaStore {
         Ok(count)
     }
 
-    async fn get_msg_secret(
-        &self,
-        chat: &str,
-        sender: &str,
-        msg_id: &str,
-    ) -> StoreResult<Option<Vec<u8>>> {
+    async fn get_msg_secret(&self, chat: &str, sender: &str, msg_id: &str) -> StoreResult<Option<Vec<u8>>> {
         let k = format!("{chat}{SEP}{sender}{SEP}{msg_id}");
         self.get_val("msg_secret", &k).await
     }
@@ -646,10 +602,7 @@ impl MsgSecretStore for PgWaStore {
         msg_id: &str,
     ) -> StoreResult<Option<(Vec<u8>, i64)>> {
         let k = format!("{chat}{SEP}{sender}{SEP}{msg_id}");
-        Ok(self
-            .get_row("msg_secret", &k)
-            .await?
-            .map(|(v, _, ts)| (v, ts)))
+        Ok(self.get_row("msg_secret", &k).await?.map(|(v, _, ts)| (v, ts)))
     }
 
     async fn delete_expired_msg_secrets(&self, cutoff_timestamp: i64) -> StoreResult<u32> {

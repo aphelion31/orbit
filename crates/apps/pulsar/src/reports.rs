@@ -41,32 +41,20 @@ pub fn routes() -> Router<AppState> {
         .route("/reports/summary", get(reports_summary))
         .route("/reports/bot_summary", get(reports_bot_summary))
         .route("/reports/conversations", get(reports_conversations))
-        .route(
-            "/reports/conversation_traffic",
-            get(reports_conversation_traffic),
-        )
-        .route(
-            "/reports/conversations_summary",
-            get(reports_conversations_summary),
-        )
+        .route("/reports/conversation_traffic", get(reports_conversation_traffic))
+        .route("/reports/conversations_summary", get(reports_conversations_summary))
         .route("/reports/agents", get(reports_agents))
         .route("/reports/inboxes", get(reports_inboxes))
         .route("/reports/labels", get(reports_labels))
         .route("/reports/teams", get(reports_teams))
         .route("/reports/drilldown", get(reports_drilldown))
         .route("/reports/bot_metrics", get(reports_bot_metrics))
-        .route(
-            "/reports/inbox_label_matrix",
-            get(reports_inbox_label_matrix),
-        )
+        .route("/reports/inbox_label_matrix", get(reports_inbox_label_matrix))
         .route(
             "/reports/first_response_time_distribution",
             get(reports_first_response_time_distribution),
         )
-        .route(
-            "/reports/outgoing_messages_count",
-            get(reports_outgoing_messages_count),
-        )
+        .route("/reports/outgoing_messages_count", get(reports_outgoing_messages_count))
         // summary_reports API matches dashboard summary_reports Vue store
         .route("/summary_reports/agent", get(summary_reports_agent))
         .route("/summary_reports/team", get(summary_reports_team))
@@ -74,10 +62,7 @@ pub fn routes() -> Router<AppState> {
         .route("/summary_reports/label", get(summary_reports_label))
         .route("/summary_reports/channel", get(summary_reports_channel))
         // live_reports
-        .route(
-            "/live_reports/conversation_metrics",
-            get(live_conversation_metrics),
-        )
+        .route("/live_reports/conversation_metrics", get(live_conversation_metrics))
         .route(
             "/live_reports/grouped_conversation_metrics",
             get(live_grouped_conversation_metrics),
@@ -168,34 +153,20 @@ async fn reports_index(
 
     let series = match metric {
         "conversations_count" => {
-            query_conversations_timeseries(
-                &st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_conversations_timeseries(&st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs).await?
         }
         "incoming_messages_count" => {
-            query_messages_timeseries(
-                &st.db, account_id, 0, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_messages_timeseries(&st.db, account_id, 0, dim_type, dim_id, since, until, trunc, tz_secs).await?
         }
         "outgoing_messages_count" => {
-            query_messages_timeseries(
-                &st.db, account_id, 1, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_messages_timeseries(&st.db, account_id, 1, dim_type, dim_id, since, until, trunc, tz_secs).await?
         }
         "avg_first_response_time" => {
-            query_avg_first_response_timeseries(
-                &st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_avg_first_response_timeseries(&st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs)
+                .await?
         }
         "avg_resolution_time" => {
-            query_avg_resolution_timeseries(
-                &st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_avg_resolution_timeseries(&st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs).await?
         }
         "resolutions_count" => {
             query_reporting_events_timeseries(
@@ -212,10 +183,7 @@ async fn reports_index(
             .await?
         }
         "reply_time" => {
-            query_reply_time_timeseries(
-                &st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs,
-            )
-            .await?
+            query_reply_time_timeseries(&st.db, account_id, dim_type, dim_id, since, until, trunc, tz_secs).await?
         }
         "bot_resolutions_count" => {
             query_reporting_events_timeseries(
@@ -524,10 +492,7 @@ async fn query_reply_time_timeseries(
     tz_secs: f64,
 ) -> Result<Vec<Value>, ApiError> {
     // reply_time = first response time as per Chatwoot fallback when reporting_events absent
-    query_avg_first_response_timeseries(
-        db, account_id, dim_type, dim_id, since, until, trunc, tz_secs,
-    )
-    .await
+    query_avg_first_response_timeseries(db, account_id, dim_type, dim_id, since, until, trunc, tz_secs).await
 }
 
 // ---------------------------------------------------------------------------
@@ -723,8 +688,7 @@ async fn reports_summary(
     let since = since_raw.and_then(|s| DateTime::from_timestamp(s, 0).map(|dt| dt.naive_utc()));
     let until = until_raw.and_then(|s| DateTime::from_timestamp(s, 0).map(|dt| dt.naive_utc()));
 
-    let mut current =
-        calculate_summary_metrics(&st.db, account_id, dim_type, dim_id, since, until).await?;
+    let mut current = calculate_summary_metrics(&st.db, account_id, dim_type, dim_id, since, until).await?;
 
     let prev_metrics = if let (Some(s), Some(u)) = (since_raw, until_raw) {
         let diff = u - s;
@@ -732,8 +696,7 @@ async fn reports_summary(
         let prev_u = s;
         let prev_since = DateTime::from_timestamp(prev_s, 0).map(|dt| dt.naive_utc());
         let prev_until = DateTime::from_timestamp(prev_u, 0).map(|dt| dt.naive_utc());
-        calculate_summary_metrics(&st.db, account_id, dim_type, dim_id, prev_since, prev_until)
-            .await?
+        calculate_summary_metrics(&st.db, account_id, dim_type, dim_id, prev_since, prev_until).await?
     } else {
         json!({
             "conversations_count": 0,
@@ -863,11 +826,7 @@ async fn get_account_conversation_metrics(
     }))
 }
 
-async fn get_agent_conversation_counts(
-    db: &PgPool,
-    account_id: i64,
-    user_id: i64,
-) -> Result<Value, ApiError> {
+async fn get_agent_conversation_counts(db: &PgPool, account_id: i64, user_id: i64) -> Result<Value, ApiError> {
     let row = sqlx::query(
         r#"
         SELECT
@@ -963,11 +922,10 @@ async fn reports_conversations_summary(
     let since = parse_ts(params.since.as_deref());
     let until = parse_ts(params.r#until.as_deref());
 
-    let summary =
-        match calculate_summary_metrics(&st.db, account_id, "account", None, since, until).await {
-            Ok(s) => s,
-            Err(e) => return e.into_response(),
-        };
+    let summary = match calculate_summary_metrics(&st.db, account_id, "account", None, since, until).await {
+        Ok(s) => s,
+        Err(e) => return e.into_response(),
+    };
 
     // Chatwoot PR #15686: BOM so Excel opens the file as UTF-8 instead of the system codepage.
     let csv_content = format!(
@@ -1689,43 +1647,37 @@ async fn reports_drilldown(
     Query(params): Query<ReportParams>,
 ) -> ApiResult {
     let _au = require_report_viewer(&st.db, &user, account_id).await?;
-    let metric = params
-        .metric
-        .clone()
-        .unwrap_or_else(|| "conversations_count".into());
+    let metric = params.metric.clone().unwrap_or_else(|| "conversations_count".into());
     let (since, until, exclusive_end) = drilldown_bounds(&params);
     let end_op = if exclusive_end { "<" } else { "<=" };
     let dim_type = params.r#type.as_deref().unwrap_or("account");
     let dim_id = parse_num_param(params.id.as_deref());
     let page = parse_num_param(params.page.as_deref()).unwrap_or(1).max(1);
-    let per_page = parse_num_param(params.per_page.as_deref())
-        .unwrap_or(25)
-        .clamp(1, 100);
+    let per_page = parse_num_param(params.per_page.as_deref()).unwrap_or(25).clamp(1, 100);
     let offset = (page - 1) * per_page;
     let dim_sql = dim_predicate_conv("$4", "$5");
     let re_dim_sql = dim_predicate_reporting_event("$4", "$5");
 
-    let (record_type, total_count, conversation_count, payload): (&str, i64, i64, Vec<Value>) =
-        match metric.as_str() {
-            "conversations_count" => {
-                let total: i64 = sqlx::query_scalar(&format!(
-                    "SELECT COUNT(c.id)::bigint
+    let (record_type, total_count, conversation_count, payload): (&str, i64, i64, Vec<Value>) = match metric.as_str() {
+        "conversations_count" => {
+            let total: i64 = sqlx::query_scalar(&format!(
+                "SELECT COUNT(c.id)::bigint
                      FROM conversations c
                      WHERE c.account_id = $1
                        AND ($2::timestamp IS NULL OR c.created_at >= $2)
                        AND ($3::timestamp IS NULL OR c.created_at {end_op} $3)
                        AND ({dim_sql})"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .fetch_one(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .fetch_one(&st.db)
+            .await?;
 
-                let rows = sqlx::query(&format!(
-                    "SELECT c.id::bigint AS cid, c.display_id::bigint AS did,
+            let rows = sqlx::query(&format!(
+                "SELECT c.id::bigint AS cid, c.display_id::bigint AS did,
                             c.contact_id::bigint AS contact_id, ct.name AS contact_name,
                             c.inbox_id::bigint AS inbox_id, i.name AS inbox_name,
                             c.assignee_id::bigint AS assignee_id, u.name AS assignee_name,
@@ -1740,45 +1692,41 @@ async fn reports_drilldown(
                        AND ({dim_sql})
                      ORDER BY c.created_at DESC, c.id DESC
                      LIMIT $6 OFFSET $7"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .bind(per_page)
-                .bind(offset)
-                .fetch_all(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .bind(per_page)
+            .bind(offset)
+            .fetch_all(&st.db)
+            .await?;
 
-                let items = rows
-                    .into_iter()
-                    .map(|r| {
-                        let c_created: NaiveDateTime = r.get("created_at");
-                        let c_last: NaiveDateTime = r.get("last_activity_at");
-                        json!({
-                            "record_type": "conversation",
-                            "conversation": conv_drilldown_json(
-                                r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
-                                r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
-                                r.get("assignee_name"), r.get("status"), c_created, c_last,
-                            ),
-                            "message": Value::Null,
-                            "metric_value": Value::Null,
-                            "occurred_at": c_created.and_utc().timestamp(),
-                        })
+            let items = rows
+                .into_iter()
+                .map(|r| {
+                    let c_created: NaiveDateTime = r.get("created_at");
+                    let c_last: NaiveDateTime = r.get("last_activity_at");
+                    json!({
+                        "record_type": "conversation",
+                        "conversation": conv_drilldown_json(
+                            r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
+                            r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
+                            r.get("assignee_name"), r.get("status"), c_created, c_last,
+                        ),
+                        "message": Value::Null,
+                        "metric_value": Value::Null,
+                        "occurred_at": c_created.and_utc().timestamp(),
                     })
-                    .collect();
-                ("conversation", total, total, items)
-            }
-            "incoming_messages_count" | "outgoing_messages_count" => {
-                let mtype = if metric == "incoming_messages_count" {
-                    0
-                } else {
-                    1
-                };
-                let (total, conv_cnt): (i64, i64) = sqlx::query_as(&format!(
-                    "SELECT COUNT(m.id)::bigint, COUNT(DISTINCT m.conversation_id)::bigint
+                })
+                .collect();
+            ("conversation", total, total, items)
+        }
+        "incoming_messages_count" | "outgoing_messages_count" => {
+            let mtype = if metric == "incoming_messages_count" { 0 } else { 1 };
+            let (total, conv_cnt): (i64, i64) = sqlx::query_as(&format!(
+                "SELECT COUNT(m.id)::bigint, COUNT(DISTINCT m.conversation_id)::bigint
                      FROM messages m
                      JOIN conversations c ON c.id = m.conversation_id AND c.account_id = m.account_id
                      WHERE m.account_id = $1
@@ -1786,18 +1734,18 @@ async fn reports_drilldown(
                        AND ($2::timestamp IS NULL OR m.created_at >= $2)
                        AND ($3::timestamp IS NULL OR m.created_at {end_op} $3)
                        AND ({dim_sql})"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .bind(mtype)
-                .fetch_one(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .bind(mtype)
+            .fetch_one(&st.db)
+            .await?;
 
-                let rows = sqlx::query(&format!(
-                    "SELECT m.id::bigint AS mid, m.content, m.message_type, m.created_at AS m_created,
+            let rows = sqlx::query(&format!(
+                "SELECT m.id::bigint AS mid, m.content, m.message_type, m.created_at AS m_created,
                             COALESCE(su.name, sc.name) AS sender_name,
                             c.id::bigint AS cid, c.display_id::bigint AS did,
                             c.contact_id::bigint AS contact_id, ct.name AS contact_name,
@@ -1818,55 +1766,55 @@ async fn reports_drilldown(
                        AND ({dim_sql})
                      ORDER BY m.created_at DESC, m.id DESC
                      LIMIT $7 OFFSET $8"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .bind(mtype)
-                .bind(per_page)
-                .bind(offset)
-                .fetch_all(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .bind(mtype)
+            .bind(per_page)
+            .bind(offset)
+            .fetch_all(&st.db)
+            .await?;
 
-                let items = rows
-                    .into_iter()
-                    .map(|r| {
-                        let m_created: NaiveDateTime = r.get("m_created");
-                        let c_created: NaiveDateTime = r.get("c_created");
-                        let c_last: NaiveDateTime = r.get("c_last");
-                        json!({
-                            "record_type": "message",
-                            "conversation": conv_drilldown_json(
-                                r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
-                                r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
-                                r.get("assignee_name"), r.get("status"), c_created, c_last,
-                            ),
-                            "message": {
-                                "id": r.get::<i64, _>("mid"),
-                                "content": r.get::<Option<String>, _>("content"),
-                                "message_type": r.get::<i32, _>("message_type"),
-                                "sender_name": r.get::<Option<String>, _>("sender_name"),
-                                "created_at": m_created.and_utc().timestamp(),
-                            },
-                            "metric_value": Value::Null,
-                            "occurred_at": m_created.and_utc().timestamp(),
-                        })
+            let items = rows
+                .into_iter()
+                .map(|r| {
+                    let m_created: NaiveDateTime = r.get("m_created");
+                    let c_created: NaiveDateTime = r.get("c_created");
+                    let c_last: NaiveDateTime = r.get("c_last");
+                    json!({
+                        "record_type": "message",
+                        "conversation": conv_drilldown_json(
+                            r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
+                            r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
+                            r.get("assignee_name"), r.get("status"), c_created, c_last,
+                        ),
+                        "message": {
+                            "id": r.get::<i64, _>("mid"),
+                            "content": r.get::<Option<String>, _>("content"),
+                            "message_type": r.get::<i32, _>("message_type"),
+                            "sender_name": r.get::<Option<String>, _>("sender_name"),
+                            "created_at": m_created.and_utc().timestamp(),
+                        },
+                        "metric_value": Value::Null,
+                        "occurred_at": m_created.and_utc().timestamp(),
                     })
-                    .collect();
-                ("message", total, conv_cnt, items)
-            }
-            _ => {
-                let (ev_name, rec_type) = match metric.as_str() {
-                    "avg_first_response_time" => ("first_response", "message"),
-                    "reply_time" => ("reply_time", "message"),
-                    "bot_resolutions_count" => ("conversation_bot_resolved", "conversation"),
-                    "bot_handoffs_count" => ("conversation_bot_handoff", "conversation"),
-                    _ => ("conversation_resolved", "conversation"),
-                };
-                let (total, conv_cnt): (i64, i64) = sqlx::query_as(&format!(
-                    "SELECT COUNT(re.id)::bigint, COUNT(DISTINCT re.conversation_id)::bigint
+                })
+                .collect();
+            ("message", total, conv_cnt, items)
+        }
+        _ => {
+            let (ev_name, rec_type) = match metric.as_str() {
+                "avg_first_response_time" => ("first_response", "message"),
+                "reply_time" => ("reply_time", "message"),
+                "bot_resolutions_count" => ("conversation_bot_resolved", "conversation"),
+                "bot_handoffs_count" => ("conversation_bot_handoff", "conversation"),
+                _ => ("conversation_resolved", "conversation"),
+            };
+            let (total, conv_cnt): (i64, i64) = sqlx::query_as(&format!(
+                "SELECT COUNT(re.id)::bigint, COUNT(DISTINCT re.conversation_id)::bigint
                      FROM reporting_events re
                      JOIN conversations c ON c.id = re.conversation_id AND c.account_id = re.account_id
                      WHERE re.account_id = $1
@@ -1874,24 +1822,24 @@ async fn reports_drilldown(
                        AND ($2::timestamp IS NULL OR re.created_at >= $2)
                        AND ($3::timestamp IS NULL OR re.created_at {end_op} $3)
                        AND ({re_dim_sql})"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .bind(ev_name)
-                .fetch_one(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .bind(ev_name)
+            .fetch_one(&st.db)
+            .await?;
 
-                let use_bh = params
-                    .business_hours
-                    .as_ref()
-                    .and_then(|v| v.as_bool().or_else(|| v.as_str().map(|s| s == "true")))
-                    .unwrap_or(false);
+            let use_bh = params
+                .business_hours
+                .as_ref()
+                .and_then(|v| v.as_bool().or_else(|| v.as_str().map(|s| s == "true")))
+                .unwrap_or(false);
 
-                let rows = sqlx::query(&format!(
-                    "SELECT re.name AS ev_name, re.value::float8 AS ev_val,
+            let rows = sqlx::query(&format!(
+                "SELECT re.name AS ev_name, re.value::float8 AS ev_val,
                             COALESCE(re.value_in_business_hours, re.value)::float8 AS ev_bh,
                             COALESCE(re.event_end_time, re.created_at) AS ev_at,
                             c.id::bigint AS cid, c.display_id::bigint AS did,
@@ -1911,42 +1859,42 @@ async fn reports_drilldown(
                        AND ({re_dim_sql})
                      ORDER BY re.created_at DESC, re.id DESC
                      LIMIT $7 OFFSET $8"
-                ))
-                .bind(account_id)
-                .bind(since)
-                .bind(until)
-                .bind(dim_type)
-                .bind(dim_id)
-                .bind(ev_name)
-                .bind(per_page)
-                .bind(offset)
-                .fetch_all(&st.db)
-                .await?;
+            ))
+            .bind(account_id)
+            .bind(since)
+            .bind(until)
+            .bind(dim_type)
+            .bind(dim_id)
+            .bind(ev_name)
+            .bind(per_page)
+            .bind(offset)
+            .fetch_all(&st.db)
+            .await?;
 
-                let items = rows
-                    .into_iter()
-                    .map(|r| {
-                        let ev_at: NaiveDateTime = r.get("ev_at");
-                        let c_created: NaiveDateTime = r.get("c_created");
-                        let c_last: NaiveDateTime = r.get("c_last");
-                        let val: f64 = if use_bh { r.get("ev_bh") } else { r.get("ev_val") };
-                        json!({
-                            "record_type": rec_type,
-                            "event_name": r.get::<String, _>("ev_name"),
-                            "conversation": conv_drilldown_json(
-                                r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
-                                r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
-                                r.get("assignee_name"), r.get("status"), c_created, c_last,
-                            ),
-                            "message": Value::Null,
-                            "metric_value": val,
-                            "occurred_at": ev_at.and_utc().timestamp(),
-                        })
+            let items = rows
+                .into_iter()
+                .map(|r| {
+                    let ev_at: NaiveDateTime = r.get("ev_at");
+                    let c_created: NaiveDateTime = r.get("c_created");
+                    let c_last: NaiveDateTime = r.get("c_last");
+                    let val: f64 = if use_bh { r.get("ev_bh") } else { r.get("ev_val") };
+                    json!({
+                        "record_type": rec_type,
+                        "event_name": r.get::<String, _>("ev_name"),
+                        "conversation": conv_drilldown_json(
+                            r.get("cid"), r.get("did"), r.get("contact_id"), r.get("contact_name"),
+                            r.get("inbox_id"), r.get("inbox_name"), r.get("assignee_id"),
+                            r.get("assignee_name"), r.get("status"), c_created, c_last,
+                        ),
+                        "message": Value::Null,
+                        "metric_value": val,
+                        "occurred_at": ev_at.and_utc().timestamp(),
                     })
-                    .collect();
-                (rec_type, total, conv_cnt, items)
-            }
-        };
+                })
+                .collect();
+            (rec_type, total, conv_cnt, items)
+        }
+    };
 
     Ok(Json(json!({
         "meta": {
@@ -2004,10 +1952,7 @@ async fn reports_bot_metrics(
 }
 
 fn query_param<'a>(params: &'a [(String, String)], key: &str) -> Option<&'a str> {
-    params
-        .iter()
-        .find(|(k, _)| k == key)
-        .map(|(_, v)| v.as_str())
+    params.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
 }
 
 fn query_i64_list(params: &[(String, String)], key: &str) -> Vec<i64> {
@@ -2062,8 +2007,7 @@ async fn reports_inbox_label_matrix(
 
     let label_titles: Vec<&str> = labels.iter().map(|(_, t)| t.as_str()).collect();
     let inbox_ids: Vec<i64> = inboxes.iter().map(|(id, _)| *id).collect();
-    let mut counts: std::collections::HashMap<(i64, String), i64> =
-        std::collections::HashMap::new();
+    let mut counts: std::collections::HashMap<(i64, String), i64> = std::collections::HashMap::new();
     if !inbox_ids.is_empty() && !label_titles.is_empty() {
         let rows: Vec<(i64, String, i64)> = sqlx::query_as(
             "SELECT c.inbox_id::bigint, t.name, COUNT(*)::bigint
@@ -2271,12 +2215,11 @@ async fn year_in_review_show(
     // Chatwoot api/v2/accounts/year_in_reviews_controller.rb: year defaults to 2025, result cached in user.ui_settings.
     let year: i32 = q.get("year").and_then(|y| y.parse().ok()).unwrap_or(2025);
     let cache_key = format!("year_in_review_{account_id}_{year}");
-    let cached: Option<Value> =
-        sqlx::query_scalar("SELECT ui_settings -> $1 FROM users WHERE id = $2")
-            .bind(&cache_key)
-            .bind(user.id)
-            .fetch_one(&st.db)
-            .await?;
+    let cached: Option<Value> = sqlx::query_scalar("SELECT ui_settings -> $1 FROM users WHERE id = $2")
+        .bind(&cache_key)
+        .bind(user.id)
+        .fetch_one(&st.db)
+        .await?;
     if let Some(c) = cached.filter(|v| !v.is_null()) {
         return Ok(Json(c));
     }
@@ -2356,10 +2299,7 @@ mod tests {
         let (since, until, exclusive_end) = drilldown_bounds(&params);
         assert!(exclusive_end);
         assert_eq!(since.expect("since").and_utc().timestamp(), bucket_start);
-        assert_eq!(
-            until.expect("until").and_utc().timestamp(),
-            bucket_start + 3600
-        );
+        assert_eq!(until.expect("until").and_utc().timestamp(), bucket_start + 3600);
 
         let tight_until = ReportParams {
             r#until: Some((bucket_start + 1800).to_string()),
@@ -2367,10 +2307,7 @@ mod tests {
         };
         let (_, tight_end, tight_exclusive) = drilldown_bounds(&tight_until);
         assert!(!tight_exclusive);
-        assert_eq!(
-            tight_end.expect("until").and_utc().timestamp(),
-            bucket_start + 1800
-        );
+        assert_eq!(tight_end.expect("until").and_utc().timestamp(), bucket_start + 1800);
 
         let no_bucket = ReportParams {
             since: Some((bucket_start - 600).to_string()),

@@ -54,12 +54,10 @@ async fn csat_message(st: &AppState, uuid: &str) -> Result<(Msg, Conv), ApiError
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(ApiError::not_found)?;
-    let m: Msg = sqlx::query_as(&format!(
-        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"
-    ))
-    .bind(mid as i32)
-    .fetch_one(&st.db)
-    .await?;
+    let m: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"))
+        .bind(mid as i32)
+        .fetch_one(&st.db)
+        .await?;
     let c = reload(&st.db, m.conversation_id).await?;
     Ok((m, c))
 }
@@ -147,12 +145,10 @@ async fn csat_update(
             .bind(m.id as i32)
             .execute(&st.db)
             .await?;
-        let fresh: Msg = sqlx::query_as(&format!(
-            "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"
-        ))
-        .bind(m.id as i32)
-        .fetch_one(&st.db)
-        .await?;
+        let fresh: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"))
+            .bind(m.id as i32)
+            .fetch_one(&st.db)
+            .await?;
         let data = msg_json(&st.db, &fresh, &c).await;
         emit(&st, &c, "message.updated", data).await;
     }
@@ -210,8 +206,14 @@ async fn message_create(
     let mid = value["id"]
         .as_i64()
         .ok_or_else(|| ApiError::bad("Message creation failed"))?;
-    let m: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"))
-        .bind(mid as i32).bind(c.id as i32).bind(c.account_id as i32).fetch_one(&st.db).await?;
+    let m: Msg = sqlx::query_as(&format!(
+        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"
+    ))
+    .bind(mid as i32)
+    .bind(c.id as i32)
+    .bind(c.account_id as i32)
+    .fetch_one(&st.db)
+    .await?;
     Ok(Json(public_message(&st, &c, &m).await))
 }
 async fn message_update(
@@ -221,8 +223,14 @@ async fn message_update(
 ) -> Result<Response, ApiError> {
     let mid = i32::try_from(mid).map_err(|_| ApiError::not_found())?;
     let c = scoped_conv(&st, &ident, &source, id).await?;
-    let m: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"))
-        .bind(mid as i32).bind(c.id as i32).bind(c.account_id as i32).fetch_one(&st.db).await?;
+    let m: Msg = sqlx::query_as(&format!(
+        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"
+    ))
+    .bind(mid as i32)
+    .bind(c.id as i32)
+    .bind(c.account_id as i32)
+    .fetch_one(&st.db)
+    .await?;
     let window = crate::inboxes::csat_response_window_days(&st.db, c.inbox_id).await;
     if crate::inboxes::csat_survey_expired(
         m.content_type,
@@ -237,17 +245,18 @@ async fn message_update(
         sqlx::query("UPDATE messages SET content_attributes = jsonb_set(coalesce(content_attributes::jsonb,'{}'::jsonb), '{submitted_values}', $1::jsonb), updated_at = now() WHERE id = $2 AND conversation_id = $3 AND account_id = $4")
             .bind(attrs).bind(mid as i32).bind(c.id as i32).bind(c.account_id as i32).execute(&st.db).await?;
     }
-    let updated: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"))
-        .bind(mid as i32).bind(c.id as i32).bind(c.account_id as i32).fetch_one(&st.db).await?;
+    let updated: Msg = sqlx::query_as(&format!(
+        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2 AND m.account_id = $3"
+    ))
+    .bind(mid as i32)
+    .bind(c.id as i32)
+    .bind(c.account_id as i32)
+    .fetch_one(&st.db)
+    .await?;
     Ok(Json(public_message(&st, &c, &updated).await).into_response())
 }
 
-async fn scoped_conv(
-    st: &AppState,
-    ident: &str,
-    source: &str,
-    display_id: i64,
-) -> Result<Conv, ApiError> {
+async fn scoped_conv(st: &AppState, ident: &str, source: &str, display_id: i64) -> Result<Conv, ApiError> {
     let display_id = i32::try_from(display_id).map_err(|_| ApiError::not_found())?;
     let (inbox_id, account_id, _, _) = inbox(st, ident).await?;
     let (ci, _) = contact(st, inbox_id, source).await?;
@@ -285,10 +294,7 @@ async fn public_conv(st: &AppState, c: &Conv) -> Result<Value, ApiError> {
     )
 }
 
-async fn conv_index(
-    State(st): State<AppState>,
-    Path((ident, source)): Path<(String, String)>,
-) -> ApiResult {
+async fn conv_index(State(st): State<AppState>, Path((ident, source)): Path<(String, String)>) -> ApiResult {
     let (inbox_id, account_id, _, _) = inbox(&st, &ident).await?;
     let (ci, _) = contact(&st, inbox_id, &source).await?;
     let rows: Vec<Conv> = sqlx::query_as(&format!("SELECT {CONV_COLS} FROM conversations c WHERE c.inbox_id = $1 AND c.account_id = $2 AND c.contact_inbox_id = $3 ORDER BY c.id DESC"))
@@ -313,10 +319,7 @@ async fn conv_create(
     Ok(Json(public_conv(&st, &c).await?))
 }
 
-async fn conv_show(
-    State(st): State<AppState>,
-    Path((ident, source, id)): Path<(String, String, i64)>,
-) -> ApiResult {
+async fn conv_show(State(st): State<AppState>, Path((ident, source, id)): Path<(String, String, i64)>) -> ApiResult {
     let c = scoped_conv(&st, &ident, &source, id).await?;
     Ok(Json(public_conv(&st, &c).await?))
 }
@@ -342,7 +345,13 @@ async fn toggle_typing(
         Some("off") => Some("conversation.typing_off"),
         _ => None,
     } {
-        emit(&st, &c, event, json!({"conversation":public_conv(&st,&c).await?,"user":contact_json(&st.db,c.contact_id).await})).await;
+        emit(
+            &st,
+            &c,
+            event,
+            json!({"conversation":public_conv(&st,&c).await?,"user":contact_json(&st.db,c.contact_id).await}),
+        )
+        .await;
     }
     Ok(axum::http::StatusCode::OK)
 }
@@ -355,22 +364,19 @@ async fn update_last_seen(
     Ok(axum::http::StatusCode::OK)
 }
 
-async fn inbox(
-    st: &AppState,
-    identifier: &str,
-) -> Result<(i64, i64, bool, Option<String>), ApiError> {
+async fn inbox(st: &AppState, identifier: &str) -> Result<(i64, i64, bool, Option<String>), ApiError> {
     Ok(sqlx::query_as("SELECT i.id::bigint, i.account_id::bigint, coalesce(a.hmac_mandatory, false), a.hmac_token FROM channel_api a JOIN inboxes i ON i.channel_id = a.id AND i.channel_type = 'Channel::Api' AND i.account_id = a.account_id WHERE a.identifier = $1")
         .bind(identifier).fetch_one(&st.db).await?)
 }
 
 async fn contact(st: &AppState, inbox_id: i64, source: &str) -> Result<(i64, i64), ApiError> {
-    Ok(sqlx::query_as(
-        "SELECT id, contact_id FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2",
+    Ok(
+        sqlx::query_as("SELECT id, contact_id FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2")
+            .bind(inbox_id)
+            .bind(source)
+            .fetch_one(&st.db)
+            .await?,
     )
-    .bind(inbox_id)
-    .bind(source)
-    .fetch_one(&st.db)
-    .await?)
 }
 
 fn verify_hmac(
@@ -394,8 +400,7 @@ fn verify_hmac(
         return Err(fail());
     }
     let bytes = hex::decode(hash.unwrap_or_default()).map_err(|_| fail())?;
-    let mut mac =
-        Hmac::<Sha256>::new_from_slice(token.unwrap_or_default().as_bytes()).map_err(|_| fail())?;
+    let mut mac = Hmac::<Sha256>::new_from_slice(token.unwrap_or_default().as_bytes()).map_err(|_| fail())?;
     mac.update(id.as_bytes());
     mac.verify_slice(&bytes).map_err(|_| fail())?;
     Ok(true)
@@ -409,33 +414,22 @@ async fn contact_value(st: &AppState, ci: i64) -> ApiResult {
     ))
 }
 
-async fn contact_create(
-    State(st): State<AppState>,
-    Path(ident): Path<String>,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn contact_create(State(st): State<AppState>, Path(ident): Path<String>, Json(body): Json<Value>) -> ApiResult {
     let (inbox_id, account_id, mandatory, token) = inbox(&st, &ident).await?;
     let id = body["identifier"].as_str();
-    verify_hmac(
-        mandatory,
-        token.as_deref(),
-        id,
-        id,
-        body["identifier_hash"].as_str(),
-    )?;
+    verify_hmac(mandatory, token.as_deref(), id, id, body["identifier_hash"].as_str())?;
     let source = body["source_id"]
         .as_str()
         .map(str::to_owned)
         .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     match contact(&st, inbox_id, &source).await {
         Ok((ci, cid)) => {
-            let existing: Option<String> = sqlx::query_scalar(
-                "SELECT identifier FROM contacts WHERE id = $1 AND account_id = $2",
-            )
-            .bind(cid as i32)
-            .bind(account_id as i32)
-            .fetch_one(&st.db)
-            .await?;
+            let existing: Option<String> =
+                sqlx::query_scalar("SELECT identifier FROM contacts WHERE id = $1 AND account_id = $2")
+                    .bind(cid as i32)
+                    .bind(account_id as i32)
+                    .fetch_one(&st.db)
+                    .await?;
             verify_hmac(
                 mandatory,
                 token.as_deref(),
@@ -453,13 +447,12 @@ async fn contact_create(
         .bind(account_id as i32).bind(id).bind(body["email"].as_str()).fetch_optional(&mut *tx).await?;
     let contact_id = if let Some(id) = existing {
         if mandatory {
-            let existing_identifier: Option<String> = sqlx::query_scalar(
-                "SELECT identifier FROM contacts WHERE id = $1 AND account_id = $2",
-            )
-            .bind(id as i32)
-            .bind(account_id as i32)
-            .fetch_one(&mut *tx)
-            .await?;
+            let existing_identifier: Option<String> =
+                sqlx::query_scalar("SELECT identifier FROM contacts WHERE id = $1 AND account_id = $2")
+                    .bind(id as i32)
+                    .bind(account_id as i32)
+                    .fetch_one(&mut *tx)
+                    .await?;
             if existing_identifier.as_deref() != body["identifier"].as_str() {
                 return Err(ApiError::unauthorized());
             }
@@ -495,13 +488,11 @@ async fn contact_show(
         query.get("identifier").map(String::as_str),
         query.get("identifier_hash").map(String::as_str),
     )? {
-        sqlx::query(
-            "UPDATE contact_inboxes SET hmac_verified = true WHERE id = $1 AND inbox_id = $2",
-        )
-        .bind(ci)
-        .bind(inbox_id)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE contact_inboxes SET hmac_verified = true WHERE id = $1 AND inbox_id = $2")
+            .bind(ci)
+            .bind(inbox_id)
+            .execute(&st.db)
+            .await?;
     }
     contact_value(&st, ci).await
 }
@@ -529,13 +520,11 @@ async fn contact_update(
     sqlx::query("UPDATE contacts SET name = coalesce($1,name), email = coalesce($2,email), phone_number = coalesce($3,phone_number), custom_attributes = coalesce(custom_attributes,'{}'::jsonb) || $4::jsonb, updated_at = now() WHERE id = $5 AND account_id = $6")
         .bind(body["name"].as_str()).bind(body["email"].as_str()).bind(body["phone_number"].as_str()).bind(body.get("custom_attributes").cloned().unwrap_or(json!({}))).bind(cid as i32).bind(account_id as i32).execute(&st.db).await?;
     if verified {
-        sqlx::query(
-            "UPDATE contact_inboxes SET hmac_verified = true WHERE id = $1 AND inbox_id = $2",
-        )
-        .bind(ci)
-        .bind(inbox_id)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE contact_inboxes SET hmac_verified = true WHERE id = $1 AND inbox_id = $2")
+            .bind(ci)
+            .bind(inbox_id)
+            .execute(&st.db)
+            .await?;
     }
     contact_value(&st, ci).await
 }

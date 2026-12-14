@@ -62,14 +62,10 @@ pub(crate) fn public_ip(ip: IpAddr) -> bool {
 pub(crate) async fn validated_client(raw_url: &str, timeout_secs: u64) -> anyhow::Result<(url::Url, reqwest::Client)> {
     let url = url::Url::parse(raw_url)?;
     anyhow::ensure!(
-        matches!(url.scheme(), "http" | "https")
-            && url.username().is_empty()
-            && url.password().is_none(),
+        matches!(url.scheme(), "http" | "https") && url.username().is_empty() && url.password().is_none(),
         "invalid webhook URL"
     );
-    let host = url
-        .host_str()
-        .ok_or_else(|| anyhow::anyhow!("missing host"))?;
+    let host = url.host_str().ok_or_else(|| anyhow::anyhow!("missing host"))?;
     let port = url
         .port_or_known_default()
         .ok_or_else(|| anyhow::anyhow!("missing port"))?;
@@ -96,10 +92,7 @@ pub(crate) async fn validated_client(raw_url: &str, timeout_secs: u64) -> anyhow
     Ok((url, client))
 }
 
-pub(crate) async fn safe_fetch_bytes(
-    raw_url: &str,
-    max_bytes: usize,
-) -> anyhow::Result<(Vec<u8>, String)> {
+pub(crate) async fn safe_fetch_bytes(raw_url: &str, max_bytes: usize) -> anyhow::Result<(Vec<u8>, String)> {
     let (url, client) = validated_client(raw_url, 15).await?;
     let resp = client.get(url).send().await?.error_for_status()?;
     if let Some(len) = resp.content_length() {
@@ -149,18 +142,11 @@ pub(crate) async fn deliver_with_headers(
     for (k, v) in extra_headers {
         request = request.header(*k, *v);
     }
-    request
-        .body(body.to_owned())
-        .send()
-        .await?
-        .error_for_status()?;
+    request.body(body.to_owned()).send().await?.error_for_status()?;
     Ok(())
 }
 
-pub(crate) async fn build_event_payload(
-    db: &PgPool,
-    ev: &Event,
-) -> anyhow::Result<Option<(Option<i64>, Value)>> {
+pub(crate) async fn build_event_payload(db: &PgPool, ev: &Event) -> anyhow::Result<Option<(Option<i64>, Value)>> {
     let event = ev.name.replace('.', "_");
     let is_message = event.starts_with("message_");
     let mut payload = ev.data.clone();
@@ -228,10 +214,7 @@ pub(crate) async fn build_event_payload(
             | "inbox_updated"
             | "article_updated"
     ) {
-        object.insert(
-            "changed_attributes".into(),
-            ev.changed.clone().unwrap_or(json!({})),
-        );
+        object.insert("changed_attributes".into(), ev.changed.clone().unwrap_or(json!({})));
     }
     Ok(Some((inbox_id, payload)))
 }
@@ -264,10 +247,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     ) {
         return Ok(());
     }
-    if matches!(
-        event.as_str(),
-        "contact_updated" | "inbox_updated" | "article_updated"
-    )
+    if matches!(event.as_str(), "contact_updated" | "inbox_updated" | "article_updated")
         && ev
             .changed
             .as_ref()
@@ -285,8 +265,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
             .bind(ev.account_id as i32)
             .fetch_optional(&st.db)
             .await?;
-    let enabled = flags
-        .is_some_and(|(a, b)| crate::auth::enabled_features(a, b).contains_key("api_and_webhooks"));
+    let enabled = flags.is_some_and(|(a, b)| crate::auth::enabled_features(a, b).contains_key("api_and_webhooks"));
     let rows = sqlx::query("SELECT url, secret FROM webhooks WHERE account_id=$1 AND webhook_type=0 AND subscriptions ? $2 AND url IS NOT NULL AND $3")
         .bind(ev.account_id as i32).bind(&event).bind(enabled).fetch_all(&st.db).await?;
     for row in rows {
@@ -318,7 +297,11 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
                 {
                     tracing::warn!(%error, "API inbox webhook delivery failed");
                     if is_message {
-                        sqlx::query("UPDATE messages SET status=3, updated_at=now() WHERE id=$1 AND account_id=$2").bind(payload["id"].as_i64().map(|n| n as i32)).bind(ev.account_id as i32).execute(&st.db).await?;
+                        sqlx::query("UPDATE messages SET status=3, updated_at=now() WHERE id=$1 AND account_id=$2")
+                            .bind(payload["id"].as_i64().map(|n| n as i32))
+                            .bind(ev.account_id as i32)
+                            .execute(&st.db)
+                            .await?;
                     }
                 }
             }

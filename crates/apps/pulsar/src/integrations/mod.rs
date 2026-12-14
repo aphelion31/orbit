@@ -82,11 +82,7 @@ pub async fn upsert_hook(
     }
 }
 
-pub async fn delete_hook(
-    db: &PgPool,
-    account_id: i64,
-    app_id: &str,
-) -> Result<(), ApiError> {
+pub async fn delete_hook(db: &PgPool, account_id: i64, app_id: &str) -> Result<(), ApiError> {
     sqlx::query("DELETE FROM integrations_hooks WHERE account_id = $1 AND app_id = $2")
         .bind(account_id as i32)
         .bind(app_id)
@@ -110,10 +106,7 @@ pub(crate) async fn post_form_json(
     let client = reqwest::Client::new();
     let mut req = client
         .post(url)
-        .header(
-            reqwest::header::CONTENT_TYPE,
-            "application/x-www-form-urlencoded",
-        )
+        .header(reqwest::header::CONTENT_TYPE, "application/x-www-form-urlencoded")
         .body(body);
     if let Some((u, p)) = basic_auth {
         req = req.basic_auth(u, Some(p));

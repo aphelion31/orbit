@@ -65,12 +65,9 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     let Some(recipient) = recipient.filter(|s| !s.is_empty()) else {
         anyhow::bail!("contact has no email");
     };
-    let enabled: bool = r
-        .try_get::<Option<bool>, _>("smtp_enabled")?
-        .unwrap_or(false);
+    let enabled: bool = r.try_get::<Option<bool>, _>("smtp_enabled")?.unwrap_or(false);
     let host = if enabled {
-        r.try_get::<Option<String>, _>("smtp_address")?
-            .unwrap_or_default()
+        r.try_get::<Option<String>, _>("smtp_address")?.unwrap_or_default()
     } else {
         std::env::var("SMTP_ADDRESS").unwrap_or_default()
     };
@@ -79,8 +76,7 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         return Ok(());
     }
     let ssl = if enabled {
-        r.try_get::<Option<bool>, _>("smtp_enable_ssl_tls")?
-            .unwrap_or(false)
+        r.try_get::<Option<bool>, _>("smtp_enable_ssl_tls")?.unwrap_or(false)
     } else {
         ["SMTP_TLS", "SMTP_SSL"]
             .iter()
@@ -95,22 +91,16 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     let port = if enabled {
         u16::try_from(r.try_get::<Option<i32>, _>("smtp_port")?.unwrap_or(0))?
     } else {
-        std::env::var("SMTP_PORT")
-            .unwrap_or_else(|_| "587".into())
-            .parse()?
+        std::env::var("SMTP_PORT").unwrap_or_else(|_| "587".into()).parse()?
     };
     let _resolved = crate::email_inbound::resolve_mail_host(&host, port).await?;
     let login = if enabled {
-        r.try_get::<Option<String>, _>("smtp_login")?
-            .unwrap_or_default()
+        r.try_get::<Option<String>, _>("smtp_login")?.unwrap_or_default()
     } else {
         std::env::var("SMTP_USERNAME").unwrap_or_default()
     };
     let password = if enabled {
-        crate::ar_encryption::decrypt(
-            &r.try_get::<Option<String>, _>("smtp_password")?
-                .unwrap_or_default(),
-        )
+        crate::ar_encryption::decrypt(&r.try_get::<Option<String>, _>("smtp_password")?.unwrap_or_default())
     } else {
         std::env::var("SMTP_PASSWORD").unwrap_or_default()
     };
@@ -125,9 +115,7 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         id,
         ev.account_id,
         &domain,
-        incoming
-            .as_ref()
-            .and_then(|v| v["email"]["message_id"].as_str()),
+        incoming.as_ref().and_then(|v| v["email"]["message_id"].as_str()),
         incoming.as_ref().and_then(|v| v["email"].get("references")),
     );
     let attrs: Option<Value> = r.try_get("additional_attributes")?;
@@ -148,10 +136,7 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .message_id(Some(mid.clone()))
         .header(InReplyTo::from(reply))
         .header(References::from(refs))
-        .body(
-            r.try_get::<Option<String>, _>("content")?
-                .unwrap_or_default(),
-        )?;
+        .body(r.try_get::<Option<String>, _>("content")?.unwrap_or_default())?;
     let mut builder = if ssl {
         AsyncSmtpTransport::<Tokio1Executor>::relay(&host)?
     } else if starttls {
@@ -164,7 +149,14 @@ async fn send(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         builder = builder.credentials(Credentials::new(login, password));
     }
     builder.build().send(message).await?;
-    sqlx::query("UPDATE messages SET source_id = $1, updated_at = now() WHERE id::bigint = $2 AND account_id::bigint = $3").bind(mid.trim_matches(|c| c == '<' || c == '>')).bind(id).bind(ev.account_id).execute(&st.db).await?;
+    sqlx::query(
+        "UPDATE messages SET source_id = $1, updated_at = now() WHERE id::bigint = $2 AND account_id::bigint = $3",
+    )
+    .bind(mid.trim_matches(|c| c == '<' || c == '>'))
+    .bind(id)
+    .bind(ev.account_id)
+    .execute(&st.db)
+    .await?;
     Ok(())
 }
 

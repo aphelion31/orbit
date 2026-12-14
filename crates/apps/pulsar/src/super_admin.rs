@@ -20,10 +20,7 @@ const SA_COOKIE: &str = "pulsar_super_admin_token";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/installation/onboarding",
-            get(onboarding_show).post(onboarding_create),
-        )
+        .route("/installation/onboarding", get(onboarding_show).post(onboarding_create))
         .route(
             "/super_admin",
             get(|| async { Redirect::to("/apps/pulsar/super_admin") }),
@@ -35,10 +32,7 @@ pub fn routes() -> Router<AppState> {
         .route("/super_admin/sign_out", delete(super_admin_logout))
         .route("/super_admin/logout", get(super_admin_logout))
         .route("/super_admin/api/dashboard", get(dashboard_index))
-        .route(
-            "/super_admin/api/accounts",
-            get(accounts_index).post(accounts_create),
-        )
+        .route("/super_admin/api/accounts", get(accounts_index).post(accounts_create))
         .route(
             "/super_admin/api/accounts/{id}",
             get(accounts_show)
@@ -47,14 +41,8 @@ pub fn routes() -> Router<AppState> {
                 .delete(accounts_destroy),
         )
         .route("/super_admin/api/accounts/{id}/seed", post(accounts_seed))
-        .route(
-            "/super_admin/api/accounts/{id}/reset_cache",
-            post(accounts_reset_cache),
-        )
-        .route(
-            "/super_admin/api/users",
-            get(users_index).post(users_create),
-        )
+        .route("/super_admin/api/accounts/{id}/reset_cache", post(accounts_reset_cache))
+        .route("/super_admin/api/users", get(users_index).post(users_create))
         .route(
             "/super_admin/api/users/{id}",
             get(users_show)
@@ -62,34 +50,16 @@ pub fn routes() -> Router<AppState> {
                 .put(users_update)
                 .delete(users_destroy),
         )
-        .route(
-            "/super_admin/api/users/{id}/impersonate",
-            post(users_impersonate),
-        )
-        .route(
-            "/super_admin/api/users/{id}/approve",
-            post(users_approve),
-        )
-        .route(
-            "/super_admin/api/users/{id}/reject",
-            post(users_reject),
-        )
-        .route(
-            "/super_admin/api/users/{id}/verify_email",
-            post(users_verify_email),
-        )
-        .route(
-            "/super_admin/api/email_otp/test",
-            post(email_otp_test),
-        )
+        .route("/super_admin/api/users/{id}/impersonate", post(users_impersonate))
+        .route("/super_admin/api/users/{id}/approve", post(users_approve))
+        .route("/super_admin/api/users/{id}/reject", post(users_reject))
+        .route("/super_admin/api/users/{id}/verify_email", post(users_verify_email))
+        .route("/super_admin/api/email_otp/test", post(email_otp_test))
         .route(
             "/super_admin/api/account_users",
             get(account_users_index).post(account_users_create),
         )
-        .route(
-            "/super_admin/api/account_users/{id}",
-            delete(account_users_destroy),
-        )
+        .route("/super_admin/api/account_users/{id}", delete(account_users_destroy))
         .route(
             "/super_admin/api/agent_bots",
             get(agent_bots_index).post(agent_bots_create),
@@ -138,10 +108,7 @@ pub fn routes() -> Router<AppState> {
             "/super_admin/api/app_config",
             get(app_config_show).post(app_config_update),
         )
-        .route(
-            "/super_admin/api/instance_status",
-            get(instance_status_show),
-        )
+        .route("/super_admin/api/instance_status", get(instance_status_show))
         .route("/super_admin/api/settings", get(settings_show))
         .route("/super_admin/api/settings/refresh", get(settings_refresh))
         .route("/super_admin/api/search/accounts", get(search_accounts))
@@ -184,18 +151,10 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let db = PgPool::from_ref(state);
-        let hdr = |k: &str| {
-            parts
-                .headers
-                .get(k)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
-        };
+        let hdr = |k: &str| parts.headers.get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
 
         // 1. Devise token_auth headers
-        if let (Some(token), Some(client), Some(uid)) =
-            (hdr("access-token"), hdr("client"), hdr("uid"))
-        {
+        if let (Some(token), Some(client), Some(uid)) = (hdr("access-token"), hdr("client"), hdr("uid")) {
             let row: Option<(i64, Option<Value>, Option<String>)> = sqlx::query_as(
                 "SELECT id::bigint, tokens::jsonb, \"type\" FROM users WHERE uid = $1 AND provider = 'email'",
             )
@@ -217,11 +176,10 @@ where
             && let Some(claims) = verify_oauth_claims(&tok)
             && let Some(uid) = claims["super_admin_id"].as_i64()
         {
-            let user_type: Option<Option<String>> =
-                sqlx::query_scalar("SELECT \"type\" FROM users WHERE id = $1")
-                    .bind(uid)
-                    .fetch_optional(&db)
-                    .await?;
+            let user_type: Option<Option<String>> = sqlx::query_scalar("SELECT \"type\" FROM users WHERE id = $1")
+                .bind(uid)
+                .fetch_optional(&db)
+                .await?;
             let Some(ut) = user_type else {
                 return Err(ApiError::unauthorized());
             };
@@ -240,10 +198,8 @@ fn sa_cookie_header(user_id: i64) -> HeaderValue {
         "super_admin_id": user_id,
         "exp": chrono::Utc::now().timestamp() + 7 * 86400,
     }));
-    HeaderValue::from_str(&format!(
-        "{SA_COOKIE}={tok}; HttpOnly; SameSite=Lax; Path=/"
-    ))
-    .unwrap_or_else(|_| HeaderValue::from_static(""))
+    HeaderValue::from_str(&format!("{SA_COOKIE}={tok}; HttpOnly; SameSite=Lax; Path=/"))
+        .unwrap_or_else(|_| HeaderValue::from_static(""))
 }
 
 fn clear_sa_cookie_header() -> HeaderValue {
@@ -270,12 +226,7 @@ async fn super_admin_sign_in(
     }
     let sa_scope = body.get("super_admin").filter(|v| v.is_object());
     let body_email = sa_scope.and_then(|s| s.get("email")).or_else(|| body.get("email"));
-    let throttle_email = auth::normalized_auth_email(
-        q.get("email").map(String::as_str),
-        body_email,
-        None,
-        false,
-    );
+    let throttle_email = auth::normalized_auth_email(q.get("email").map(String::as_str), body_email, None, false);
     if let Some(tkey) = throttle_email.as_deref()
         && auth::check_rate_limit(&db, &format!("super_admin:{tkey}"), false).await >= 10
     {
@@ -320,14 +271,24 @@ async fn super_admin_sign_in(
     .fetch_optional(&db)
     .await?;
     let Some((id, uid, enc, tokens, user_type)) = row else {
-        auth::check_rate_limit(&db, &format!("super_admin:{}", throttle_email.as_deref().unwrap_or(&email)), true).await;
+        auth::check_rate_limit(
+            &db,
+            &format!("super_admin:{}", throttle_email.as_deref().unwrap_or(&email)),
+            true,
+        )
+        .await;
         return Err(ApiError::unauthorized());
     };
 
     let rehash_pw = auth::needs_rehash(&enc).then(|| password.clone());
     let ok = auth::verify_password_async(password, enc).await;
     if !ok {
-        auth::check_rate_limit(&db, &format!("super_admin:{}", throttle_email.as_deref().unwrap_or(&email)), true).await;
+        auth::check_rate_limit(
+            &db,
+            &format!("super_admin:{}", throttle_email.as_deref().unwrap_or(&email)),
+            true,
+        )
+        .await;
         return Err(ApiError::unauthorized());
     }
     if user_type.as_deref() != Some("SuperAdmin") {
@@ -336,13 +297,11 @@ async fn super_admin_sign_in(
     if let Some(raw_pw) = rehash_pw
         && let Ok(upgraded) = auth::hash_password_async(raw_pw).await
     {
-        let _ = sqlx::query(
-            "UPDATE users SET encrypted_password = $1, updated_at = now() WHERE id = $2",
-        )
-        .bind(upgraded)
-        .bind(id)
-        .execute(&db)
-        .await;
+        let _ = sqlx::query("UPDATE users SET encrypted_password = $1, updated_at = now() WHERE id = $2")
+            .bind(upgraded)
+            .bind(id)
+            .execute(&db)
+            .await;
     }
 
     let (client, token, expiry) = auth::issue_token(&db, id, tokens).await?;
@@ -357,13 +316,12 @@ async fn super_admin_logout(State(db): State<PgPool>, headers: HeaderMap) -> Api
         headers.get("client").and_then(|v| v.to_str().ok()),
         headers.get("uid").and_then(|v| v.to_str().ok()),
     ) {
-        let _ = sqlx::query(
-            "UPDATE users SET tokens = (tokens::jsonb - $1)::json WHERE uid = $2 AND provider = 'email'",
-        )
-        .bind(client)
-        .bind(uid)
-        .execute(&db)
-        .await;
+        let _ =
+            sqlx::query("UPDATE users SET tokens = (tokens::jsonb - $1)::json WHERE uid = $2 AND provider = 'email'")
+                .bind(client)
+                .bind(uid)
+                .execute(&db)
+                .await;
     }
     Ok((
         [(header::SET_COOKIE, clear_sa_cookie_header())],
@@ -377,10 +335,9 @@ async fn super_admin_logout(State(db): State<PgPool>, headers: HeaderMap) -> Api
 // ============================================================================
 
 async fn onboarding_needed(db: &PgPool) -> Result<bool, ApiError> {
-    let super_admins: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE \"type\" = 'SuperAdmin'")
-            .fetch_one(db)
-            .await?;
+    let super_admins: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE \"type\" = 'SuperAdmin'")
+        .fetch_one(db)
+        .await?;
     if super_admins == 0 {
         return Ok(true);
     }
@@ -412,10 +369,7 @@ async fn onboarding_show(State(db): State<PgPool>, headers: HeaderMap) -> ApiRes
     }
 }
 
-async fn onboarding_create(
-    State(db): State<PgPool>,
-    Json(body): Json<Value>,
-) -> ApiResult<Response> {
+async fn onboarding_create(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiResult<Response> {
     if !onboarding_needed(&db).await? {
         return Err(ApiError::forbidden());
     }
@@ -522,9 +476,7 @@ async fn dashboard_index(State(db): State<PgPool>, _sa: SuperAdminUser) -> ApiRe
     let accounts_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM accounts")
         .fetch_one(&db)
         .await?;
-    let users_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users")
-        .fetch_one(&db)
-        .await?;
+    let users_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users").fetch_one(&db).await?;
     let inboxes_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM inboxes")
         .fetch_one(&db)
         .await?;
@@ -606,17 +558,10 @@ async fn account_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
     if let Some(obj) = a.as_object_mut() {
         obj.insert(
             "limits".into(),
-            row.try_get::<Option<Value>, _>("limits")?
-                .unwrap_or_else(|| json!({})),
+            row.try_get::<Option<Value>, _>("limits")?.unwrap_or_else(|| json!({})),
         );
-        obj.insert(
-            "users_count".into(),
-            json!(row.try_get::<i64, _>("users_count")?),
-        );
-        obj.insert(
-            "inboxes_count".into(),
-            json!(row.try_get::<i64, _>("inboxes_count")?),
-        );
+        obj.insert("users_count".into(), json!(row.try_get::<i64, _>("users_count")?));
+        obj.insert("inboxes_count".into(), json!(row.try_get::<i64, _>("inboxes_count")?));
         obj.insert(
             "conversations_count".into(),
             json!(row.try_get::<i64, _>("conversations_count")?),
@@ -625,11 +570,7 @@ async fn account_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
     Ok(a)
 }
 
-async fn accounts_index(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Query(q): Query<SearchQ>,
-) -> ApiResult {
+async fn accounts_index(State(db): State<PgPool>, _sa: SuperAdminUser, Query(q): Query<SearchQ>) -> ApiResult {
     let page = q.page.unwrap_or(1).max(1);
     let offset = (page - 1) * 50;
     let term =
@@ -661,19 +602,11 @@ async fn accounts_index(
     ))
 }
 
-async fn accounts_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn accounts_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     Ok(Json(account_summary_json(&db, id).await?))
 }
 
-async fn accounts_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn accounts_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let b = if body["account"].is_object() {
         &body["account"]
     } else {
@@ -746,11 +679,7 @@ async fn accounts_update(
             }
         }
     }
-    let new_limits = b
-        .get("limits")
-        .filter(|v| v.is_object())
-        .cloned()
-        .unwrap_or(cur_limits);
+    let new_limits = b.get("limits").filter(|v| v.is_object()).cloned().unwrap_or(cur_limits);
     let new_status = match b["status"].as_str() {
         Some("suspended") => Some(1i32),
         Some("active") => Some(0i32),
@@ -793,16 +722,11 @@ async fn accounts_destroy(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn accounts_seed(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
-    let exists: Option<i64> =
-        sqlx::query_scalar("SELECT id::bigint FROM accounts WHERE id = $1::bigint")
-            .bind(id)
-            .fetch_optional(&db)
-            .await?;
+async fn accounts_seed(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
+    let exists: Option<i64> = sqlx::query_scalar("SELECT id::bigint FROM accounts WHERE id = $1::bigint")
+        .bind(id)
+        .fetch_optional(&db)
+        .await?;
     if exists.is_none() {
         return Err(ApiError::not_found());
     }
@@ -829,10 +753,7 @@ async fn accounts_seed(
          VALUES ($1, 'Sample Customer', $2, now(), now()) RETURNING id::bigint",
     )
     .bind(id)
-    .bind(format!(
-        "sample+{}@example.com",
-        uuid::Uuid::new_v4().simple()
-    ))
+    .bind(format!("sample+{}@example.com", uuid::Uuid::new_v4().simple()))
     .fetch_one(&mut *tx)
     .await?;
     let ci_id: i64 = sqlx::query_scalar(
@@ -874,11 +795,7 @@ async fn accounts_seed(
     ))
 }
 
-async fn accounts_reset_cache(
-    State(st): State<AppState>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn accounts_reset_cache(State(st): State<AppState>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     st.hub.invalidate_cache(id, "inbox");
     st.hub.invalidate_cache(id, "label");
     st.hub.invalidate_cache(id, "team");
@@ -932,11 +849,7 @@ async fn user_summary_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
     }))
 }
 
-async fn users_index(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Query(q): Query<SearchQ>,
-) -> ApiResult {
+async fn users_index(State(db): State<PgPool>, _sa: SuperAdminUser, Query(q): Query<SearchQ>) -> ApiResult {
     let page = q.page.unwrap_or(1).max(1);
     let offset = (page - 1) * 50;
     let term =
@@ -959,11 +872,10 @@ async fn users_index(
     .bind(&status_filter)
     .fetch_one(&db)
     .await?;
-    let pending_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE approval_status = 'pending'")
-            .fetch_one(&db)
-            .await
-            .unwrap_or(0);
+    let pending_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM users WHERE approval_status = 'pending'")
+        .fetch_one(&db)
+        .await
+        .unwrap_or(0);
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id::bigint FROM users
          WHERE ($1::text IS NULL OR name ILIKE $1 OR email ILIKE $1)
@@ -992,24 +904,12 @@ async fn users_index(
     })))
 }
 
-async fn users_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn users_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     Ok(Json(user_summary_json(&db, id).await?))
 }
 
-async fn users_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
-    let b = if body["user"].is_object() {
-        &body["user"]
-    } else {
-        &body
-    };
+async fn users_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
+    let b = if body["user"].is_object() { &body["user"] } else { &body };
     let name = b["name"]
         .as_str()
         .map(str::trim)
@@ -1026,10 +926,7 @@ async fn users_create(
         .filter(|s| s.len() >= 6)
         .unwrap_or("Password123!")
         .to_string();
-    let user_type = b["type"]
-        .as_str()
-        .filter(|s| *s == "SuperAdmin")
-        .map(str::to_string);
+    let user_type = b["type"].as_str().filter(|s| *s == "SuperAdmin").map(str::to_string);
     let verified = b["verified"].as_bool().unwrap_or(true);
     let account_id = b["account_id"].as_i64().filter(|&aid| aid > 0);
     let role_str = b["role"].as_str().unwrap_or("agent");
@@ -1145,11 +1042,7 @@ async fn users_approve(
     Ok(Json(user_summary_json(&db, id).await?))
 }
 
-async fn users_reject(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn users_reject(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     let n = sqlx::query(
         "UPDATE users SET approval_status = 'rejected', tokens = '{}', updated_at = now() WHERE id = $1::bigint",
     )
@@ -1163,11 +1056,7 @@ async fn users_reject(
     Ok(Json(user_summary_json(&db, id).await?))
 }
 
-async fn users_verify_email(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn users_verify_email(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     let n = sqlx::query(
         "UPDATE users SET confirmed_at = COALESCE(confirmed_at, now()), confirmation_token = NULL, updated_at = now() WHERE id = $1::bigint",
     )
@@ -1185,11 +1074,7 @@ async fn users_verify_email(
     Ok(Json(user_summary_json(&db, id).await?))
 }
 
-async fn email_otp_test(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn email_otp_test(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let to = body["to"].as_str().unwrap_or("").trim();
     if to.is_empty() || !to.contains('@') {
         return Err(ApiError::bad("Valid recipient email is required"));
@@ -1206,11 +1091,7 @@ async fn users_update(
     Path(id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    let b = if body["user"].is_object() {
-        &body["user"]
-    } else {
-        &body
-    };
+    let b = if body["user"].is_object() { &body["user"] } else { &body };
     let cur = user_summary_json(&db, id).await?;
     let name = b["name"]
         .as_str()
@@ -1218,10 +1099,7 @@ async fn users_update(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| cur["name"].as_str().unwrap_or(""));
     let user_type: Option<String> = if b.get("type").is_some() {
-        b["type"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
+        b["type"].as_str().filter(|s| !s.is_empty()).map(str::to_string)
     } else {
         cur["type"].as_str().map(str::to_string)
     };
@@ -1267,11 +1145,7 @@ async fn users_destroy(
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn users_impersonate(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult<Response> {
+async fn users_impersonate(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult<Response> {
     let row: Option<(String, Option<Value>)> =
         sqlx::query_as("SELECT uid, tokens::jsonb FROM users WHERE id = $1::bigint")
             .bind(id)
@@ -1323,11 +1197,7 @@ async fn account_users_index(State(db): State<PgPool>, _sa: SuperAdminUser) -> A
     Ok(Json(json!({ "payload": payload })))
 }
 
-async fn account_users_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn account_users_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let b = if body["account_user"].is_object() {
         &body["account_user"]
     } else {
@@ -1365,14 +1235,17 @@ async fn account_users_destroy(
     _sa: SuperAdminUser,
     Path(id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let n = sqlx::query("DELETE FROM account_users WHERE id = $1")
-        .bind(id)
-        .execute(&db)
-        .await?
-        .rows_affected();
-    if n == 0 {
+    let mut tx = db.begin().await?;
+    let removed: Option<(i64, i64)> =
+        sqlx::query_as("DELETE FROM account_users WHERE id = $1 RETURNING account_id::bigint, user_id::bigint")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await?;
+    let Some((account_id, user_id)) = removed else {
         return Err(ApiError::not_found());
-    }
+    };
+    crate::settings::remove_personal_canned_responses(&mut tx, account_id, user_id).await?;
+    tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1410,18 +1283,13 @@ async fn agent_bots_index(State(db): State<PgPool>, _sa: SuperAdminUser) -> ApiR
     Ok(Json(json!({ "payload": payload })))
 }
 
-async fn agent_bots_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
-    let r = sqlx::query(
-        "SELECT id, name, description, outgoing_url, account_id, bot_type FROM agent_bots WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(&db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+async fn agent_bots_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
+    let r =
+        sqlx::query("SELECT id, name, description, outgoing_url, account_id, bot_type FROM agent_bots WHERE id = $1")
+            .bind(id)
+            .fetch_optional(&db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     Ok(Json(json!({
         "id": r.try_get::<i64, _>("id")?,
         "name": r.try_get::<Option<String>, _>("name")?,
@@ -1432,11 +1300,7 @@ async fn agent_bots_show(
     })))
 }
 
-async fn agent_bots_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn agent_bots_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let b = if body["agent_bot"].is_object() {
         &body["agent_bot"]
     } else {
@@ -1524,10 +1388,9 @@ async fn platform_app_json(db: &PgPool, id: i64) -> Result<Value, ApiError> {
 }
 
 async fn platform_apps_index(State(db): State<PgPool>, _sa: SuperAdminUser) -> ApiResult {
-    let ids: Vec<i64> =
-        sqlx::query_scalar("SELECT id FROM platform_apps ORDER BY id DESC LIMIT 100")
-            .fetch_all(&db)
-            .await?;
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM platform_apps ORDER BY id DESC LIMIT 100")
+        .fetch_all(&db)
+        .await?;
     let mut payload = Vec::with_capacity(ids.len());
     for id in ids {
         payload.push(platform_app_json(&db, id).await?);
@@ -1535,19 +1398,11 @@ async fn platform_apps_index(State(db): State<PgPool>, _sa: SuperAdminUser) -> A
     Ok(Json(json!({ "payload": payload })))
 }
 
-async fn platform_apps_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn platform_apps_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     Ok(Json(platform_app_json(&db, id).await?))
 }
 
-async fn platform_apps_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn platform_apps_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let b = if body["platform_app"].is_object() {
         &body["platform_app"]
     } else {
@@ -1588,14 +1443,12 @@ async fn platform_apps_update(
     } else {
         &body
     };
-    let n = sqlx::query(
-        "UPDATE platform_apps SET name = COALESCE($1, name), updated_at = now() WHERE id = $2",
-    )
-    .bind(b["name"].as_str())
-    .bind(id)
-    .execute(&db)
-    .await?
-    .rows_affected();
+    let n = sqlx::query("UPDATE platform_apps SET name = COALESCE($1, name), updated_at = now() WHERE id = $2")
+        .bind(b["name"].as_str())
+        .bind(id)
+        .execute(&db)
+        .await?
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
@@ -1640,11 +1493,7 @@ async fn platform_banners_index(State(db): State<PgPool>, _sa: SuperAdminUser) -
     Ok(Json(json!({ "payload": payload })))
 }
 
-async fn platform_banners_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+async fn platform_banners_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
     let r = sqlx::query(
         "SELECT id, title, banner_message, banner_type, active, video_url FROM platform_banners WHERE id = $1",
     )
@@ -1662,11 +1511,7 @@ async fn platform_banners_show(
     })))
 }
 
-async fn platform_banners_create(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+async fn platform_banners_create(State(db): State<PgPool>, _sa: SuperAdminUser, Json(body): Json<Value>) -> ApiResult {
     let b = if body["platform_banner"].is_object() {
         &body["platform_banner"]
     } else {
@@ -1779,9 +1624,7 @@ fn validate_installation_config_value(name: &str, val: &Value) -> Result<(), Api
                 return Ok(());
             }
             let parsed: Value = serde_json::from_str(s).map_err(|_| {
-                ApiError::bad(
-                    r#"Billing Help must be a JSON object of markdown by locale, e.g. {"en": "..."}."#,
-                )
+                ApiError::bad(r#"Billing Help must be a JSON object of markdown by locale, e.g. {"en": "..."}."#)
             })?;
             let Some(obj) = parsed.as_object() else {
                 return Err(ApiError::bad(
@@ -1832,18 +1675,12 @@ async fn installation_configs_index(State(db): State<PgPool>, _sa: SuperAdminUse
     Ok(Json(json!({ "payload": payload })))
 }
 
-async fn installation_configs_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
-    let r = sqlx::query(
-        "SELECT id, name, serialized_value, locked FROM installation_configs WHERE id = $1",
-    )
-    .bind(id)
-    .fetch_optional(&db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+async fn installation_configs_show(State(db): State<PgPool>, _sa: SuperAdminUser, Path(id): Path<i64>) -> ApiResult {
+    let r = sqlx::query("SELECT id, name, serialized_value, locked FROM installation_configs WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&db)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     let sv: Value = r.try_get("serialized_value")?;
     Ok(Json(json!({
         "id": r.try_get::<i64, _>("id")?,
@@ -1897,11 +1734,10 @@ async fn installation_configs_update(
         &body
     };
     let val = b.get("value").cloned().unwrap_or(Value::Null);
-    let name: Option<String> =
-        sqlx::query_scalar("SELECT name FROM installation_configs WHERE id = $1")
-            .bind(id)
-            .fetch_optional(&db)
-            .await?;
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM installation_configs WHERE id = $1")
+        .bind(id)
+        .fetch_optional(&db)
+        .await?;
     let Some(cfg_name) = name else {
         return Err(ApiError::not_found());
     };
@@ -1940,11 +1776,7 @@ fn allowed_app_config_keys(category: &str) -> &'static [&'static str] {
             "STRIPE_APP_SECRET_KEY",
             "STRIPE_APP_WEBHOOK_SECRET",
         ],
-        "slack" => &[
-            "SLACK_CLIENT_ID",
-            "SLACK_CLIENT_SECRET",
-            "SLACK_SIGNING_SECRET",
-        ],
+        "slack" => &["SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET", "SLACK_SIGNING_SECRET"],
         "instagram" => &[
             "INSTAGRAM_APP_ID",
             "INSTAGRAM_APP_SECRET",
@@ -1999,21 +1831,13 @@ struct AppConfigQuery {
     config: Option<String>,
 }
 
-async fn app_config_show(
-    State(db): State<PgPool>,
-    _sa: SuperAdminUser,
-    Query(q): Query<AppConfigQuery>,
-) -> ApiResult {
+async fn app_config_show(State(db): State<PgPool>, _sa: SuperAdminUser, Query(q): Query<AppConfigQuery>) -> ApiResult {
     let cat = q.config.as_deref().unwrap_or("general");
-    let keys: Vec<String> = allowed_app_config_keys(cat)
-        .iter()
-        .map(|s| (*s).to_string())
-        .collect();
-    let rows =
-        sqlx::query("SELECT name, serialized_value FROM installation_configs WHERE name = ANY($1)")
-            .bind(&keys)
-            .fetch_all(&db)
-            .await?;
+    let keys: Vec<String> = allowed_app_config_keys(cat).iter().map(|s| (*s).to_string()).collect();
+    let rows = sqlx::query("SELECT name, serialized_value FROM installation_configs WHERE name = ANY($1)")
+        .bind(&keys)
+        .fetch_all(&db)
+        .await?;
 
     let mut values = Map::new();
     for k in &keys {
@@ -2117,22 +1941,18 @@ async fn user_diagnostics_show(
         if let Ok(id) = tq.parse::<i64>() {
             Some(id)
         } else {
-            sqlx::query_scalar(
-                "SELECT id::bigint FROM users WHERE lower(email) = $1 OR name ILIKE $2 LIMIT 1",
-            )
-            .bind(tq.to_ascii_lowercase())
-            .bind(format!("%{tq}%"))
-            .fetch_optional(&db)
-            .await?
+            sqlx::query_scalar("SELECT id::bigint FROM users WHERE lower(email) = $1 OR name ILIKE $2 LIMIT 1")
+                .bind(tq.to_ascii_lowercase())
+                .bind(format!("%{tq}%"))
+                .fetch_optional(&db)
+                .await?
         }
     } else {
         None
     };
 
     let Some(uid) = resolved_id else {
-        return Ok(Json(
-            json!({ "user": null, "subscriptions": [], "sessions": [] }),
-        ));
+        return Ok(Json(json!({ "user": null, "subscriptions": [], "sessions": [] })));
     };
     let user = user_summary_json(&db, uid).await?;
 
@@ -2195,12 +2015,11 @@ async fn user_diagnostics_destroy_subscriptions(
     if ids.is_empty() {
         return Err(ApiError::bad("subscription_ids is required"));
     }
-    let deleted =
-        sqlx::query("DELETE FROM notification_subscriptions WHERE user_id = $1 AND id = ANY($2)")
-            .bind(uid)
-            .bind(&ids)
-            .execute(&db)
-            .await?
-            .rows_affected();
+    let deleted = sqlx::query("DELETE FROM notification_subscriptions WHERE user_id = $1 AND id = ANY($2)")
+        .bind(uid)
+        .bind(&ids)
+        .execute(&db)
+        .await?
+        .rows_affected();
     Ok(Json(json!({ "deleted_count": deleted })))
 }

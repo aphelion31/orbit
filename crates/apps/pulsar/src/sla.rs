@@ -67,18 +67,14 @@ const SLA_POLICY_COLS: &str = "id::bigint AS id, name, description,
     COALESCE(only_during_business_hours, false) AS only_during_business_hours";
 
 fn pick_policy(body: &Value) -> &Value {
-    body.get("sla_policy")
-        .filter(|v| v.is_object())
-        .unwrap_or(body)
+    body.get("sla_policy").filter(|v| v.is_object()).unwrap_or(body)
 }
 
 fn opt_threshold(v: &Value, key: &str) -> Result<Option<f64>, ApiError> {
     match &v[key] {
         Value::Null => Ok(None),
         Value::Number(n) => {
-            let f = n
-                .as_f64()
-                .ok_or_else(|| ApiError::bad("Invalid threshold"))?;
+            let f = n.as_f64().ok_or_else(|| ApiError::bad("Invalid threshold"))?;
             if f <= 0.0 {
                 return Err(ApiError::bad("Threshold must be positive"));
             }
@@ -86,10 +82,7 @@ fn opt_threshold(v: &Value, key: &str) -> Result<Option<f64>, ApiError> {
         }
         Value::String(s) if s.trim().is_empty() => Ok(None),
         Value::String(s) => {
-            let f: f64 = s
-                .trim()
-                .parse()
-                .map_err(|_| ApiError::bad("Invalid threshold"))?;
+            let f: f64 = s.trim().parse().map_err(|_| ApiError::bad("Invalid threshold"))?;
             if f <= 0.0 {
                 return Err(ApiError::bad("Threshold must be positive"));
             }
@@ -116,11 +109,7 @@ pub(crate) fn sla_event_type_name(t: i32) -> &'static str {
     }
 }
 
-async fn policies_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn policies_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let rows: Vec<SlaPolicy> = sqlx::query_as(&format!(
         "SELECT {SLA_POLICY_COLS} FROM sla_policies WHERE account_id = $1 ORDER BY id"
@@ -156,9 +145,7 @@ async fn policies_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let p = pick_policy(&body);
     let name = p["name"]
         .as_str()
@@ -201,9 +188,7 @@ async fn policies_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let existing: SlaPolicy = sqlx::query_as(&format!(
         "SELECT {SLA_POLICY_COLS} FROM sla_policies WHERE id = $1 AND account_id = $2"
     ))
@@ -281,9 +266,7 @@ async fn policies_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM sla_policies WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -373,19 +356,11 @@ pub(crate) fn compute_due_at(
     }
     let total_secs = secs.round() as i64;
     if !only_business_hours || wh_by_day.is_empty() {
-        return Some(
-            (start + Duration::seconds(total_secs))
-                .and_utc()
-                .timestamp(),
-        );
+        return Some((start + Duration::seconds(total_secs)).and_utc().timestamp());
     }
     let any_open = wh_by_day.values().any(|w| !w.closed_all_day);
     if !any_open {
-        return Some(
-            (start + Duration::seconds(total_secs))
-                .and_utc()
-                .timestamp(),
-        );
+        return Some((start + Duration::seconds(total_secs)).and_utc().timestamp());
     }
     // Walk day-by-day up to 60 days consuming business seconds.
     let mut remaining = total_secs;
@@ -414,11 +389,7 @@ pub(crate) fn compute_due_at(
             if effective_start < win_end {
                 let avail = (win_end - effective_start).num_seconds();
                 if remaining <= avail {
-                    return Some(
-                        (effective_start + Duration::seconds(remaining))
-                            .and_utc()
-                            .timestamp(),
-                    );
+                    return Some((effective_start + Duration::seconds(remaining)).and_utc().timestamp());
                 }
                 remaining -= avail;
             }
@@ -427,17 +398,10 @@ pub(crate) fn compute_due_at(
             .and_hms_opt(0, 0, 0)
             .unwrap_or(cursor + Duration::days(1));
     }
-    Some(
-        (start + Duration::seconds(total_secs))
-            .and_utc()
-            .timestamp(),
-    )
+    Some((start + Duration::seconds(total_secs)).and_utc().timestamp())
 }
 
-async fn load_inbox_working_hours(
-    db: &PgPool,
-    inbox_id: i64,
-) -> Result<HashMap<i32, WorkingHourRow>, ApiError> {
+async fn load_inbox_working_hours(db: &PgPool, inbox_id: i64) -> Result<HashMap<i32, WorkingHourRow>, ApiError> {
     let rows: Vec<WorkingHourRow> = sqlx::query_as(
         "SELECT day_of_week, COALESCE(closed_all_day, false) AS closed_all_day,
                 COALESCE(open_all_day, false) AS open_all_day,
@@ -496,13 +460,7 @@ WHERE a.account_id = $1
 ";
 
 async fn sla_events_for(db: &PgPool, applied_sla_id: i64) -> Result<Vec<Value>, ApiError> {
-    let rows: Vec<(
-        i64,
-        Option<i32>,
-        Option<Value>,
-        NaiveDateTime,
-        NaiveDateTime,
-    )> = sqlx::query_as(
+    let rows: Vec<(i64, Option<i32>, Option<Value>, NaiveDateTime, NaiveDateTime)> = sqlx::query_as(
         "SELECT id, event_type, meta, created_at, updated_at
              FROM sla_events WHERE applied_sla_id = $1 ORDER BY id",
     )
@@ -529,14 +487,11 @@ async fn applied_index(
     Path(account_id): Path<i64>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let f = parse_applied_filter(raw.as_deref());
     let offset = (f.page - 1) * RESULTS_PER_PAGE;
 
-    let count_sql =
-        format!("SELECT COUNT(*)::bigint {APPLIED_BASE_FROM} AND a.sla_status IN (2, 3)");
+    let count_sql = format!("SELECT COUNT(*)::bigint {APPLIED_BASE_FROM} AND a.sla_status IN (2, 3)");
     let count: i64 = sqlx::query_scalar(&count_sql)
         .bind(account_id)
         .bind(f.since)
@@ -593,21 +548,11 @@ async fn applied_index(
         }
         let empty_wh = HashMap::new();
         let wh = wh_cache.get(&r.conv_inbox_id).unwrap_or(&empty_wh);
-        let frt_due = compute_due_at(
-            r.conv_created_at,
-            r.frt_threshold,
-            r.only_during_business_hours,
-            wh,
-        );
+        let frt_due = compute_due_at(r.conv_created_at, r.frt_threshold, r.only_during_business_hours, wh);
         let nrt_due = r
             .conv_waiting_since
             .and_then(|ws| compute_due_at(ws, r.nrt_threshold, r.only_during_business_hours, wh));
-        let rt_due = compute_due_at(
-            r.conv_created_at,
-            r.rt_threshold,
-            r.only_during_business_hours,
-            wh,
-        );
+        let rt_due = compute_due_at(r.conv_created_at, r.rt_threshold, r.only_during_business_hours, wh);
         let events = sla_events_for(&st.db, r.id).await?;
         let assignee = r.assignee_id.map(|uid| {
             json!({
@@ -659,9 +604,7 @@ async fn applied_metrics(
     Path(account_id): Path<i64>,
     RawQuery(raw): RawQuery,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let f = parse_applied_filter(raw.as_deref());
 
     let sql = format!(
@@ -711,9 +654,7 @@ async fn applied_download(
     Path(account_id): Path<i64>,
     RawQuery(raw): RawQuery,
 ) -> Result<Response, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let f = parse_applied_filter(raw.as_deref());
 
     let rows_sql = format!(
@@ -752,14 +693,8 @@ async fn applied_download(
     let base = st.frontend_url.trim_end_matches('/');
     for r in rows {
         let events = sla_events_for(&st.db, r.id).await?;
-        let event_names: Vec<&str> = events
-            .iter()
-            .filter_map(|e| e["event_type"].as_str())
-            .collect();
-        let conv_url = format!(
-            "{base}/app/accounts/{account_id}/conversations/{}",
-            r.conv_display_id
-        );
+        let event_names: Vec<&str> = events.iter().filter_map(|e| e["event_type"].as_str()).collect();
+        let conv_url = format!("{base}/app/accounts/{account_id}/conversations/{}", r.conv_display_id);
         let cells = [
             r.conv_display_id.to_string(),
             r.policy_name,
@@ -770,13 +705,7 @@ async fn applied_download(
             conv_url,
             event_names.join(", "),
         ];
-        csv.push_str(
-            &cells
-                .iter()
-                .map(|c| csv_cell(c))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        csv.push_str(&cells.iter().map(|c| csv_cell(c)).collect::<Vec<_>>().join(","));
         csv.push_str("\r\n");
     }
 
@@ -834,9 +763,7 @@ pub(crate) async fn evaluate_open_slas(st: &AppState) -> anyhow::Result<()> {
         if only_bh && !wh_cache.contains_key(&inbox_id) {
             wh_cache.insert(
                 inbox_id,
-                load_inbox_working_hours(&st.db, inbox_id)
-                    .await
-                    .unwrap_or_default(),
+                load_inbox_working_hours(&st.db, inbox_id).await.unwrap_or_default(),
             );
         }
         let empty_wh = HashMap::new();
@@ -1018,10 +945,7 @@ mod tests {
             .unwrap()
             .and_utc()
             .timestamp();
-        assert_eq!(
-            compute_due_at(start, Some(3600.0), true, &wh),
-            Some(expected)
-        );
+        assert_eq!(compute_due_at(start, Some(3600.0), true, &wh), Some(expected));
     }
 
     #[test]

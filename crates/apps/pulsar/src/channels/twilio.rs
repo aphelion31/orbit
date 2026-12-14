@@ -50,10 +50,7 @@ fn pick<'a>(b: &'a Value, key: &str) -> &'a Value {
 }
 
 fn trim_opt(v: &Value) -> Option<String> {
-    v.as_str()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_string)
+    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 fn parse_medium(v: &Value) -> Result<i32, ApiError> {
@@ -79,20 +76,13 @@ pub(crate) async fn create_channel(
     account_id: i64,
     ch: &Value,
 ) -> Result<(i64, &'static str), ApiError> {
-    let account_sid =
-        trim_opt(&ch["account_sid"]).ok_or_else(|| ApiError::bad("Account sid can't be blank"))?;
-    let auth_token =
-        trim_opt(&ch["auth_token"]).ok_or_else(|| ApiError::bad("Auth token can't be blank"))?;
+    let account_sid = trim_opt(&ch["account_sid"]).ok_or_else(|| ApiError::bad("Account sid can't be blank"))?;
+    let auth_token = trim_opt(&ch["auth_token"]).ok_or_else(|| ApiError::bad("Auth token can't be blank"))?;
     let api_key_sid = trim_opt(&ch["api_key_sid"]);
     let api_key_secret = trim_opt(&ch["api_key_secret"]).map(|s| ar_encryption::encrypt(&s));
     let twiml_app_sid = trim_opt(&ch["twiml_app_sid"]);
-    let voice_enabled =
-        ch["voice_enabled"].as_bool().unwrap_or(false) || ch["type"].as_str() == Some("voice");
-    let medium = if voice_enabled {
-        0
-    } else {
-        parse_medium(&ch["medium"])?
-    };
+    let voice_enabled = ch["voice_enabled"].as_bool().unwrap_or(false) || ch["type"].as_str() == Some("voice");
+    let medium = if voice_enabled { 0 } else { parse_medium(&ch["medium"])? };
     let messaging_service_sid = trim_opt(&ch["messaging_service_sid"]);
     let raw_phone = trim_opt(&ch["phone_number"]);
 
@@ -102,9 +92,7 @@ pub(crate) async fn create_channel(
         ));
     }
     if messaging_service_sid.is_none() && raw_phone.is_none() {
-        return Err(ApiError::bad(
-            "Phone number or messaging service sid can't be blank",
-        ));
+        return Err(ApiError::bad("Phone number or messaging service sid can't be blank"));
     }
 
     let phone_number = raw_phone.map(|p| {
@@ -117,25 +105,21 @@ pub(crate) async fn create_channel(
     });
 
     if let Some(ref msid) = messaging_service_sid {
-        let dup: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM channel_twilio_sms WHERE messaging_service_sid = $1 LIMIT 1",
-        )
-        .bind(msid)
-        .fetch_optional(&mut **tx)
-        .await?;
+        let dup: Option<i32> =
+            sqlx::query_scalar("SELECT 1 FROM channel_twilio_sms WHERE messaging_service_sid = $1 LIMIT 1")
+                .bind(msid)
+                .fetch_optional(&mut **tx)
+                .await?;
         if dup.is_some() {
-            return Err(ApiError::bad(
-                "Messaging service sid has already been taken",
-            ));
+            return Err(ApiError::bad("Messaging service sid has already been taken"));
         }
     }
 
     if let Some(ref phone) = phone_number {
-        let dup: Option<i32> =
-            sqlx::query_scalar("SELECT 1 FROM channel_twilio_sms WHERE phone_number = $1 LIMIT 1")
-                .bind(phone)
-                .fetch_optional(&mut **tx)
-                .await?;
+        let dup: Option<i32> = sqlx::query_scalar("SELECT 1 FROM channel_twilio_sms WHERE phone_number = $1 LIMIT 1")
+            .bind(phone)
+            .fetch_optional(&mut **tx)
+            .await?;
         if dup.is_some() {
             return Err(ApiError::bad("Phone number has already been taken"));
         }
@@ -285,10 +269,7 @@ fn request_url(headers: &HeaderMap, uri: &OriginalUri) -> String {
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("localhost");
-    let path_and_query = uri
-        .path_and_query()
-        .map(|pq| pq.as_str())
-        .unwrap_or(uri.path());
+    let path_and_query = uri.path_and_query().map(|pq| pq.as_str()).unwrap_or(uri.path());
     format!("{scheme}://{host}{path_and_query}")
 }
 
@@ -356,10 +337,7 @@ async fn find_channel_for_number(
         }
     }
 
-    let (Some(acct_sid), Some(num)) = (
-        account_sid.filter(|s| !s.is_empty()),
-        number.filter(|s| !s.is_empty()),
-    ) else {
+    let (Some(acct_sid), Some(num)) = (account_sid.filter(|s| !s.is_empty()), number.filter(|s| !s.is_empty())) else {
         return Ok(None);
     };
 
@@ -442,23 +420,13 @@ async fn callback(
     .await?;
 
     let Some(channel) = channel else {
-        return Ok((
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "Channel not found" })),
-        )
-            .into_response());
+        return Ok((StatusCode::NOT_FOUND, Json(json!({ "error": "Channel not found" }))).into_response());
     };
 
     let url = request_url(&headers, &uri);
-    let sig = headers
-        .get("x-twilio-signature")
-        .and_then(|v| v.to_str().ok());
+    let sig = headers.get("x-twilio-signature").and_then(|v| v.to_str().ok());
     if !verify_twilio_signature(&channel.auth_token, &url, &params, sig) {
-        return Ok((
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "Invalid signature" })),
-        )
-            .into_response());
+        return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "error": "Invalid signature" }))).into_response());
     }
 
     if let Err(e) = process_incoming(&st, &channel, &params).await {
@@ -486,17 +454,13 @@ async fn process_incoming(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| ApiError::bad("MessageSid is required"))?;
 
-    let body = params
-        .get("Body")
-        .map(|s| s.replace('\0', ""))
-        .unwrap_or_default();
+    let body = params.get("Body").map(|s| s.replace('\0', "")).unwrap_or_default();
 
-    let dup: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
-            .bind(channel.inbox_id as i32)
-            .bind(message_sid)
-            .fetch_optional(&st.db)
-            .await?;
+    let dup: Option<i32> = sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
+        .bind(channel.inbox_id as i32)
+        .bind(message_sid)
+        .fetch_optional(&st.db)
+        .await?;
     if dup.is_some() {
         return Ok(());
     }
@@ -514,15 +478,8 @@ async fn process_incoming(
         .filter(|s| !s.is_empty())
         .unwrap_or(phone);
 
-    let (contact_id, contact_inbox_id) = find_or_create_contact(
-        &st.db,
-        channel.account_id,
-        channel.inbox_id,
-        from,
-        phone,
-        name,
-    )
-    .await?;
+    let (contact_id, contact_inbox_id) =
+        find_or_create_contact(&st.db, channel.account_id, channel.inbox_id, from, phone, name).await?;
 
     let conv = find_or_create_conversation(
         &st.db,
@@ -690,28 +647,17 @@ async fn delivery_status(
     .await?;
 
     if channel.is_none() {
-        channel = find_channel_by_message_sid(&st.db, params.get("MessageSid").map(String::as_str))
-            .await?;
+        channel = find_channel_by_message_sid(&st.db, params.get("MessageSid").map(String::as_str)).await?;
     }
 
     let Some(channel) = channel else {
-        return Ok((
-            StatusCode::NOT_FOUND,
-            Json(json!({ "error": "Channel not found" })),
-        )
-            .into_response());
+        return Ok((StatusCode::NOT_FOUND, Json(json!({ "error": "Channel not found" }))).into_response());
     };
 
     let url = request_url(&headers, &uri);
-    let sig = headers
-        .get("x-twilio-signature")
-        .and_then(|v| v.to_str().ok());
+    let sig = headers.get("x-twilio-signature").and_then(|v| v.to_str().ok());
     if !verify_twilio_signature(&channel.auth_token, &url, &params, sig) {
-        return Ok((
-            StatusCode::UNAUTHORIZED,
-            Json(json!({ "error": "Invalid signature" })),
-        )
-            .into_response());
+        return Ok((StatusCode::UNAUTHORIZED, Json(json!({ "error": "Invalid signature" }))).into_response());
     }
 
     let Some(message_sid) = params.get("MessageSid").filter(|s| !s.is_empty()) else {

@@ -22,15 +22,10 @@ pub fn account_routes() -> Router<AppState> {
     Router::new()
         .route(
             "/captain/preferences",
-            get(preferences_show)
-                .patch(preferences_update)
-                .put(preferences_update),
+            get(preferences_show).patch(preferences_update).put(preferences_update),
         )
         // Assistants
-        .route(
-            "/captain/assistants",
-            get(assistants_index).post(assistants_create),
-        )
+        .route("/captain/assistants", get(assistants_index).post(assistants_create))
         .route("/captain/assistants/tools", get(assistants_tools))
         .route(
             "/captain/assistants/{id}",
@@ -39,32 +34,14 @@ pub fn account_routes() -> Router<AppState> {
                 .put(assistants_update)
                 .delete(assistants_destroy),
         )
-        .route(
-            "/captain/assistants/{id}/avatar",
-            delete(assistants_avatar_destroy),
-        )
-        .route(
-            "/captain/assistants/{id}/playground",
-            post(assistants_playground),
-        )
+        .route("/captain/assistants/{id}/avatar", delete(assistants_avatar_destroy))
+        .route("/captain/assistants/{id}/playground", post(assistants_playground))
         .route("/captain/assistants/{id}/metrics", get(assistants_metrics))
-        .route(
-            "/captain/assistants/{id}/faq_stats",
-            get(assistants_faq_stats),
-        )
+        .route("/captain/assistants/{id}/faq_stats", get(assistants_faq_stats))
         .route("/captain/assistants/{id}/summary", get(assistants_summary))
-        .route(
-            "/captain/assistants/{id}/drilldown",
-            get(assistants_drilldown),
-        )
-        .route(
-            "/captain/assistants/{id}/stats/drilldown",
-            get(stats_drilldown),
-        )
-        .route(
-            "/captain/assistants/{id}/stats/overview",
-            get(stats_overview),
-        )
+        .route("/captain/assistants/{id}/drilldown", get(assistants_drilldown))
+        .route("/captain/assistants/{id}/stats/drilldown", get(stats_drilldown))
+        .route("/captain/assistants/{id}/stats/overview", get(stats_overview))
         .route(
             "/captain/assistants/{id}/stats/overview_summary",
             get(stats_overview_summary),
@@ -118,10 +95,7 @@ pub fn account_routes() -> Router<AppState> {
                 .put(responses_update)
                 .delete(responses_destroy),
         )
-        .route(
-            "/captain/assistant_responses/{id}/drilldown",
-            get(responses_drilldown),
-        )
+        .route("/captain/assistant_responses/{id}/drilldown", get(responses_drilldown))
         // FAQ suggestions
         .route("/captain/faq_suggestions", get(faq_suggestions_index))
         .route(
@@ -130,49 +104,25 @@ pub fn account_routes() -> Router<AppState> {
                 .patch(faq_suggestions_update)
                 .put(faq_suggestions_update),
         )
-        .route(
-            "/captain/faq_suggestions/{id}/approve",
-            post(faq_suggestions_approve),
-        )
-        .route(
-            "/captain/faq_suggestions/{id}/dismiss",
-            post(faq_suggestions_dismiss),
-        )
+        .route("/captain/faq_suggestions/{id}/approve", post(faq_suggestions_approve))
+        .route("/captain/faq_suggestions/{id}/dismiss", post(faq_suggestions_dismiss))
         // Documents
-        .route(
-            "/captain/documents",
-            get(documents_index).post(documents_create),
-        )
-        .route(
-            "/captain/documents/{id}",
-            get(documents_show).delete(documents_destroy),
-        )
+        .route("/captain/documents", get(documents_index).post(documents_create))
+        .route("/captain/documents/{id}", get(documents_show).delete(documents_destroy))
         .route("/captain/documents/{id}/sync", post(documents_sync))
-        .route(
-            "/captain/documents/{id}/drilldown",
-            get(documents_drilldown),
-        )
+        .route("/captain/documents/{id}/drilldown", get(documents_drilldown))
         // Copilot threads / messages / runs
         .route(
             "/captain/copilot_threads",
             get(copilot_threads_index).post(copilot_threads_create),
         )
-        .route(
-            "/captain/copilot_threads/{id}/stop",
-            post(copilot_threads_stop),
-        )
+        .route("/captain/copilot_threads/{id}/stop", post(copilot_threads_stop))
         .route(
             "/captain/copilot_threads/{copilot_thread_id}/copilot_messages",
             get(copilot_messages_index).post(copilot_messages_create),
         )
-        .route(
-            "/captain/copilot_runs/{id}/approve",
-            post(copilot_runs_approve),
-        )
-        .route(
-            "/captain/copilot_runs/{id}/reject",
-            post(copilot_runs_reject),
-        )
+        .route("/captain/copilot_runs/{id}/approve", post(copilot_runs_approve))
+        .route("/captain/copilot_runs/{id}/reject", post(copilot_runs_reject))
         // Custom tools
         .route(
             "/captain/custom_tools",
@@ -187,10 +137,7 @@ pub fn account_routes() -> Router<AppState> {
                 .delete(custom_tools_destroy),
         )
         // MCP servers
-        .route(
-            "/captain/mcp_servers",
-            get(mcp_servers_index).post(mcp_servers_create),
-        )
+        .route("/captain/mcp_servers", get(mcp_servers_index).post(mcp_servers_create))
         .route("/captain/mcp_servers/discover", post(mcp_servers_discover))
         .route(
             "/captain/mcp_servers/{id}",
@@ -199,18 +146,9 @@ pub fn account_routes() -> Router<AppState> {
                 .put(mcp_servers_update)
                 .delete(mcp_servers_destroy),
         )
-        .route(
-            "/captain/mcp_servers/{id}/live_tools",
-            get(mcp_servers_live_tools),
-        )
-        .route(
-            "/captain/mcp_servers/{id}/approve_tool",
-            post(mcp_servers_approve_tool),
-        )
-        .route(
-            "/captain/mcp_servers/{id}/authorization_url",
-            get(mcp_servers_auth_url),
-        )
+        .route("/captain/mcp_servers/{id}/live_tools", get(mcp_servers_live_tools))
+        .route("/captain/mcp_servers/{id}/approve_tool", post(mcp_servers_approve_tool))
+        .route("/captain/mcp_servers/{id}/authorization_url", get(mcp_servers_auth_url))
         // Tools manifest
         .route("/captain/tools_manifest/installed", get(manifest_installed))
         .route("/captain/tools_manifest/preview", post(manifest_preview))
@@ -218,10 +156,7 @@ pub fn account_routes() -> Router<AppState> {
         // Tasks
         .route("/captain/tasks/rewrite", post(task_rewrite))
         .route("/captain/tasks/summarize", post(task_summarize))
-        .route(
-            "/captain/tasks/reply_suggestion",
-            post(task_reply_suggestion),
-        )
+        .route("/captain/tasks/reply_suggestion", post(task_reply_suggestion))
         .route("/captain/tasks/follow_up", post(task_follow_up))
 }
 
@@ -248,10 +183,8 @@ fn sopt(v: &Value, k: &str) -> Option<String> {
 }
 
 fn i64_param(v: &Value, k: &str) -> Option<i64> {
-    v.get(k).and_then(|x| {
-        x.as_i64()
-            .or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))
-    })
+    v.get(k)
+        .and_then(|x| x.as_i64().or_else(|| x.as_str().and_then(|s| s.trim().parse().ok())))
 }
 
 fn slugify(raw: &str) -> String {
@@ -291,11 +224,7 @@ fn parse_yaml_or_json_str(v: &Value) -> Option<String> {
         }
     } else if let Some(s) = v.get("value").and_then(Value::as_str) {
         let t = s.trim();
-        if t.is_empty() {
-            None
-        } else {
-            Some(t.to_string())
-        }
+        if t.is_empty() { None } else { Some(t.to_string()) }
     } else {
         None
     }
@@ -319,10 +248,7 @@ pub(crate) struct LlmConfig {
     pub(crate) model: String,
 }
 
-pub(crate) async fn resolve_llm_config(
-    db: &PgPool,
-    model_override: Option<&str>,
-) -> Result<LlmConfig, ApiError> {
+pub(crate) async fn resolve_llm_config(db: &PgPool, model_override: Option<&str>) -> Result<LlmConfig, ApiError> {
     let env_url = std::env::var("CAPTAIN_LLM_API_URL")
         .ok()
         .or_else(|| std::env::var("OPENAI_API_URL").ok())
@@ -352,11 +278,7 @@ pub(crate) async fn resolve_llm_config(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_string)
-        .or_else(|| {
-            std::env::var("CAPTAIN_LLM_MODEL")
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        })
+        .or_else(|| std::env::var("CAPTAIN_LLM_MODEL").ok().filter(|s| !s.trim().is_empty()))
         .unwrap_or_else(|| "gpt-4o-mini".to_string());
 
     Ok(LlmConfig {
@@ -382,10 +304,7 @@ pub(crate) async fn call_llm_chat(
         .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| ApiError::bad(format!("HTTP client error: {e}")))?;
-    let mut req = client
-        .post(&url)
-        .header("content-type", "application/json")
-        .body(bytes);
+    let mut req = client.post(&url).header("content-type", "application/json").body(bytes);
     if !cfg.api_key.is_empty() {
         req = req.header("authorization", format!("Bearer {}", cfg.api_key));
     }
@@ -415,18 +334,13 @@ pub(crate) async fn call_llm_chat(
     Ok((content, parsed))
 }
 
-async fn resolve_llm_model_for_feature(
-    db: &PgPool,
-    account_id: i64,
-    feature: &str,
-) -> Option<String> {
-    let attrs: Option<Value> =
-        sqlx::query_scalar("SELECT custom_attributes FROM accounts WHERE id = $1::bigint")
-            .bind(account_id)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten();
+async fn resolve_llm_model_for_feature(db: &PgPool, account_id: i64, feature: &str) -> Option<String> {
+    let attrs: Option<Value> = sqlx::query_scalar("SELECT custom_attributes FROM accounts WHERE id = $1::bigint")
+        .bind(account_id)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten();
     attrs.and_then(|a| {
         a.get("captain_models")
             .and_then(|m| m.get(feature))
@@ -469,12 +383,11 @@ fn feature_title(feature: &str) -> &'static str {
 }
 
 async fn preferences_payload(db: &PgPool, account_id: i64) -> Result<Value, ApiError> {
-    let attrs: Value = sqlx::query_scalar(
-        "SELECT COALESCE(custom_attributes, '{}'::jsonb) FROM accounts WHERE id = $1::bigint",
-    )
-    .bind(account_id)
-    .fetch_one(db)
-    .await?;
+    let attrs: Value =
+        sqlx::query_scalar("SELECT COALESCE(custom_attributes, '{}'::jsonb) FROM accounts WHERE id = $1::bigint")
+            .bind(account_id)
+            .fetch_one(db)
+            .await?;
 
     let captain_models = attrs
         .get("captain_models")
@@ -495,10 +408,7 @@ async fn preferences_payload(db: &PgPool, account_id: i64) -> Result<Value, ApiE
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .unwrap_or(def);
-        let enabled = captain_features
-            .get(key)
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let enabled = captain_features.get(key).and_then(Value::as_bool).unwrap_or(true);
         features_map.insert(
             key.to_string(),
             json!({
@@ -530,11 +440,7 @@ async fn preferences_payload(db: &PgPool, account_id: i64) -> Result<Value, ApiE
     }))
 }
 
-async fn preferences_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn preferences_show(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     Ok(Json(preferences_payload(&st.db, account_id).await?))
 }
@@ -545,15 +451,12 @@ async fn preferences_update(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
-    let mut attrs: Value = sqlx::query_scalar(
-        "SELECT COALESCE(custom_attributes, '{}'::jsonb) FROM accounts WHERE id = $1::bigint",
-    )
-    .bind(account_id)
-    .fetch_one(&st.db)
-    .await?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let mut attrs: Value =
+        sqlx::query_scalar("SELECT COALESCE(custom_attributes, '{}'::jsonb) FROM accounts WHERE id = $1::bigint")
+            .bind(account_id)
+            .fetch_one(&st.db)
+            .await?;
 
     let root = attrs
         .as_object_mut()
@@ -591,13 +494,11 @@ async fn preferences_update(
         root.insert("captain_features".to_string(), Value::Object(merged));
     }
 
-    sqlx::query(
-        "UPDATE accounts SET custom_attributes = $1, updated_at = now() WHERE id = $2::bigint",
-    )
-    .bind(&attrs)
-    .bind(account_id)
-    .execute(&st.db)
-    .await?;
+    sqlx::query("UPDATE accounts SET custom_attributes = $1, updated_at = now() WHERE id = $2::bigint")
+        .bind(&attrs)
+        .bind(account_id)
+        .execute(&st.db)
+        .await?;
 
     Ok(Json(preferences_payload(&st.db, account_id).await?))
 }
@@ -619,21 +520,19 @@ async fn assistant_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, 
     .await?
     .ok_or_else(ApiError::not_found)?;
 
-    let inbox_count: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM captain_inboxes WHERE captain_assistant_id = $1")
+    let inbox_count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM captain_inboxes WHERE captain_assistant_id = $1")
+        .bind(id)
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
+
+    let scenarios_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM captain_scenarios WHERE assistant_id = $1 AND account_id = $2")
             .bind(id)
+            .bind(account_id)
             .fetch_one(db)
             .await
             .unwrap_or(0);
-
-    let scenarios_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM captain_scenarios WHERE assistant_id = $1 AND account_id = $2",
-    )
-    .bind(id)
-    .bind(account_id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
 
     let mut cfg = row.try_get::<Value, _>("config")?;
     if let Some(obj) = cfg.as_object_mut()
@@ -659,30 +558,24 @@ async fn assistant_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, 
 }
 
 async fn ensure_assistant(db: &PgPool, account_id: i64, assistant_id: i64) -> Result<(), ApiError> {
-    let exists: Option<i64> =
-        sqlx::query_scalar("SELECT id FROM captain_assistants WHERE id = $1 AND account_id = $2")
-            .bind(assistant_id)
-            .bind(account_id)
-            .fetch_optional(db)
-            .await?;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT id FROM captain_assistants WHERE id = $1 AND account_id = $2")
+        .bind(assistant_id)
+        .bind(account_id)
+        .fetch_optional(db)
+        .await?;
     if exists.is_none() {
         return Err(ApiError::not_found());
     }
     Ok(())
 }
 
-async fn assistants_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn assistants_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let ids: Vec<i64> = sqlx::query_scalar(
-        "SELECT id FROM captain_assistants WHERE account_id = $1 ORDER BY created_at DESC, id DESC",
-    )
-    .bind(account_id)
-    .fetch_all(&st.db)
-    .await?;
+    let ids: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM captain_assistants WHERE account_id = $1 ORDER BY created_at DESC, id DESC")
+            .bind(account_id)
+            .fetch_all(&st.db)
+            .await?;
     let approved_counts: std::collections::HashMap<i64, i64> = if ids.is_empty() {
         std::collections::HashMap::new()
     } else {
@@ -749,9 +642,7 @@ async fn assistants_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "assistant");
     let name = sopt(b, "name").ok_or_else(|| ApiError::bad("Name can't be blank"))?;
     let description = b.get("description").and_then(Value::as_str);
@@ -799,9 +690,7 @@ async fn assistants_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "assistant");
 
     let cur = sqlx::query(
@@ -816,16 +705,12 @@ async fn assistants_update(
 
     let name = sopt(b, "name").unwrap_or_else(|| cur.try_get("name").unwrap_or_default());
     let description = if b.get("description").is_some() {
-        b.get("description")
-            .and_then(Value::as_str)
-            .map(str::to_string)
+        b.get("description").and_then(Value::as_str).map(str::to_string)
     } else {
         cur.try_get("description").ok().flatten()
     };
 
-    let mut config = cur
-        .try_get::<Value, _>("config")
-        .unwrap_or_else(|_| json!({}));
+    let mut config = cur.try_get::<Value, _>("config").unwrap_or_else(|_| json!({}));
     if let Some(patch_cfg) = b.get("config").and_then(Value::as_object)
         && let Some(obj) = config.as_object_mut()
     {
@@ -844,10 +729,7 @@ async fn assistants_update(
         .get("response_guidelines")
         .filter(|x| x.is_array())
         .cloned()
-        .unwrap_or_else(|| {
-            cur.try_get("response_guidelines")
-                .unwrap_or_else(|_| json!([]))
-        });
+        .unwrap_or_else(|| cur.try_get("response_guidelines").unwrap_or_else(|_| json!([])));
     let guardrails = b
         .get("guardrails")
         .filter(|x| x.is_array())
@@ -877,9 +759,7 @@ async fn assistants_avatar_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     ensure_assistant(&st.db, account_id, id).await?;
     sqlx::query(
         "DELETE FROM active_storage_attachments WHERE record_type = 'Captain::Assistant' AND record_id = $1 AND name = 'avatar'",
@@ -895,9 +775,7 @@ async fn assistants_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM captain_assistants WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -1073,12 +951,7 @@ fn range_days(range: Option<&str>) -> i64 {
     }
 }
 
-async fn assistant_stats_payload(
-    db: &PgPool,
-    account_id: i64,
-    id: i64,
-    days: i64,
-) -> Result<Value, ApiError> {
+async fn assistant_stats_payload(db: &PgPool, account_id: i64, id: i64, days: i64) -> Result<Value, ApiError> {
     ensure_assistant(db, account_id, id).await?;
 
     let sessions_count: i64 = sqlx::query_scalar(
@@ -1123,14 +996,13 @@ async fn assistant_stats_payload(
     .await
     .unwrap_or(0);
 
-    let docs_count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM captain_documents WHERE account_id = $1 AND assistant_id = $2",
-    )
-    .bind(account_id)
-    .bind(id)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let docs_count: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM captain_documents WHERE account_id = $1 AND assistant_id = $2")
+            .bind(account_id)
+            .bind(id)
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
 
     let pending_suggestions: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM captain_faq_suggestions WHERE account_id = $1 AND assistant_id = $2 AND status = 0",
@@ -1234,8 +1106,7 @@ async fn assistants_summary(
     Query(q): Query<StatsQuery>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let stats =
-        assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
+    let stats = assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
     let msg = format!(
         "Handled {} conversations with {} resolved ({:.1}% resolution rate) and {} approved FAQs.",
         stats["total_conversations"].as_i64().unwrap_or(0),
@@ -1306,8 +1177,7 @@ async fn stats_overview(
     Query(q): Query<StatsQuery>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let mut stats =
-        assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
+    let mut stats = assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
     if let Some(obj) = stats.as_object_mut() {
         obj.insert("tracking_started_at".into(), json!(null));
     }
@@ -1330,8 +1200,7 @@ async fn stats_resolution_flow(
     Query(q): Query<StatsQuery>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let stats =
-        assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
+    let stats = assistant_stats_payload(&st.db, account_id, id, range_days(q.range.as_deref())).await?;
     let total = stats["total_conversations"].as_i64().unwrap_or(0);
     let resolved = stats["resolved_conversations"].as_i64().unwrap_or(0);
     let handoff = (total - resolved).max(0);
@@ -1405,9 +1274,7 @@ async fn inboxes_index(
     let mut payload = Vec::with_capacity(rows.len());
     for r in rows {
         let inbox_id: i64 = r.try_get("inbox_id")?;
-        if let Ok(ij) =
-            crate::inboxes::inbox_json(&st.db, account_id, inbox_id, au.is_admin()).await
-        {
+        if let Ok(ij) = crate::inboxes::inbox_json(&st.db, account_id, inbox_id, au.is_admin()).await {
             payload.push(ij);
         }
     }
@@ -1430,12 +1297,11 @@ async fn inboxes_create(
         .or_else(|| i64_param(&body, "inbox_id"))
         .ok_or_else(|| ApiError::bad("inbox_id is required"))?;
 
-    let exists: Option<i64> =
-        sqlx::query_scalar("SELECT id::bigint FROM inboxes WHERE id = $1 AND account_id = $2")
-            .bind(inbox_id)
-            .bind(account_id)
-            .fetch_optional(&st.db)
-            .await?;
+    let exists: Option<i64> = sqlx::query_scalar("SELECT id::bigint FROM inboxes WHERE id = $1 AND account_id = $2")
+        .bind(inbox_id)
+        .bind(account_id)
+        .fetch_optional(&st.db)
+        .await?;
     if exists.is_none() {
         return Err(ApiError::not_found());
     }
@@ -1460,9 +1326,7 @@ async fn inboxes_destroy(
     user: CurrentUser,
     Path((account_id, assistant_id, inbox_id)): Path<(i64, i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     ensure_assistant(&st.db, account_id, assistant_id).await?;
     sqlx::query("DELETE FROM captain_inboxes WHERE captain_assistant_id = $1 AND inbox_id = $2")
         .bind(assistant_id)
@@ -1476,12 +1340,7 @@ async fn inboxes_destroy(
 // Scenarios
 // ============================================================================
 
-async fn scenario_json(
-    db: &PgPool,
-    account_id: i64,
-    assistant_id: i64,
-    id: i64,
-) -> Result<Value, ApiError> {
+async fn scenario_json(db: &PgPool, account_id: i64, assistant_id: i64, id: i64) -> Result<Value, ApiError> {
     let r = sqlx::query(
         "SELECT id, title, description, instruction, tools, enabled, assistant_id, account_id,
                 EXTRACT(EPOCH FROM created_at)::bigint AS created_at,
@@ -1539,9 +1398,7 @@ async fn scenarios_show(
     Path((account_id, assistant_id, id)): Path<(i64, i64, i64)>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    Ok(Json(
-        scenario_json(&st.db, account_id, assistant_id, id).await?,
-    ))
+    Ok(Json(scenario_json(&st.db, account_id, assistant_id, id).await?))
 }
 
 async fn scenarios_create(
@@ -1550,9 +1407,7 @@ async fn scenarios_create(
     Path((account_id, assistant_id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     ensure_assistant(&st.db, account_id, assistant_id).await?;
     let b = pick(&body, "scenario");
     let title = sopt(b, "title").ok_or_else(|| ApiError::bad("Title can't be blank"))?;
@@ -1579,9 +1434,7 @@ async fn scenarios_create(
     .fetch_one(&st.db)
     .await?;
 
-    Ok(Json(
-        scenario_json(&st.db, account_id, assistant_id, id).await?,
-    ))
+    Ok(Json(scenario_json(&st.db, account_id, assistant_id, id).await?))
 }
 
 async fn scenarios_update(
@@ -1590,9 +1443,7 @@ async fn scenarios_update(
     Path((account_id, assistant_id, id)): Path<(i64, i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "scenario");
     let cur = scenario_json(&st.db, account_id, assistant_id, id).await?;
 
@@ -1632,9 +1483,7 @@ async fn scenarios_update(
     .execute(&st.db)
     .await?;
 
-    Ok(Json(
-        scenario_json(&st.db, account_id, assistant_id, id).await?,
-    ))
+    Ok(Json(scenario_json(&st.db, account_id, assistant_id, id).await?))
 }
 
 async fn scenarios_destroy(
@@ -1642,18 +1491,14 @@ async fn scenarios_destroy(
     user: CurrentUser,
     Path((account_id, assistant_id, id)): Path<(i64, i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let n = sqlx::query("DELETE FROM captain_scenarios WHERE id = $1 AND assistant_id = $2 AND account_id = $3")
+        .bind(id)
+        .bind(assistant_id)
+        .bind(account_id)
+        .execute(&st.db)
         .await?
-        .require_admin()?;
-    let n = sqlx::query(
-        "DELETE FROM captain_scenarios WHERE id = $1 AND assistant_id = $2 AND account_id = $3",
-    )
-    .bind(id)
-    .bind(assistant_id)
-    .bind(account_id)
-    .execute(&st.db)
-    .await?
-    .rows_affected();
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
@@ -1680,10 +1525,7 @@ async fn scenarios_tool_suggestions(
     )
     .await?
     .0;
-    let available = tools_val["payload"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
+    let available = tools_val["payload"].as_array().cloned().unwrap_or_default();
 
     // Strip existing markdown tool links `[@Title](tool://id)` and collect already-linked IDs.
     let mut linked_ids = std::collections::HashSet::new();
@@ -1766,11 +1608,7 @@ async fn document_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, A
     .ok_or_else(ApiError::not_found)?;
 
     let status_int = r.try_get::<i32, _>("status")?;
-    let status_str = if status_int == 1 {
-        "available"
-    } else {
-        "in_progress"
-    };
+    let status_str = if status_int == 1 { "available" } else { "in_progress" };
     let sync_int: Option<i32> = r.try_get("sync_status")?;
     let sync_str = match sync_int {
         Some(0) => Some("syncing"),
@@ -1780,10 +1618,7 @@ async fn document_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, A
     };
 
     let metadata: Value = r.try_get("metadata")?;
-    let error_code = metadata
-        .get("error_code")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let error_code = metadata.get("error_code").and_then(Value::as_str).map(str::to_owned);
 
     Ok(json!({
         "id": r.try_get::<i64, _>("id")?,
@@ -1859,15 +1694,14 @@ async fn documents_index(
         payload.push(document_json(&st.db, account_id, *id).await?);
     }
     let auto_sync_enabled = if let Some(aid) = q.assistant_id {
-        let cfg: Option<Value> = sqlx::query_scalar(
-            "SELECT config FROM captain_assistants WHERE id = $1 AND account_id = $2",
-        )
-        .bind(aid)
-        .bind(account_id)
-        .fetch_optional(&st.db)
-        .await
-        .ok()
-        .flatten();
+        let cfg: Option<Value> =
+            sqlx::query_scalar("SELECT config FROM captain_assistants WHERE id = $1 AND account_id = $2")
+                .bind(aid)
+                .bind(account_id)
+                .fetch_optional(&st.db)
+                .await
+                .ok()
+                .flatten();
         cfg.and_then(|c| c.get("feature_document_auto_sync").and_then(Value::as_bool))
             .unwrap_or(true)
     } else {
@@ -1946,17 +1780,14 @@ async fn documents_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "document");
     let assistant_id = i64_param(b, "assistant_id")
         .or_else(|| i64_param(&body, "assistant_id"))
         .ok_or_else(|| ApiError::bad("Missing Assistant"))?;
     ensure_assistant(&st.db, account_id, assistant_id).await?;
 
-    let external_link =
-        sopt(b, "external_link").ok_or_else(|| ApiError::bad("External link can't be blank"))?;
+    let external_link = sopt(b, "external_link").ok_or_else(|| ApiError::bad("External link can't be blank"))?;
     let name = sopt(b, "name").or_else(|| Some(external_link.clone()));
     let mut content = sopt(b, "content");
     if content.is_none() {
@@ -1988,9 +1819,7 @@ async fn documents_sync(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let doc = document_json(&st.db, account_id, id).await?;
     let url = doc["external_link"].as_str().unwrap_or("");
     let fetched = fetch_doc_content(url).await;
@@ -2049,9 +1878,7 @@ async fn documents_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM captain_documents WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -2086,11 +1913,7 @@ async fn response_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, A
     .ok_or_else(ApiError::not_found)?;
 
     let status_int = r.try_get::<i32, _>("status")?;
-    let status = if status_int == 1 {
-        "approved"
-    } else {
-        "pending"
-    };
+    let status = if status_int == 1 { "approved" } else { "pending" };
     Ok(json!({
         "id": r.try_get::<i64, _>("id")?,
         "question": r.try_get::<String, _>("question")?,
@@ -2197,9 +2020,7 @@ async fn responses_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "assistant_response");
     let assistant_id = i64_param(b, "assistant_id")
         .or_else(|| i64_param(&body, "assistant_id"))
@@ -2236,14 +2057,11 @@ async fn responses_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "assistant_response");
     let cur = response_json(&st.db, account_id, id).await?;
 
-    let question =
-        sopt(b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
+    let question = sopt(b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
     let answer = sopt(b, "answer").unwrap_or_else(|| cur["answer"].as_str().unwrap_or("").into());
     let status = match b.get("status").and_then(Value::as_str) {
         Some("pending") => 0i32,
@@ -2278,16 +2096,13 @@ async fn responses_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let n = sqlx::query("DELETE FROM captain_assistant_responses WHERE id = $1 AND account_id = $2")
+        .bind(id)
+        .bind(account_id)
+        .execute(&st.db)
         .await?
-        .require_admin()?;
-    let n =
-        sqlx::query("DELETE FROM captain_assistant_responses WHERE id = $1 AND account_id = $2")
-            .bind(id)
-            .bind(account_id)
-            .execute(&st.db)
-            .await?
-            .rows_affected();
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
@@ -2480,16 +2295,13 @@ async fn faq_suggestions_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "faq_suggestion");
     let cur = suggestion_json(&st.db, account_id, id).await?;
     if cur["status"].as_str() != Some("open") {
         return Err(ApiError::not_found());
     }
-    let question =
-        sopt(b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
+    let question = sopt(b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
     let answer = sopt(b, "answer").unwrap_or_else(|| cur["answer"].as_str().unwrap_or("").into());
 
     sqlx::query(
@@ -2512,9 +2324,7 @@ async fn faq_suggestions_approve(
     Path((account_id, id)): Path<(i64, i64)>,
     body: Option<Json<Value>>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let cur = suggestion_json(&st.db, account_id, id).await?;
     if cur["status"].as_str() != Some("open") {
         return Err(ApiError::bad("FAQ suggestion already processed"));
@@ -2523,8 +2333,7 @@ async fn faq_suggestions_approve(
         .as_ref()
         .map(|j| pick(&j.0, "faq_suggestion").clone())
         .unwrap_or_else(|| json!({}));
-    let question =
-        sopt(&b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
+    let question = sopt(&b, "question").unwrap_or_else(|| cur["question"].as_str().unwrap_or("").into());
     let answer = sopt(&b, "answer").unwrap_or_else(|| cur["answer"].as_str().unwrap_or("").into());
     let assistant_id = cur["assistant_id"].as_i64().unwrap_or(0);
 
@@ -2562,9 +2371,7 @@ async fn faq_suggestions_dismiss(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query(
         "UPDATE captain_faq_suggestions SET status = 2, updated_at = now()
          WHERE id = $1 AND account_id = $2 AND status = 0",
@@ -2590,19 +2397,14 @@ async fn bulk_actions_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
 
     let action_type = body["type"].as_str().unwrap_or("");
     let ids: Vec<i64> = body["ids"]
         .as_array()
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| {
-                    v.as_i64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .filter_map(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .collect()
         })
         .unwrap_or_default();
@@ -2616,26 +2418,22 @@ async fn bulk_actions_create(
             if status_cmd != "delete" {
                 return Err(ApiError::bad("Unsupported AssistantResponse status action"));
             }
-            let n = sqlx::query(
-                "DELETE FROM captain_assistant_responses WHERE account_id = $1 AND id = ANY($2)",
-            )
-            .bind(account_id)
-            .bind(&ids)
-            .execute(&st.db)
-            .await?
-            .rows_affected();
-            Ok(Json(json!({ "count": n, "payload": [] })))
-        }
-        "AssistantDocument" => match status_cmd {
-            "delete" => {
-                let n = sqlx::query(
-                    "DELETE FROM captain_documents WHERE account_id = $1 AND id = ANY($2)",
-                )
+            let n = sqlx::query("DELETE FROM captain_assistant_responses WHERE account_id = $1 AND id = ANY($2)")
                 .bind(account_id)
                 .bind(&ids)
                 .execute(&st.db)
                 .await?
                 .rows_affected();
+            Ok(Json(json!({ "count": n, "payload": [] })))
+        }
+        "AssistantDocument" => match status_cmd {
+            "delete" => {
+                let n = sqlx::query("DELETE FROM captain_documents WHERE account_id = $1 AND id = ANY($2)")
+                    .bind(account_id)
+                    .bind(&ids)
+                    .execute(&st.db)
+                    .await?
+                    .rows_affected();
                 Ok(Json(json!({ "count": n })))
             }
             "sync" => {
@@ -2663,19 +2461,16 @@ async fn message_reports_create(
     Json(body): Json<Value>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let message_id =
-        i64_param(&body, "message_id").ok_or_else(|| ApiError::bad("message_id is required"))?;
-    let reason =
-        sopt(&body, "report_reason").ok_or_else(|| ApiError::bad("report_reason is required"))?;
+    let message_id = i64_param(&body, "message_id").ok_or_else(|| ApiError::bad("message_id is required"))?;
+    let reason = sopt(&body, "report_reason").ok_or_else(|| ApiError::bad("report_reason is required"))?;
     let description = sopt(&body, "description");
 
-    let conv_id: Option<i64> = sqlx::query_scalar(
-        "SELECT conversation_id::bigint FROM messages WHERE id = $1 AND account_id = $2",
-    )
-    .bind(message_id)
-    .bind(account_id)
-    .fetch_optional(&st.db)
-    .await?;
+    let conv_id: Option<i64> =
+        sqlx::query_scalar("SELECT conversation_id::bigint FROM messages WHERE id = $1 AND account_id = $2")
+            .bind(message_id)
+            .bind(account_id)
+            .fetch_optional(&st.db)
+            .await?;
     let conv_id = conv_id.ok_or_else(ApiError::not_found)?;
 
     let id: i64 = sqlx::query_scalar(
@@ -2760,40 +2555,40 @@ async fn agent_session_show(
     let used_faqs: Vec<Value> = if used_faq_ids.is_empty() {
         vec![]
     } else {
-        sqlx::query("SELECT id, question, answer FROM captain_assistant_responses WHERE account_id = $1 AND id = ANY($2)")
-            .bind(account_id)
-            .bind(&used_faq_ids)
-            .fetch_all(&st.db)
-            .await?
-            .into_iter()
-            .filter_map(|r| {
-                Some(json!({
-                    "id": r.try_get::<i64, _>("id").ok()?,
-                    "question": r.try_get::<String, _>("question").ok()?,
-                    "answer": r.try_get::<String, _>("answer").ok()?,
-                }))
-            })
-            .collect()
-    };
-
-    let scenarios: Vec<Value> = if scenario_ids.is_empty() {
-        vec![]
-    } else {
         sqlx::query(
-            "SELECT id, title FROM captain_scenarios WHERE account_id = $1 AND id = ANY($2)",
+            "SELECT id, question, answer FROM captain_assistant_responses WHERE account_id = $1 AND id = ANY($2)",
         )
         .bind(account_id)
-        .bind(&scenario_ids)
+        .bind(&used_faq_ids)
         .fetch_all(&st.db)
         .await?
         .into_iter()
         .filter_map(|r| {
             Some(json!({
                 "id": r.try_get::<i64, _>("id").ok()?,
-                "title": r.try_get::<Option<String>, _>("title").ok()?,
+                "question": r.try_get::<String, _>("question").ok()?,
+                "answer": r.try_get::<String, _>("answer").ok()?,
             }))
         })
         .collect()
+    };
+
+    let scenarios: Vec<Value> = if scenario_ids.is_empty() {
+        vec![]
+    } else {
+        sqlx::query("SELECT id, title FROM captain_scenarios WHERE account_id = $1 AND id = ANY($2)")
+            .bind(account_id)
+            .bind(&scenario_ids)
+            .fetch_all(&st.db)
+            .await?
+            .into_iter()
+            .filter_map(|r| {
+                Some(json!({
+                    "id": r.try_get::<i64, _>("id").ok()?,
+                    "title": r.try_get::<Option<String>, _>("title").ok()?,
+                }))
+            })
+            .collect()
     };
 
     Ok(Json(json!({
@@ -2877,13 +2672,11 @@ async fn copilot_threads_index(
     let page = q.page.unwrap_or(1).max(1);
     let offset = (page - 1) * 20;
 
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM copilot_threads WHERE account_id = $1 AND user_id = $2",
-    )
-    .bind(account_id)
-    .bind(user.id)
-    .fetch_one(&st.db)
-    .await?;
+    let total: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM copilot_threads WHERE account_id = $1 AND user_id = $2")
+        .bind(account_id)
+        .bind(user.id)
+        .fetch_one(&st.db)
+        .await?;
 
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM copilot_threads WHERE account_id = $1 AND user_id = $2
@@ -3046,14 +2839,13 @@ async fn copilot_threads_stop(
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
     require_account(&st.db, &user, account_id).await?;
-    let exists: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM copilot_threads WHERE id = $1 AND account_id = $2 AND user_id = $3",
-    )
-    .bind(id)
-    .bind(account_id)
-    .bind(user.id)
-    .fetch_optional(&st.db)
-    .await?;
+    let exists: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM copilot_threads WHERE id = $1 AND account_id = $2 AND user_id = $3")
+            .bind(id)
+            .bind(account_id)
+            .bind(user.id)
+            .fetch_optional(&st.db)
+            .await?;
     if exists.is_none() {
         return Err(ApiError::not_found());
     }
@@ -3079,13 +2871,12 @@ async fn copilot_messages_index(
     let page = q.page.unwrap_or(1).max(1);
     let offset = (page - 1) * 1000;
 
-    let total: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM copilot_messages WHERE account_id = $1 AND copilot_thread_id = $2",
-    )
-    .bind(account_id)
-    .bind(copilot_thread_id)
-    .fetch_one(&st.db)
-    .await?;
+    let total: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM copilot_messages WHERE account_id = $1 AND copilot_thread_id = $2")
+            .bind(account_id)
+            .bind(copilot_thread_id)
+            .fetch_one(&st.db)
+            .await?;
 
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id FROM copilot_messages WHERE account_id = $1 AND copilot_thread_id = $2
@@ -3298,9 +3089,7 @@ async fn custom_tools_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "custom_tool");
     let assistant_id = i64_param(b, "assistant_id")
         .or_else(|| i64_param(&body, "assistant_id"))
@@ -3309,8 +3098,7 @@ async fn custom_tools_create(
 
     let title = sopt(b, "title").ok_or_else(|| ApiError::bad("Title can't be blank"))?;
     let slug = sopt(b, "slug").unwrap_or_else(|| slugify(&title));
-    let endpoint_url =
-        sopt(b, "endpoint_url").ok_or_else(|| ApiError::bad("Endpoint url can't be blank"))?;
+    let endpoint_url = sopt(b, "endpoint_url").ok_or_else(|| ApiError::bad("Endpoint url can't be blank"))?;
     let http_method = sopt(b, "http_method")
         .unwrap_or_else(|| "GET".into())
         .to_ascii_uppercase();
@@ -3375,9 +3163,7 @@ async fn custom_tools_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "custom_tool");
     let cur = custom_tool_json(&st.db, account_id, id).await?;
 
@@ -3390,8 +3176,7 @@ async fn custom_tools_update(
     let http_method = sopt(b, "http_method")
         .unwrap_or_else(|| cur["http_method"].as_str().unwrap_or("GET").into())
         .to_ascii_uppercase();
-    let endpoint_url = sopt(b, "endpoint_url")
-        .unwrap_or_else(|| cur["endpoint_url"].as_str().unwrap_or("").into());
+    let endpoint_url = sopt(b, "endpoint_url").unwrap_or_else(|| cur["endpoint_url"].as_str().unwrap_or("").into());
     let request_template = if b.get("request_template").is_some() {
         sopt(b, "request_template")
     } else {
@@ -3402,8 +3187,7 @@ async fn custom_tools_update(
     } else {
         cur["response_template"].as_str().map(str::to_string)
     };
-    let auth_type =
-        sopt(b, "auth_type").unwrap_or_else(|| cur["auth_type"].as_str().unwrap_or("none").into());
+    let auth_type = sopt(b, "auth_type").unwrap_or_else(|| cur["auth_type"].as_str().unwrap_or("none").into());
     let param_schema = b
         .get("param_schema")
         .filter(|x| x.is_array())
@@ -3455,9 +3239,7 @@ async fn custom_tools_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM captain_custom_tools WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -3476,16 +3258,14 @@ async fn custom_tools_test(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "custom_tool");
     let url = sopt(b, "endpoint_url").ok_or_else(|| ApiError::bad("endpoint_url is required"))?;
     let method_str = sopt(b, "http_method")
         .unwrap_or_else(|| "GET".into())
         .to_ascii_uppercase();
-    let method = reqwest::Method::from_bytes(method_str.as_bytes())
-        .map_err(|_| ApiError::bad("Invalid http_method"))?;
+    let method =
+        reqwest::Method::from_bytes(method_str.as_bytes()).map_err(|_| ApiError::bad("Invalid http_method"))?;
 
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
@@ -3615,9 +3395,7 @@ async fn mcp_server_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value,
             }))
         })
         .collect();
-    let needs_review = tools
-        .iter()
-        .any(|t| t["review_state"].as_str() != Some("current"));
+    let needs_review = tools.iter().any(|t| t["review_state"].as_str() != Some("current"));
 
     Ok(json!({
         "id": r.try_get::<i64, _>("id")?,
@@ -3637,11 +3415,7 @@ async fn mcp_server_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value,
     }))
 }
 
-async fn mcp_discover_tools(
-    url: &str,
-    token: Option<&str>,
-    auth_header: Option<&str>,
-) -> Result<Vec<Value>, ApiError> {
+async fn mcp_discover_tools(url: &str, token: Option<&str>, auth_header: Option<&str>) -> Result<Vec<Value>, ApiError> {
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
@@ -3654,14 +3428,9 @@ async fn mcp_discover_tools(
     }))
     .map_err(|_| ApiError::bad("JSON serialize error"))?;
 
-    let mut req = client
-        .post(url)
-        .header("content-type", "application/json")
-        .body(body);
+    let mut req = client.post(url).header("content-type", "application/json").body(body);
     if let Some(tok) = token.filter(|s| !s.is_empty()) {
-        let hdr = auth_header
-            .filter(|s| !s.is_empty())
-            .unwrap_or("Authorization");
+        let hdr = auth_header.filter(|s| !s.is_empty()).unwrap_or("Authorization");
         let val = if hdr.eq_ignore_ascii_case("authorization") && !tok.starts_with("Bearer ") {
             format!("Bearer {tok}")
         } else {
@@ -3732,9 +3501,7 @@ async fn mcp_servers_discover(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let url = sopt(&body, "url").ok_or_else(|| ApiError::bad("url is required"))?;
     let tools = mcp_discover_tools(
         &url,
@@ -3751,9 +3518,7 @@ async fn mcp_servers_create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "mcp_server");
     let assistant_id = i64_param(b, "assistant_id")
         .or_else(|| i64_param(&body, "assistant_id"))
@@ -3795,9 +3560,7 @@ async fn mcp_servers_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = pick(&body, "mcp_server");
     let cur = mcp_server_json(&st.db, account_id, id).await?;
     let name = sopt(b, "name").unwrap_or_else(|| cur["name"].as_str().unwrap_or("").into());
@@ -3861,9 +3624,7 @@ async fn mcp_servers_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM captain_mcp_servers WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -3882,19 +3643,17 @@ async fn mcp_servers_live_tools(
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let r = sqlx::query(
-        "SELECT url, auth_header, auth_config FROM captain_mcp_servers WHERE id = $1 AND account_id = $2",
-    )
-    .bind(id)
-    .bind(account_id)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let r =
+        sqlx::query("SELECT url, auth_header, auth_config FROM captain_mcp_servers WHERE id = $1 AND account_id = $2")
+            .bind(id)
+            .bind(account_id)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let url: String = r.try_get("url")?;
     let auth_header: Option<String> = r.try_get("auth_header")?;
     let auth_cfg: Value = r.try_get("auth_config")?;
-    let live =
-        mcp_discover_tools(&url, auth_cfg["token"].as_str(), auth_header.as_deref()).await?;
+    let live = mcp_discover_tools(&url, auth_cfg["token"].as_str(), auth_header.as_deref()).await?;
     record_mcp_live_tools(&st.db, id, account_id, &live).await?;
 
     let approved_rows = sqlx::query(
@@ -3936,25 +3695,21 @@ async fn mcp_servers_approve_tool(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let tool_name = sopt(&body, "name").ok_or_else(|| ApiError::bad("name is required"))?;
     let digest = sopt(&body, "digest").ok_or_else(|| ApiError::bad("digest is required"))?;
 
-    let r = sqlx::query(
-        "SELECT url, auth_header, auth_config FROM captain_mcp_servers WHERE id = $1 AND account_id = $2",
-    )
-    .bind(id)
-    .bind(account_id)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let r =
+        sqlx::query("SELECT url, auth_header, auth_config FROM captain_mcp_servers WHERE id = $1 AND account_id = $2")
+            .bind(id)
+            .bind(account_id)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let url: String = r.try_get("url")?;
     let auth_header: Option<String> = r.try_get("auth_header")?;
     let auth_cfg: Value = r.try_get("auth_config")?;
-    let live =
-        mcp_discover_tools(&url, auth_cfg["token"].as_str(), auth_header.as_deref()).await?;
+    let live = mcp_discover_tools(&url, auth_cfg["token"].as_str(), auth_header.as_deref()).await?;
 
     let live_def = live
         .iter()
@@ -4000,9 +3755,7 @@ async fn mcp_servers_auth_url(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let srv = mcp_server_json(&st.db, account_id, id).await?;
     let url = srv["url"].as_str().unwrap_or("");
     let state = sign_oauth_claims(&json!({
@@ -4010,10 +3763,7 @@ async fn mcp_servers_auth_url(
         "mcp_server_id": id,
         "exp": chrono::Utc::now().timestamp() + 600,
     }));
-    let callback = format!(
-        "{}/captain/mcp/callback",
-        st.frontend_url.trim_end_matches('/')
-    );
+    let callback = format!("{}/captain/mcp/callback", st.frontend_url.trim_end_matches('/'));
     let auth_url = {
         let mut ser = url::form_urlencoded::Serializer::new(String::new());
         ser.append_pair("response_type", "code");
@@ -4031,10 +3781,7 @@ struct McpCallbackQuery {
     error: Option<String>,
 }
 
-async fn mcp_oauth_callback(
-    State(st): State<AppState>,
-    Query(q): Query<McpCallbackQuery>,
-) -> Response {
+async fn mcp_oauth_callback(State(st): State<AppState>, Query(q): Query<McpCallbackQuery>) -> Response {
     let Some(claims) = q.state.as_deref().and_then(verify_oauth_claims) else {
         return Redirect::to("/pulsar").into_response();
     };
@@ -4044,15 +3791,14 @@ async fn mcp_oauth_callback(
     let Some(server_id) = claims["mcp_server_id"].as_i64() else {
         return Redirect::to("/pulsar").into_response();
     };
-    let assistant_id: Option<i64> = sqlx::query_scalar(
-        "SELECT assistant_id FROM captain_mcp_servers WHERE id = $1 AND account_id = $2",
-    )
-    .bind(server_id)
-    .bind(account_id)
-    .fetch_optional(&st.db)
-    .await
-    .ok()
-    .flatten();
+    let assistant_id: Option<i64> =
+        sqlx::query_scalar("SELECT assistant_id FROM captain_mcp_servers WHERE id = $1 AND account_id = $2")
+            .bind(server_id)
+            .bind(account_id)
+            .fetch_optional(&st.db)
+            .await
+            .ok()
+            .flatten();
 
     let status = if q.error.is_none() && q.code.as_deref().is_some_and(|c| !c.is_empty()) {
         let _ = sqlx::query(
@@ -4070,13 +3816,9 @@ async fn mcp_oauth_callback(
     };
 
     let dest = if let Some(aid) = assistant_id {
-        format!(
-            "/pulsar/accounts/{account_id}/captain/{aid}/tools?mcp_server_id={server_id}&sign_in={status}"
-        )
+        format!("/pulsar/accounts/{account_id}/captain/{aid}/tools?mcp_server_id={server_id}&sign_in={status}")
     } else {
-        format!(
-            "/pulsar/accounts/{account_id}/captain/tools?mcp_server_id={server_id}&sign_in={status}"
-        )
+        format!("/pulsar/accounts/{account_id}/captain/tools?mcp_server_id={server_id}&sign_in={status}")
     };
     Redirect::to(&dest).into_response()
 }
@@ -4118,9 +3860,7 @@ async fn manifest_preview(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let source = sopt(&body, "source").ok_or_else(|| ApiError::bad("source is required"))?;
     Ok(Json(json!({
         "source": source,
@@ -4136,9 +3876,7 @@ async fn manifest_install(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let source = sopt(&body, "source").ok_or_else(|| ApiError::bad("source is required"))?;
     Ok(Json(json!({
         "source": source,
@@ -4164,19 +3902,17 @@ pub(crate) fn channel_formatting_rule(
         channel_type
     };
     let formats = match effective {
-        "Channel::Email" => Some(
-            "bold, italic, inline code, links, bulleted lists, numbered lists, code blocks, block quotes, tables",
-        ),
+        "Channel::Email" => {
+            Some("bold, italic, inline code, links, bulleted lists, numbered lists, code blocks, block quotes, tables")
+        }
         "Channel::WebWidget" => Some(
             "bold, italic, inline code, links, strikethrough, bulleted lists, numbered lists, code blocks, block quotes",
         ),
         "Channel::Api" => Some("bold, italic"),
-        "Channel::FacebookPage" | "Channel::Whatsapp" => Some(
-            "bold, italic, inline code, strikethrough, bulleted lists, numbered lists, code blocks",
-        ),
-        "Channel::Instagram" => {
-            Some("bold, italic, inline code, strikethrough, bulleted lists, numbered lists")
+        "Channel::FacebookPage" | "Channel::Whatsapp" => {
+            Some("bold, italic, inline code, strikethrough, bulleted lists, numbered lists, code blocks")
         }
+        "Channel::Instagram" => Some("bold, italic, inline code, strikethrough, bulleted lists, numbered lists"),
         "Channel::Line" => Some("bold, italic, inline code, strikethrough, code blocks"),
         "Channel::Telegram" => Some("bold, italic, inline code, links"),
         "Context::PrivateNote" => Some(
@@ -4240,13 +3976,7 @@ async fn load_conversation_formatting_rule(
 
 /// Base BCP-47 tag equality so variants like `pt` and `pt_BR` are treated as the same language (#16984).
 pub(crate) fn same_language(first: &str, second: &str) -> bool {
-    let base = |s: &str| {
-        s.split(['-', '_'])
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_ascii_lowercase()
-    };
+    let base = |s: &str| s.split(['-', '_']).next().unwrap_or("").trim().to_ascii_lowercase();
     let a = base(first);
     let b = base(second);
     !a.is_empty() && a == b
@@ -4333,11 +4063,7 @@ Return JSON with keys: verbatim_entities (array of strings), translatable_text (
         && let Ok(detect_val) = serde_json::from_str::<Value>(detect_raw.trim())
     {
         let (detected, translatable) = parse_language_detection(&detect_val, text);
-        if !translatable
-            || detected
-                .as_deref()
-                .is_some_and(|d| same_language(d, target_language))
-        {
+        if !translatable || detected.as_deref().is_some_and(|d| same_language(d, target_language)) {
             return Ok(Some(text.to_string()));
         }
     }
@@ -4370,13 +4096,12 @@ async fn load_conversation_transcript(
     account_id: i64,
     display_id: i64,
 ) -> Result<(i64, String), ApiError> {
-    let conv_id: Option<i64> = sqlx::query_scalar(
-        "SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2",
-    )
-    .bind(account_id)
-    .bind(display_id)
-    .fetch_optional(db)
-    .await?;
+    let conv_id: Option<i64> =
+        sqlx::query_scalar("SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2")
+            .bind(account_id)
+            .bind(display_id)
+            .fetch_optional(db)
+            .await?;
     let conv_id = conv_id.ok_or_else(ApiError::not_found)?;
     let rows = sqlx::query(
         "SELECT message_type, content FROM messages
@@ -4436,25 +4161,16 @@ async fn task_rewrite(
 ) -> ApiResult {
     let content = sopt(&body, "content").ok_or_else(|| ApiError::bad("content is required"))?;
     let operation = sopt(&body, "operation").unwrap_or_else(|| "improve".into());
-    let display_id = i64_param(&body, "conversation_display_id")
-        .or_else(|| i64_param(&body, "conversation_id"));
+    let display_id = i64_param(&body, "conversation_display_id").or_else(|| i64_param(&body, "conversation_id"));
     let private_note = body.get("private_note").and_then(Value::as_bool).unwrap_or(false);
-    let mut sys = "Rewrite the agent draft cleanly without changing factual details. Return only the rewritten text.".to_string();
+    let mut sys =
+        "Rewrite the agent draft cleanly without changing factual details. Return only the rewritten text.".to_string();
     if let Some(rule) = load_conversation_formatting_rule(&st.db, account_id, display_id, private_note).await {
         sys.push('\n');
         sys.push_str(rule);
     }
     let prompt = format!("Operation: {operation}\n\nText:\n{content}");
-    run_task(
-        &st,
-        &user,
-        account_id,
-        "editor",
-        &sys,
-        prompt,
-        None,
-    )
-    .await
+    run_task(&st, &user, account_id, "editor", &sys, prompt, None).await
 }
 
 async fn task_summarize(
@@ -4489,21 +4205,14 @@ async fn task_reply_suggestion(
         .or_else(|| i64_param(&body, "conversation_id"))
         .ok_or_else(|| ApiError::bad("conversation_display_id is required"))?;
     let (_, transcript) = load_conversation_transcript(&st.db, account_id, display_id).await?;
-    let mut sys = "Draft a polite, direct support reply to the latest customer message. Return only the suggested reply.".to_string();
+    let mut sys =
+        "Draft a polite, direct support reply to the latest customer message. Return only the suggested reply."
+            .to_string();
     if let Some(rule) = load_conversation_formatting_rule(&st.db, account_id, Some(display_id), false).await {
         sys.push('\n');
         sys.push_str(rule);
     }
-    run_task(
-        &st,
-        &user,
-        account_id,
-        "reply_suggestion",
-        &sys,
-        transcript,
-        None,
-    )
-    .await
+    run_task(&st, &user, account_id, "reply_suggestion", &sys, transcript, None).await
 }
 
 async fn task_follow_up(
@@ -4512,15 +4221,11 @@ async fn task_follow_up(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    let follow_up_context = body
-        .get("follow_up_context")
-        .cloned()
-        .unwrap_or_else(|| json!({}));
+    let follow_up_context = body.get("follow_up_context").cloned().unwrap_or_else(|| json!({}));
     let msg = sopt(&body, "message")
         .or_else(|| sopt(&body, "event_name"))
         .unwrap_or_else(|| "Refine the previous response".into());
-    let display_id = i64_param(&body, "conversation_display_id")
-        .or_else(|| i64_param(&body, "conversation_id"));
+    let display_id = i64_param(&body, "conversation_display_id").or_else(|| i64_param(&body, "conversation_id"));
     let private_note = body.get("private_note").and_then(Value::as_bool).unwrap_or(false);
     let mut sys = "Apply the follow-up instruction to refine the previous AI response.".to_string();
     if let Some(rule) = load_conversation_formatting_rule(&st.db, account_id, display_id, private_note).await {
@@ -4546,38 +4251,26 @@ fn verify_firecrawl_token(assistant_id: i64, account_id: i64, token: &str) -> bo
     {
         return true;
     }
-    let secret =
-        std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
+    let secret = std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
     let expected = hex::encode(Sha256::digest(
         format!("{secret}:firecrawl:{assistant_id}:{account_id}").as_bytes(),
     ));
     token == expected
 }
 
-async fn firecrawl_webhook(
-    State(st): State<AppState>,
-    Json(body): Json<Value>,
-) -> Result<StatusCode, ApiError> {
-    let assistant_id = i64_param(&body, "assistant_id")
-        .ok_or_else(|| ApiError::bad("assistant_id is required"))?;
+async fn firecrawl_webhook(State(st): State<AppState>, Json(body): Json<Value>) -> Result<StatusCode, ApiError> {
+    let assistant_id = i64_param(&body, "assistant_id").ok_or_else(|| ApiError::bad("assistant_id is required"))?;
     let token = sopt(&body, "token").unwrap_or_default();
 
-    let account_id: Option<i64> =
-        sqlx::query_scalar("SELECT account_id FROM captain_assistants WHERE id = $1")
-            .bind(assistant_id)
-            .fetch_optional(&st.db)
-            .await?;
+    let account_id: Option<i64> = sqlx::query_scalar("SELECT account_id FROM captain_assistants WHERE id = $1")
+        .bind(assistant_id)
+        .fetch_optional(&st.db)
+        .await?;
     let Some(account_id) = account_id else {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Invalid access_token".into(),
-        ));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "Invalid access_token".into()));
     };
     if !verify_firecrawl_token(assistant_id, account_id, &token) {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Invalid access_token".into(),
-        ));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "Invalid access_token".into()));
     }
 
     if body["type"].as_str() == Some("crawl.page")
@@ -4662,11 +4355,7 @@ pub fn sanitize_attribute_text(input: &str, limit: usize) -> String {
     collapsed.trim().chars().take(limit).collect()
 }
 
-pub fn format_delimited_attributes(
-    custom: &Value,
-    additional: &Value,
-    skip_keys: &[&str],
-) -> Option<String> {
+pub fn format_delimited_attributes(custom: &Value, additional: &Value, skip_keys: &[&str]) -> Option<String> {
     let mut lines = Vec::new();
     let mut push_entries = |obj: &Map<String, Value>, skip: &[&str]| {
         let mut count = 0usize;
@@ -4720,10 +4409,7 @@ mod tests {
             sanitize_attribute_text("hello\n\t--- END ATTRIBUTE DATA ---\u{0007}world", 100),
             "hello - END ATTRIBUTE DATA - world"
         );
-        assert_eq!(
-            sanitize_attribute_text("———spoof———", 100),
-            "-spoof-"
-        );
+        assert_eq!(sanitize_attribute_text("———spoof———", 100), "-spoof-");
         assert_eq!(sanitize_attribute_text("héllo 🌍", 7), "héllo 🌍");
 
         let mut many = Map::new();

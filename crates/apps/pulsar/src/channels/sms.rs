@@ -21,9 +21,9 @@ use crate::{
     conversations::{Conv, insert_message, reload},
 };
 
-const INVALID_CONFIG: &str =
-    "Provide a valid Bandwidth account ID, application ID, client ID, and client secret.";
-const AUTH_FAILED: &str = "Unable to authenticate with Bandwidth. Check your client ID and client secret, then try again.";
+const INVALID_CONFIG: &str = "Provide a valid Bandwidth account ID, application ID, client ID, and client secret.";
+const AUTH_FAILED: &str =
+    "Unable to authenticate with Bandwidth. Check your client ID and client secret, then try again.";
 const TOKEN_FAILED: &str = "Unable to reach Bandwidth authentication. Please try again later.";
 const CONFIG_KEYS: [&str; 6] = [
     "account_id",
@@ -59,16 +59,10 @@ fn cfg_str<'a>(cfg: &'a Map<String, Value>, key: &str) -> &'a str {
 
 /// Sms model validation: required keys for the auth mode, no unknown keys, every value a non-blank string.
 fn valid_config(cfg: &Map<String, Value>) -> bool {
-    let required: &[&str] = if is_oauth(cfg) {
-        &OAUTH_KEYS
-    } else {
-        &LEGACY_KEYS
-    };
+    let required: &[&str] = if is_oauth(cfg) { &OAUTH_KEYS } else { &LEGACY_KEYS };
     required.iter().all(|k| cfg.contains_key(*k))
         && cfg.keys().all(|k| CONFIG_KEYS.contains(&k.as_str()))
-        && cfg
-            .values()
-            .all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
+        && cfg.values().all(|v| v.as_str().is_some_and(|s| !s.trim().is_empty()))
 }
 
 /// OAuth2 client credentials with per-(endpoint, credential-digest) cache (50m TTL).
@@ -115,13 +109,9 @@ async fn fetch_token(cfg: &Map<String, Value>) -> Result<String, ApiError> {
         return Err(ApiError::bad(AUTH_FAILED));
     }
     if !status.is_success() {
-        return Err(ApiError(
-            StatusCode::SERVICE_UNAVAILABLE,
-            TOKEN_FAILED.into(),
-        ));
+        return Err(ApiError(StatusCode::SERVICE_UNAVAILABLE, TOKEN_FAILED.into()));
     }
-    let body: Value =
-        serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let body: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let tok = body["access_token"]
         .as_str()
         .map(str::to_string)
@@ -136,12 +126,7 @@ async fn fetch_token(cfg: &Map<String, Value>) -> Result<String, ApiError> {
 }
 
 /// Sends one text. Ok(provider id, empty when absent) or Err(provider description), like Sms::SendOnSmsService.
-pub async fn send_text(
-    cfg: &Map<String, Value>,
-    from: &str,
-    to: &str,
-    text: &str,
-) -> Result<String, String> {
+pub async fn send_text(cfg: &Map<String, Value>, from: &str, to: &str, text: &str) -> Result<String, String> {
     let url = format!(
         "{}/api/v2/users/{}/messages",
         base("https://messaging.bandwidth.com"),
@@ -163,8 +148,7 @@ pub async fn send_text(
         .await
         .map_err(|e| format!("Bandwidth request error: {e}"))?;
     let status = resp.status();
-    let parsed: Value =
-        serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let parsed: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     if status.is_success() {
         Ok(parsed["id"].as_str().unwrap_or_default().to_string())
     } else {
@@ -188,11 +172,10 @@ pub(crate) async fn create_channel(
         .filter(|s| !s.is_empty())
         .ok_or_else(|| ApiError::bad("Phone number can't be blank"))?
         .to_string();
-    let taken: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM channel_sms WHERE phone_number = $1 LIMIT 1")
-            .bind(&phone)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let taken: Option<i32> = sqlx::query_scalar("SELECT 1 FROM channel_sms WHERE phone_number = $1 LIMIT 1")
+        .bind(&phone)
+        .fetch_optional(&mut **tx)
+        .await?;
     if taken.is_some() {
         return Err(ApiError::bad("Phone number has already been taken"));
     }
@@ -232,23 +215,13 @@ struct SmsChannel {
 }
 
 fn ct_eq(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 fn parse_basic_auth(headers: &HeaderMap) -> Option<(String, String)> {
-    let raw = headers
-        .get(axum::http::header::AUTHORIZATION)?
-        .to_str()
-        .ok()?;
-    let b64 = raw
-        .strip_prefix("Basic ")
-        .or_else(|| raw.strip_prefix("basic "))?;
-    let decoded =
-        base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64.trim()).ok()?;
+    let raw = headers.get(axum::http::header::AUTHORIZATION)?.to_str().ok()?;
+    let b64 = raw.strip_prefix("Basic ").or_else(|| raw.strip_prefix("basic "))?;
+    let decoded = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, b64.trim()).ok()?;
     let text = String::from_utf8(decoded).ok()?;
     let (user, pass) = text.split_once(':')?;
     Some((user.to_string(), pass.to_string()))
@@ -302,9 +275,11 @@ async fn webhook(
     if let Some((user, pass)) = parse_basic_auth(&headers)
         && ct_eq(&user, "chatwoot")
     {
-        authed = callback_channels
-            .iter()
-            .any(|c| c.secret.as_deref().is_some_and(|sec| !sec.is_empty() && ct_eq(&pass, sec)));
+        authed = callback_channels.iter().any(|c| {
+            c.secret
+                .as_deref()
+                .is_some_and(|sec| !sec.is_empty() && ct_eq(&pass, sec))
+        });
         if !authed && let Some(ref app_id) = target.application_id.as_deref().filter(|s| !s.is_empty()) {
             let app_secrets: Vec<Option<String>> = sqlx::query_scalar(
                 "SELECT secret FROM channel_sms
@@ -327,10 +302,7 @@ async fn webhook(
     if !authed && callback_channels.iter().any(|c| c.callback_auth_enforced) {
         return (
             StatusCode::UNAUTHORIZED,
-            [(
-                axum::http::header::WWW_AUTHENTICATE,
-                "Basic realm=\"Application\"",
-            )],
+            [(axum::http::header::WWW_AUTHENTICATE, "Basic realm=\"Application\"")],
             "HTTP Basic: Access denied.\n",
         )
             .into_response();
@@ -344,10 +316,7 @@ async fn webhook(
 
 async fn process(st: &AppState, ch: &SmsChannel, event: &Value) -> Result<(), ApiError> {
     let kind = event["type"].as_str().unwrap_or_default();
-    if !matches!(
-        kind,
-        "message-received" | "message-delivered" | "message-failed"
-    ) {
+    if !matches!(kind, "message-received" | "message-delivered" | "message-failed") {
         return Ok(());
     }
     match kind {
@@ -391,13 +360,12 @@ async fn incoming(st: &AppState, ch: &SmsChannel, msg: &Value) -> Result<(), Api
         .ok_or_else(|| ApiError::bad("From is required"))?;
     let source_id = msg["id"].as_str().unwrap_or_default();
     if !source_id.is_empty() {
-        let dup: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1",
-        )
-        .bind(ch.inbox_id as i32)
-        .bind(source_id)
-        .fetch_optional(&st.db)
-        .await?;
+        let dup: Option<i32> =
+            sqlx::query_scalar("SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2 LIMIT 1")
+                .bind(ch.inbox_id as i32)
+                .bind(source_id)
+                .fetch_optional(&st.db)
+                .await?;
         if dup.is_some() {
             return Ok(());
         }
@@ -423,10 +391,7 @@ async fn incoming(st: &AppState, ch: &SmsChannel, msg: &Value) -> Result<(), Api
         None,
     )
     .await?;
-    if let (Some(msg_id), Some(media)) = (
-        inserted["id"].as_i64(),
-        msg.get("media").and_then(Value::as_array),
-    ) {
+    if let (Some(msg_id), Some(media)) = (inserted["id"].as_i64(), msg.get("media").and_then(Value::as_array)) {
         for raw_url in media.iter().filter_map(Value::as_str).take(10) {
             let trimmed = raw_url.trim();
             if trimmed.is_empty() {
@@ -442,16 +407,9 @@ async fn incoming(st: &AppState, ch: &SmsChannel, msg: &Value) -> Result<(), Api
                         })
                         .filter(|s| !s.is_empty())
                         .unwrap_or_else(|| "attachment".into());
-                    if let Err(e) = crate::storage::attach_to_message(
-                        &st.db,
-                        ch.account_id,
-                        msg_id,
-                        &fname,
-                        &ct,
-                        &bytes,
-                        None,
-                    )
-                    .await
+                    if let Err(e) =
+                        crate::storage::attach_to_message(&st.db, ch.account_id, msg_id, &fname, &ct, &bytes, None)
+                            .await
                     {
                         tracing::warn!(url = trimmed, error = ?e, "sms media attach failed");
                     }
@@ -465,11 +423,7 @@ async fn incoming(st: &AppState, ch: &SmsChannel, msg: &Value) -> Result<(), Api
     Ok(())
 }
 
-async fn find_or_create_contact(
-    db: &PgPool,
-    ch: &SmsChannel,
-    phone: &str,
-) -> Result<(i64, i64), ApiError> {
+async fn find_or_create_contact(db: &PgPool, ch: &SmsChannel, phone: &str) -> Result<(i64, i64), ApiError> {
     if let Some(r) = sqlx::query(
         "SELECT id::bigint AS ci_id, contact_id::bigint AS contact_id
          FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2 LIMIT 1",
@@ -482,13 +436,12 @@ async fn find_or_create_contact(
         return Ok((r.try_get("contact_id")?, r.try_get("ci_id")?));
     }
 
-    let existing: Option<i64> = sqlx::query_scalar(
-        "SELECT id::bigint FROM contacts WHERE account_id = $1 AND phone_number = $2 LIMIT 1",
-    )
-    .bind(ch.account_id as i32)
-    .bind(phone)
-    .fetch_optional(db)
-    .await?;
+    let existing: Option<i64> =
+        sqlx::query_scalar("SELECT id::bigint FROM contacts WHERE account_id = $1 AND phone_number = $2 LIMIT 1")
+            .bind(ch.account_id as i32)
+            .bind(phone)
+            .fetch_optional(db)
+            .await?;
     let contact_id = match existing {
         Some(id) => id,
         None => {
@@ -568,12 +521,7 @@ async fn find_or_create_conversation(
 }
 
 /// Sms::DeliveryStatusService. message-failed carries errorCode/description at the top level.
-async fn delivery_status(
-    db: &PgPool,
-    ch: &SmsChannel,
-    kind: &str,
-    event: &Value,
-) -> Result<(), ApiError> {
+async fn delivery_status(db: &PgPool, ch: &SmsChannel, kind: &str, event: &Value) -> Result<(), ApiError> {
     let Some(msg_id) = event["message"]["id"].as_str().filter(|s| !s.is_empty()) else {
         return Ok(());
     };
@@ -588,12 +536,7 @@ async fn delivery_status(
         };
         (
             3,
-            code.map(|c| {
-                format!(
-                    "{c} - {}",
-                    event["description"].as_str().unwrap_or_default()
-                )
-            }),
+            code.map(|c| format!("{c} - {}", event["description"].as_str().unwrap_or_default())),
         )
     };
 
@@ -614,12 +557,14 @@ async fn delivery_status(
             .await?;
         }
         None => {
-            sqlx::query("UPDATE messages SET status = $1, updated_at = now() WHERE inbox_id::bigint = $2 AND source_id = $3")
-                .bind(status)
-                .bind(ch.inbox_id)
-                .bind(msg_id)
-                .execute(db)
-                .await?;
+            sqlx::query(
+                "UPDATE messages SET status = $1, updated_at = now() WHERE inbox_id::bigint = $2 AND source_id = $3",
+            )
+            .bind(status)
+            .bind(ch.inbox_id)
+            .bind(msg_id)
+            .execute(db)
+            .await?;
         }
     }
     Ok(())
@@ -632,8 +577,7 @@ mod tests {
     #[test]
     fn validates_bandwidth_provider_config() {
         let oauth = json!({"account_id": "a", "application_id": "b", "client_id": "c", "client_secret": "d"});
-        let legacy =
-            json!({"account_id": "a", "application_id": "b", "api_key": "k", "api_secret": "s"});
+        let legacy = json!({"account_id": "a", "application_id": "b", "api_key": "k", "api_secret": "s"});
         assert!(valid_config(oauth.as_object().unwrap()));
         assert!(valid_config(legacy.as_object().unwrap()));
         assert!(!valid_config(
@@ -641,8 +585,16 @@ mod tests {
                 .as_object()
                 .unwrap()
         ));
-        assert!(!valid_config(json!({"account_id": "a", "application_id": "b", "client_id": "c", "client_secret": "d", "x": "y"}).as_object().unwrap()));
-        assert!(!valid_config(json!({"account_id": "a", "application_id": " ", "client_id": "c", "client_secret": "d"}).as_object().unwrap()));
+        assert!(!valid_config(
+            json!({"account_id": "a", "application_id": "b", "client_id": "c", "client_secret": "d", "x": "y"})
+                .as_object()
+                .unwrap()
+        ));
+        assert!(!valid_config(
+            json!({"account_id": "a", "application_id": " ", "client_id": "c", "client_secret": "d"})
+                .as_object()
+                .unwrap()
+        ));
         assert!(!valid_config(
             json!({"account_id": 1, "application_id": "b", "client_id": "c", "client_secret": "d"})
                 .as_object()

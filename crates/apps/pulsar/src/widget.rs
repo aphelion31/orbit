@@ -19,9 +19,7 @@ use std::sync::OnceLock;
 use crate::{
     auth::{availability_name, locale_code},
     common::*,
-    conversations::{
-        CONV_COLS, Conv, MSG_COLS, Msg, contact_json, conv_json, insert_message, msg_json, reload,
-    },
+    conversations::{CONV_COLS, Conv, MSG_COLS, Msg, contact_json, conv_json, insert_message, msg_json, reload},
 };
 
 const STATUSES: [&str; 4] = ["open", "resolved", "pending", "snoozed"];
@@ -111,27 +109,12 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/widget", get(page))
         .route("/api/v1/widget/config", post(config))
-        .route(
-            "/api/v1/widget/conversations",
-            get(conv_index).post(conv_create),
-        )
-        .route(
-            "/api/v1/widget/conversations/update_last_seen",
-            post(update_last_seen),
-        )
-        .route(
-            "/api/v1/widget/conversations/toggle_typing",
-            post(toggle_typing),
-        )
-        .route(
-            "/api/v1/widget/conversations/toggle_status",
-            get(toggle_status),
-        )
+        .route("/api/v1/widget/conversations", get(conv_index).post(conv_create))
+        .route("/api/v1/widget/conversations/update_last_seen", post(update_last_seen))
+        .route("/api/v1/widget/conversations/toggle_typing", post(toggle_typing))
+        .route("/api/v1/widget/conversations/toggle_status", get(toggle_status))
         .route("/api/v1/widget/messages", get(msg_index).post(msg_create))
-        .route(
-            "/api/v1/widget/messages/{id}",
-            patch(msg_update).put(msg_update),
-        )
+        .route("/api/v1/widget/messages/{id}", patch(msg_update).put(msg_update))
         .route(
             "/api/v1/widget/contact",
             get(contact_show).patch(contact_update).put(contact_update),
@@ -149,21 +132,12 @@ pub fn routes() -> Router<AppState> {
             "/api/v1/widget/conversations/destroy_custom_attributes",
             post(conv_destroy_custom_attributes),
         )
-        .route(
-            "/api/v1/widget/conversations/transcript",
-            post(conv_transcript),
-        )
+        .route("/api/v1/widget/conversations/transcript", post(conv_transcript))
         .route("/api/v1/widget/inbox_members", get(inbox_members))
         .route("/api/v1/widget/events", post(events))
         .route("/api/v1/widget/campaigns", get(campaigns))
-        .route(
-            "/api/v1/widget/labels",
-            post(label_add).delete(label_remove),
-        )
-        .route(
-            "/api/v1/widget/labels/{id}",
-            axum::routing::delete(label_remove_by_id),
-        )
+        .route("/api/v1/widget/labels", post(label_add).delete(label_remove))
+        .route("/api/v1/widget/labels/{id}", axum::routing::delete(label_remove_by_id))
 }
 
 async fn label_remove_by_id(
@@ -204,12 +178,7 @@ async fn campaigns(State(st): State<AppState>, Query(q): Query<Q>) -> ApiResult 
 
 /// POST /api/v1/widget/events: only `campaign.triggered` has an effect (campaign_listener.rb +
 /// campaigns/campaign_conversation_builder.rb); other events are analytics and are accepted silently.
-async fn events(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-    Json(b): Json<Value>,
-) -> ApiResult {
+async fn events(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>, Json(b): Json<Value>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let s = required(&st, &w, &headers).await?;
     if b["name"] != "campaign.triggered" {
@@ -240,11 +209,10 @@ async fn events(
         .bind(s.c.ci_id)
         .execute(&mut *tx)
         .await?;
-    let existing: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM conversations WHERE contact_inbox_id = $1 LIMIT 1")
-            .bind(s.c.ci_id)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let existing: Option<i32> = sqlx::query_scalar("SELECT 1 FROM conversations WHERE contact_inbox_id = $1 LIMIT 1")
+        .bind(s.c.ci_id)
+        .fetch_optional(&mut *tx)
+        .await?;
     if existing.is_some() {
         return Ok(Json(json!({})));
     }
@@ -375,10 +343,7 @@ fn hmac_sha256(key: &[u8], msg: &[u8]) -> Vec<u8> {
     k.resize(64, 0);
     let ipad: Vec<u8> = k.iter().map(|b| b ^ 0x36).collect();
     let opad: Vec<u8> = k.iter().map(|b| b ^ 0x5c).collect();
-    let inner = Sha256::new()
-        .chain_update(&ipad)
-        .chain_update(msg)
-        .finalize();
+    let inner = Sha256::new().chain_update(&ipad).chain_update(msg).finalize();
     Sha256::new()
         .chain_update(&opad)
         .chain_update(inner)
@@ -424,9 +389,7 @@ fn decode(token: &str, inbox_id: i64) -> Option<Claims> {
 }
 
 fn token(h: &HeaderMap) -> Option<String> {
-    h.get("x-auth-token")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string)
+    h.get("x-auth-token").and_then(|v| v.to_str().ok()).map(str::to_string)
 }
 
 /// Writes need a valid visitor token from POST /config; a missing or forged token is 401.
@@ -439,11 +402,7 @@ async fn required(st: &AppState, w: &Wd, h: &HeaderMap) -> ApiResult<Sess> {
 // ---------- lookups ----------
 
 /// Visitor session gate for storage direct uploads (Chatwoot `set_contact`). Rejects without a valid X-Auth-Token.
-pub(crate) async fn check_visitor(
-    st: &AppState,
-    website_token: Option<&str>,
-    headers: &HeaderMap,
-) -> ApiResult<()> {
+pub(crate) async fn check_visitor(st: &AppState, website_token: Option<&str>, headers: &HeaderMap) -> ApiResult<()> {
     let w = widget_of(&st.db, website_token).await?;
     required(st, &w, headers).await?;
     Ok(())
@@ -457,10 +416,7 @@ async fn widget_of(db: &PgPool, website_token: Option<&str>) -> ApiResult<Wd> {
         .await?
         .ok_or_else(ApiError::not_found)?;
     if w.account_status == 1 {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Account is suspended".into(),
-        ));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "Account is suspended".into()));
     }
     Ok(w)
 }
@@ -489,12 +445,11 @@ async fn read_session(db: &PgPool, w: &Wd, tok: Option<&str>) -> ApiResult<Optio
         return Ok(None);
     };
     // chatwoot#15776: tokens minted before the last rotation for this visitor are revoked.
-    let floor: Option<i64> = sqlx::query_scalar(
-        "SELECT min_iat FROM pulsar_widget_token_floors WHERE contact_inbox_id = $1",
-    )
-    .bind(c.ci_id)
-    .fetch_optional(db)
-    .await?;
+    let floor: Option<i64> =
+        sqlx::query_scalar("SELECT min_iat FROM pulsar_widget_token_floors WHERE contact_inbox_id = $1")
+            .bind(c.ci_id)
+            .fetch_optional(db)
+            .await?;
     if floor.is_some_and(|f| cl.iat < f) {
         return Ok(None);
     }
@@ -509,13 +464,7 @@ async fn read_session(db: &PgPool, w: &Wd, tok: Option<&str>) -> ApiResult<Optio
 /// iat has one-second resolution, so the floor must be strictly above the iat of the token being
 /// replaced (and above any previous floor). Otherwise a rotation in the same second as the token was
 /// minted would yield an identical token and the old one would stay valid.
-async fn rotate_token(
-    db: &PgPool,
-    w: &Wd,
-    ci_id: i64,
-    source_id: &str,
-    current_iat: i64,
-) -> ApiResult<String> {
+async fn rotate_token(db: &PgPool, w: &Wd, ci_id: i64, source_id: &str, current_iat: i64) -> ApiResult<String> {
     let floor: i64 = sqlx::query_scalar(
         "INSERT INTO pulsar_widget_token_floors (contact_inbox_id, min_iat, updated_at)
          VALUES ($1, greatest(extract(epoch from now())::bigint, $2 + 1), now())
@@ -535,14 +484,9 @@ async fn rotate_token(
 /// Only used by POST /config: a present-but-invalid token is rejected instead of silently replaced.
 async fn session(st: &AppState, w: &Wd, tok: Option<&str>) -> ApiResult<Sess> {
     if tok.is_some() {
-        return read_session(&st.db, w, tok)
-            .await?
-            .ok_or_else(ApiError::unauthorized);
+        return read_session(&st.db, w, tok).await?.ok_or_else(ApiError::unauthorized);
     }
-    let name = format!(
-        "visitor-{}",
-        &uuid::Uuid::new_v4().simple().to_string()[..6]
-    );
+    let name = format!("visitor-{}", &uuid::Uuid::new_v4().simple().to_string()[..6]);
     let contact_id: i64 = sqlx::query_scalar(
         "INSERT INTO contacts (account_id, name, created_at, updated_at) VALUES ($1, $2, now(), now()) RETURNING id::bigint",
     )
@@ -634,13 +578,7 @@ async fn notify_conv(st: &AppState, c: &Conv, event: &str) -> ApiResult<()> {
     Ok(())
 }
 
-async fn create_conv(
-    st: &AppState,
-    w: &Wd,
-    s: &Sess,
-    extra: Value,
-    custom: Value,
-) -> ApiResult<Conv> {
+async fn create_conv(st: &AppState, w: &Wd, s: &Sess, extra: Value, custom: Value) -> ApiResult<Conv> {
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO conversations (account_id, inbox_id, status, contact_id, contact_inbox_id,
             additional_attributes, custom_attributes, last_activity_at, created_at, updated_at)
@@ -664,15 +602,14 @@ async fn wmsg(db: &PgPool, m: &Msg, display_id: i64) -> Value {
     let sender = match (m.sender_type.as_deref(), m.sender_id) {
         (Some("Contact"), _) => json!({ "type": "contact" }),
         (Some("User"), Some(uid)) => {
-            let name: Option<String> = sqlx::query_scalar::<_, Option<String>>(
-                "SELECT name FROM users WHERE id = $1::bigint",
-            )
-            .bind(uid)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten()
-            .flatten();
+            let name: Option<String> =
+                sqlx::query_scalar::<_, Option<String>>("SELECT name FROM users WHERE id = $1::bigint")
+                    .bind(uid)
+                    .fetch_optional(db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .flatten();
             json!({ "id": uid, "name": name.unwrap_or_default(), "type": "user", "avatar_url": "" })
         }
         _ => Value::Null,
@@ -805,13 +742,12 @@ async fn apply_contact(db: &PgPool, w: &Wd, cid: i64, src: &Value) -> ApiResult<
 
 /// Chatwoot `ActiveSupport::TimeZone[tz].now.formatted_offset`, e.g. "+05:30". Unknown zone gives "+00:00".
 async fn utc_offset(db: &PgPool, tz: &str) -> String {
-    let secs: i64 = sqlx::query_scalar(
-        "SELECT EXTRACT(EPOCH FROM ((now() AT TIME ZONE $1) - (now() AT TIME ZONE 'UTC')))::bigint",
-    )
-    .bind(tz)
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let secs: i64 =
+        sqlx::query_scalar("SELECT EXTRACT(EPOCH FROM ((now() AT TIME ZONE $1) - (now() AT TIME ZONE 'UTC')))::bigint")
+            .bind(tz)
+            .fetch_one(db)
+            .await
+            .unwrap_or(0);
     let sign = if secs < 0 { '-' } else { '+' };
     let abs = secs.abs();
     format!("{sign}{:02}:{:02}", abs / 3600, (abs % 3600) / 60)
@@ -862,11 +798,13 @@ async fn channel_json(db: &PgPool, w: &Wd, token: &str) -> Value {
         .filter(|(_, b)| w.feature_flags as i64 & b != 0)
         .map(|(n, _)| *n)
         .collect();
-    let (acc_flags, acc_flags_ext): (i64, i64) = sqlx::query_as("SELECT COALESCE(feature_flags,0)::bigint, COALESCE(feature_flags_ext_1,0)::bigint FROM accounts WHERE id = $1")
-        .bind(w.account_id)
-        .fetch_one(db)
-        .await
-        .unwrap_or((0, 0));
+    let (acc_flags, acc_flags_ext): (i64, i64) = sqlx::query_as(
+        "SELECT COALESCE(feature_flags,0)::bigint, COALESCE(feature_flags_ext_1,0)::bigint FROM accounts WHERE id = $1",
+    )
+    .bind(w.account_id)
+    .fetch_one(db)
+    .await
+    .unwrap_or((0, 0));
     let account_features = crate::auth::enabled_features(acc_flags, acc_flags_ext);
     let portal_row: Option<(String, Option<Value>)> = sqlx::query_as(
         "SELECT p.slug, p.config->'allowed_locales'
@@ -881,9 +819,8 @@ async fn channel_json(db: &PgPool, w: &Wd, token: &str) -> Value {
     .fetch_optional(db)
     .await
     .unwrap_or(None);
-    let portal = portal_row.map(|(slug, allowed_locales)| {
-        json!({ "slug": slug, "config": { "allowed_locales": allowed_locales } })
-    });
+    let portal = portal_row
+        .map(|(slug, allowed_locales)| json!({ "slug": slug, "config": { "allowed_locales": allowed_locales } }));
     json!({
         "allow_messages_after_resolved": w.allow_messages_after_resolved.unwrap_or(true),
         "api_host": std::env::var("FRONTEND_URL").ok(),
@@ -919,9 +856,7 @@ async fn channel_json(db: &PgPool, w: &Wd, token: &str) -> Value {
 async fn page(axum::extract::RawQuery(q): axum::extract::RawQuery) -> Response {
     let raw = q.unwrap_or_default();
     let cleaned: String = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(
-            url::form_urlencoded::parse(raw.as_bytes()).filter(|(k, _)| k != "cw_conversation"),
-        )
+        .extend_pairs(url::form_urlencoded::parse(raw.as_bytes()).filter(|(k, _)| k != "cw_conversation"))
         .finish();
     let target = if cleaned.is_empty() {
         "/pulsar/widget".to_string()
@@ -930,10 +865,7 @@ async fn page(axum::extract::RawQuery(q): axum::extract::RawQuery) -> Response {
     };
     let mut res = axum::response::Redirect::to(&target).into_response();
     let h = res.headers_mut();
-    h.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
+    h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     h.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     res
 }
@@ -955,11 +887,7 @@ async fn config(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<
 // ---------- conversations ----------
 
 /// GET /api/v1/widget/conversations
-async fn conv_index(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn conv_index(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let Some(s) = read_session(&st.db, &w, token(&headers).as_deref()).await? else {
         return Ok(Json(json!({})));
@@ -1008,11 +936,7 @@ async fn conv_create(
 }
 
 /// POST /api/v1/widget/conversations/update_last_seen
-async fn update_last_seen(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn update_last_seen(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let Some(s) = read_session(&st.db, &w, token(&headers).as_deref()).await? else {
         return Ok(Json(json!({})));
@@ -1058,11 +982,7 @@ async fn toggle_typing(
 }
 
 /// GET /api/v1/widget/conversations/toggle_status  (visitor ends conversation)
-async fn toggle_status(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn toggle_status(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     if w.feature_flags & 4 == 0 {
         return Err(ApiError::forbidden()); // end_conversation flag off
@@ -1087,11 +1007,7 @@ async fn toggle_status(
 // ---------- messages ----------
 
 /// GET /api/v1/widget/messages?before=
-async fn msg_index(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn msg_index(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let empty = || Json(json!({ "payload": [], "meta": {} }));
     let Some(s) = read_session(&st.db, &w, token(&headers).as_deref()).await? else {
@@ -1157,12 +1073,10 @@ async fn msg_create(
             .bind(extra)
             .fetch_one(&mut *tx)
             .await?;
-            let c: Conv = sqlx::query_as(&format!(
-                "SELECT {CONV_COLS} FROM conversations c WHERE c.id = $1"
-            ))
-            .bind(id)
-            .fetch_one(&mut *tx)
-            .await?;
+            let c: Conv = sqlx::query_as(&format!("SELECT {CONV_COLS} FROM conversations c WHERE c.id = $1"))
+                .bind(id)
+                .fetch_one(&mut *tx)
+                .await?;
             (c, true)
         }
     };
@@ -1184,12 +1098,10 @@ async fn msg_create(
     )
     .await?;
     let id = created["id"].as_i64().unwrap_or_default();
-    let m: Msg = sqlx::query_as(&format!(
-        "SELECT {MSG_COLS} FROM messages m WHERE m.id::bigint = $1"
-    ))
-    .bind(id)
-    .fetch_one(&st.db)
-    .await?;
+    let m: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id::bigint = $1"))
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
     let mut out = wmsg(&st.db, &m, conv.display_id).await;
     out["inbox_id"] = json!(conv.inbox_id);
     Ok(Json(out))
@@ -1222,10 +1134,7 @@ async fn msg_update(
     .fetch_optional(&st.db)
     .await?
     .ok_or_else(ApiError::not_found)?;
-    if let Some(v) = b["message"]
-        .get("submitted_values")
-        .filter(|v| !v.is_null())
-    {
+    if let Some(v) = b["message"].get("submitted_values").filter(|v| !v.is_null()) {
         let window = crate::inboxes::csat_response_window_days(&st.db, w.inbox_id).await;
         if crate::inboxes::csat_survey_expired(
             m.content_type,
@@ -1251,32 +1160,24 @@ async fn msg_update(
         .execute(&st.db)
         .await?;
         // message_updated drives the CSAT response builder (csat_survey_listener.rb) and webhooks
-        let fresh: Msg = sqlx::query_as(&format!(
-            "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"
-        ))
-        .bind(m.id as i32)
-        .fetch_one(&st.db)
-        .await?;
+        let fresh: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"))
+            .bind(m.id as i32)
+            .fetch_one(&st.db)
+            .await?;
         let c = reload(&st.db, fresh.conversation_id).await?;
         let data = msg_json(&st.db, &fresh, &c).await;
         crate::conversations::emit(&st, &c, "message.updated", data).await;
     }
     if b["contact"].is_null() {
-        let fresh = find_contact(&st.db, &w, &s.c.source_id)
-            .await?
-            .unwrap_or(s.c);
+        let fresh = find_contact(&st.db, &w, &s.c.source_id).await?.unwrap_or(s.c);
         return Ok(Json(json!({ "contact": presence(&fresh) })).into_response());
     }
     apply_contact(&st.db, &w, s.c.contact_id, &b["contact"]).await?;
-    let fresh = find_contact(&st.db, &w, &s.c.source_id)
-        .await?
-        .unwrap_or(s.c);
+    let fresh = find_contact(&st.db, &w, &s.c.source_id).await?.unwrap_or(s.c);
     let new_tok = rotate_token(&st.db, &w, fresh.ci_id, &fresh.source_id, s.iat).await?;
-    let mut resp =
-        Json(json!({ "contact": presence(&fresh), "widget_auth_token": new_tok })).into_response();
+    let mut resp = Json(json!({ "contact": presence(&fresh), "widget_auth_token": new_tok })).into_response();
     if let Ok(hv) = HeaderValue::from_str(&new_tok) {
-        resp.headers_mut()
-            .insert(HeaderName::from_static("x-auth-token"), hv);
+        resp.headers_mut().insert(HeaderName::from_static("x-auth-token"), hv);
     }
     Ok(resp)
 }
@@ -1284,11 +1185,7 @@ async fn msg_update(
 // ---------- contact ----------
 
 /// GET /api/v1/widget/contact
-async fn contact_show(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn contact_show(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let s = read_session(&st.db, &w, token(&headers).as_deref())
         .await?
@@ -1371,18 +1268,12 @@ async fn apply_contact_with_identity(
 }
 
 /// HMAC check for set_user. The hash must be present and match, otherwise the call is refused.
-async fn valid_hmac(
-    db: &PgPool,
-    w: &Wd,
-    identifier: Option<&str>,
-    hash: Option<&str>,
-) -> ApiResult<bool> {
-    let key: Option<String> =
-        sqlx::query_scalar("SELECT hmac_token FROM channel_web_widgets WHERE website_token = $1")
-            .bind(w.website_token.as_deref().unwrap_or_default())
-            .fetch_optional(db)
-            .await?
-            .flatten();
+async fn valid_hmac(db: &PgPool, w: &Wd, identifier: Option<&str>, hash: Option<&str>) -> ApiResult<bool> {
+    let key: Option<String> = sqlx::query_scalar("SELECT hmac_token FROM channel_web_widgets WHERE website_token = $1")
+        .bind(w.website_token.as_deref().unwrap_or_default())
+        .fetch_optional(db)
+        .await?
+        .flatten();
     let (Some(key), Some(hash), Some(id)) = (key, hash, identifier) else {
         return Ok(false);
     };
@@ -1408,8 +1299,7 @@ async fn contact_response(
     val["pubsub_token"] = json!(fresh.pubsub_token);
     let mut resp = Json(val).into_response();
     if let Ok(hv) = HeaderValue::from_str(&new_tok) {
-        resp.headers_mut()
-            .insert(HeaderName::from_static("x-auth-token"), hv);
+        resp.headers_mut().insert(HeaderName::from_static("x-auth-token"), hv);
     }
     Ok(resp)
 }
@@ -1450,11 +1340,7 @@ async fn contact_destroy_custom_attributes(
 
 fn string_list(v: &Value) -> Vec<String> {
     v.as_array()
-        .map(|a| {
-            a.iter()
-                .filter_map(|x| x.as_str().map(str::to_string))
-                .collect()
-        })
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect())
         .unwrap_or_default()
 }
 
@@ -1475,13 +1361,11 @@ async fn conv_set_custom_attributes(
     } else {
         json!({})
     };
-    sqlx::query(
-        "UPDATE conversations SET custom_attributes = $2, updated_at = now() WHERE id = $1",
-    )
-    .bind(c.id)
-    .bind(&attrs)
-    .execute(&st.db)
-    .await?;
+    sqlx::query("UPDATE conversations SET custom_attributes = $2, updated_at = now() WHERE id = $1")
+        .bind(c.id)
+        .bind(&attrs)
+        .execute(&st.db)
+        .await?;
     Ok(Json(json!({ "custom_attributes": attrs })))
 }
 
@@ -1510,11 +1394,7 @@ async fn conv_destroy_custom_attributes(
 }
 
 /// POST /api/v1/widget/conversations/transcript {email} (conversations_controller#transcript).
-async fn conv_transcript(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    Query(q): Query<Q>,
-) -> ApiResult {
+async fn conv_transcript(State(st): State<AppState>, headers: HeaderMap, Query(q): Query<Q>) -> ApiResult {
     let w = widget_of(&st.db, q.website_token.as_deref()).await?;
     let s = required(&st, &w, &headers).await?;
     let Some(c) = latest_conv(&st.db, &w, s.c.ci_id).await? else {
@@ -1524,13 +1404,8 @@ async fn conv_transcript(
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(10);
-    if crate::auth::check_rate_limit(&st.db, &format!("widget_transcript:{}", c.account_id), true).await
-        > limit
-    {
-        return Err(ApiError(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Rate limit exceeded".into(),
-        ));
+    if crate::auth::check_rate_limit(&st.db, &format!("widget_transcript:{}", c.account_id), true).await > limit {
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Rate limit exceeded".into()));
     }
     // Chatwoot sends to the contact's stored email, not a client-supplied address.
     let Some(email) = s.c.email.clone().filter(|e| !e.trim().is_empty()) else {
@@ -1580,12 +1455,11 @@ async fn label_add(
     let Some(c) = latest_conv(&st.db, &w, s.c.ci_id).await? else {
         return Ok(StatusCode::NO_CONTENT);
     };
-    let defined: Option<i32> =
-        sqlx::query_scalar("SELECT 1 FROM labels WHERE account_id = $1 AND title = $2")
-            .bind(w.account_id)
-            .bind(label)
-            .fetch_optional(&st.db)
-            .await?;
+    let defined: Option<i32> = sqlx::query_scalar("SELECT 1 FROM labels WHERE account_id = $1 AND title = $2")
+        .bind(w.account_id)
+        .bind(label)
+        .fetch_optional(&st.db)
+        .await?;
     if defined.is_some() {
         crate::conversations::patch_labels_pub(&st.db, c.id, &[label.to_string()], &[]).await?;
     }
@@ -1649,10 +1523,7 @@ mod tests {
     /// chatwoot#15779: no HTML survives, markdown and plain `<` text stay.
     #[test]
     fn strip_html_removes_tags_keeps_text() {
-        assert_eq!(
-            strip_html("hi <img src=x onerror=alert(1)> **bold**"),
-            "hi  **bold**"
-        );
+        assert_eq!(strip_html("hi <img src=x onerror=alert(1)> **bold**"), "hi  **bold**");
         assert_eq!(strip_html("<script>alert(1)</script>ok"), "ok");
         assert_eq!(strip_html("a < b && c > d"), "a < b && c > d");
         // escaped markup written by the visitor must not decode back into a live tag
@@ -1697,14 +1568,8 @@ mod tests {
         let t1 = issue("src-rotate", 42);
         // Ensure iat timestamp or new token generation creates a valid token
         let t2 = issue("src-rotate", 42);
-        assert_eq!(
-            decode(&t1, 42).map(|c| c.source_id),
-            Some("src-rotate".into())
-        );
-        assert_eq!(
-            decode(&t2, 42).map(|c| c.source_id),
-            Some("src-rotate".into())
-        );
+        assert_eq!(decode(&t1, 42).map(|c| c.source_id), Some("src-rotate".into()));
+        assert_eq!(decode(&t2, 42).map(|c| c.source_id), Some("src-rotate".into()));
     }
 
     #[tokio::test]
@@ -1715,21 +1580,15 @@ mod tests {
         .await;
         assert_eq!(res.status(), StatusCode::SEE_OTHER);
         assert_eq!(
-            res.headers()
-                .get(header::LOCATION)
-                .and_then(|v| v.to_str().ok()),
+            res.headers().get(header::LOCATION).and_then(|v| v.to_str().ok()),
             Some("/pulsar/widget?website_token=wt1&locale=en")
         );
         assert_eq!(
-            res.headers()
-                .get(header::REFERRER_POLICY)
-                .and_then(|v| v.to_str().ok()),
+            res.headers().get(header::REFERRER_POLICY).and_then(|v| v.to_str().ok()),
             Some("no-referrer")
         );
         assert_eq!(
-            res.headers()
-                .get(header::CACHE_CONTROL)
-                .and_then(|v| v.to_str().ok()),
+            res.headers().get(header::CACHE_CONTROL).and_then(|v| v.to_str().ok()),
             Some("no-store")
         );
     }

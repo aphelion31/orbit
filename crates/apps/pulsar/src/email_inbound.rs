@@ -100,10 +100,7 @@ async fn fetch_inbox(st: &AppState, ch: EmailInbox) -> anyhow::Result<()> {
 const MAX_MAIL_ADDRESSES: usize = 3;
 
 /// Filters and orders resolved mail-server addresses (IPv4 first, max 3), enforcing public IPs when enabled.
-pub(crate) fn filter_mail_addrs(
-    mut addrs: Vec<SocketAddr>,
-    enforce_public: bool,
-) -> anyhow::Result<Vec<SocketAddr>> {
+pub(crate) fn filter_mail_addrs(mut addrs: Vec<SocketAddr>, enforce_public: bool) -> anyhow::Result<Vec<SocketAddr>> {
     anyhow::ensure!(!addrs.is_empty(), "mail host resolved to no addresses");
     if enforce_public {
         anyhow::ensure!(
@@ -139,7 +136,7 @@ async fn connect_mail_tcp(addrs: &[SocketAddr], host: &str, port: u16) -> anyhow
     Err(last_err
         .map(anyhow::Error::from)
         .unwrap_or_else(|| anyhow!("no addresses to connect for {host}:{port}")))
-        .with_context(|| format!("connect {host}:{port}"))
+    .with_context(|| format!("connect {host}:{port}"))
 }
 
 /// Connect (TLS when imap_enable_ssl), log in, SEARCH SINCE yesterday, return raw bodies not yet stored.
@@ -181,20 +178,18 @@ impl async_imap::Authenticator for CramMd5Auth {
 /// Pure-Rust RFC 1321 MD5 + RFC 2104 HMAC-MD5 solely for IMAP CRAM-MD5 auth (zero extra Cargo deps).
 fn md5_digest(input: &[u8]) -> [u8; 16] {
     const S: [u32; 64] = [
-        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,
-        9, 14, 20, 5, 9, 14, 20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10,
-        15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+        7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14,
+        20, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6,
+        10, 15, 21,
     ];
     const K: [u32; 64] = [
-        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613,
-        0xfd469501, 0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193,
-        0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d,
-        0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87, 0x455a14ed,
-        0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122,
-        0xfde5380c, 0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa,
-        0xd4ef3085, 0x04881d05, 0xd9d4d039, 0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244,
-        0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
-        0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
+        0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501, 0x698098d8,
+        0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821, 0xf61e2562, 0xc040b340,
+        0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8, 0x21e1cde6, 0xc33707d6, 0xf4d50d87,
+        0x455a14ed, 0xa9e3e905, 0xfcefa3f8, 0x676f02d9, 0x8d2a4c8a, 0xfffa3942, 0x8771f681, 0x6d9d6122, 0xfde5380c,
+        0xa4beea44, 0x4bdecfa9, 0xf6bb4b60, 0xbebfbc70, 0x289b7ec6, 0xeaa127fa, 0xd4ef3085, 0x04881d05, 0xd9d4d039,
+        0xe6db99e5, 0x1fa27cf8, 0xc4ac5665, 0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92,
+        0xffeff47d, 0x85845dd1, 0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb,
         0xeb86d391,
     ];
     let bit_len = (input.len() as u64).wrapping_mul(8);
@@ -205,8 +200,7 @@ fn md5_digest(input: &[u8]) -> [u8; 16] {
     }
     msg.extend_from_slice(&bit_len.to_le_bytes());
 
-    let (mut a0, mut b0, mut c0, mut d0) =
-        (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
+    let (mut a0, mut b0, mut c0, mut d0) = (0x67452301u32, 0xefcdab89u32, 0x98badcfeu32, 0x10325476u32);
     for chunk in msg.chunks_exact(64) {
         let mut m = [0u32; 16];
         for (i, w) in m.iter_mut().enumerate() {
@@ -257,10 +251,7 @@ fn hmac_md5(key: &[u8], data: &[u8]) -> [u8; 16] {
     md5_digest(&outer)
 }
 
-async fn session_fetch<T>(
-    client: async_imap::Client<T>,
-    ch: &EmailInbox,
-) -> anyhow::Result<Vec<Vec<u8>>>
+async fn session_fetch<T>(client: async_imap::Client<T>, ch: &EmailInbox) -> anyhow::Result<Vec<Vec<u8>>>
 where
     T: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + std::fmt::Debug + Send,
 {
@@ -287,13 +278,8 @@ where
             .map_err(|(e, _)| anyhow!("imap login failed: {e}"))?
     };
     session.select("INBOX").await.context("select INBOX")?;
-    let since = (Utc::now() - ChronoDuration::days(1))
-        .format("%d-%b-%Y")
-        .to_string();
-    let seqs = session
-        .search(format!("SINCE {since}"))
-        .await
-        .context("imap search")?;
+    let since = (Utc::now() - ChronoDuration::days(1)).format("%d-%b-%Y").to_string();
+    let seqs = session.search(format!("SINCE {since}")).await.context("imap search")?;
     let mut seq_list: Vec<u32> = seqs.into_iter().collect();
     seq_list.sort_unstable();
     seq_list.truncate(MAX_MESSAGES_PER_SYNC);
@@ -354,12 +340,8 @@ pub(crate) fn first_header_value(msg: &mail_parser::Message<'_>, name: &str) -> 
         .find(|h| h.name().as_str().eq_ignore_ascii_case(name))
         .and_then(|h| match h.value() {
             mail_parser::HeaderValue::Text(s) => Some(s.trim().to_string()),
-            mail_parser::HeaderValue::Address(addr) => addr
-                .first()
-                .and_then(|a| a.address().map(str::to_string)),
-            mail_parser::HeaderValue::TextList(list) => {
-                list.first().map(|s| s.trim().to_string())
-            }
+            mail_parser::HeaderValue::Address(addr) => addr.first().and_then(|a| a.address().map(str::to_string)),
+            mail_parser::HeaderValue::TextList(list) => list.first().map(|s| s.trim().to_string()),
             mail_parser::HeaderValue::DateTime(dt) => Some(dt.to_rfc3339()),
             _ => None,
         })
@@ -381,11 +363,7 @@ pub(crate) fn strip_quoted_reply(text: &str) -> String {
     for line in text.lines() {
         let t = line.trim_start();
         let lower = t.to_ascii_lowercase();
-        if t.starts_with('>')
-            || (lower.starts_with("on ") && lower.ends_with("wrote:"))
-            || t == "--"
-            || t == "-- "
-        {
+        if t.starts_with('>') || (lower.starts_with("on ") && lower.ends_with("wrote:")) || t == "--" || t == "-- " {
             break;
         }
         out.push(line);
@@ -394,8 +372,7 @@ pub(crate) fn strip_quoted_reply(text: &str) -> String {
 }
 
 fn text_list(l: Option<TextList<'_>>) -> Vec<String> {
-    l.map(|l| l.iter().map(clean_message_id).collect())
-        .unwrap_or_default()
+    l.map(|l| l.iter().map(clean_message_id).collect()).unwrap_or_default()
 }
 
 fn extract_part_attachment(part: &mail_parser::MessagePart<'_>) -> Option<ParsedAttachment> {
@@ -427,17 +404,11 @@ pub(crate) fn parse_mail(raw: &[u8]) -> anyhow::Result<ParsedMail> {
     let msg = MessageParser::default()
         .parse(raw)
         .ok_or_else(|| anyhow!("unparseable email"))?;
-    let message_id = msg
-        .message_id()
-        .map(clean_message_id)
-        .filter(|s| !s.is_empty());
+    let message_id = msg.message_id().map(clean_message_id).filter(|s| !s.is_empty());
     let in_reply_to = text_list(msg.in_reply_to()).into_iter().next();
     let references = text_list(msg.references());
     let from = msg.from().and_then(|a| a.first());
-    let from_email = from
-        .as_ref()
-        .and_then(|m| m.address())
-        .map(str::to_lowercase);
+    let from_email = from.as_ref().and_then(|m| m.address()).map(str::to_lowercase);
     let from_name = from.as_ref().and_then(|m| m.name()).map(str::to_string);
     let addrs = |list: Option<mail_parser::AddressList<'_>>| -> String {
         list.map(|a| {
@@ -450,10 +421,8 @@ pub(crate) fn parse_mail(raw: &[u8]) -> anyhow::Result<ParsedMail> {
     };
     let text_full = msg.body_text(0).map(|b| b.into_owned()).unwrap_or_default();
     let text_reply = strip_quoted_reply(&text_full);
-    let mut attachments: Vec<ParsedAttachment> = msg
-        .attachments()
-        .filter_map(|p| extract_part_attachment(&p))
-        .collect();
+    let mut attachments: Vec<ParsedAttachment> =
+        msg.attachments().filter_map(|p| extract_part_attachment(&p)).collect();
     // Single-part emails whose entire body is a non-text file have no child parts.
     if attachments.is_empty() {
         let root = msg.root_part();
@@ -470,10 +439,8 @@ pub(crate) fn parse_mail(raw: &[u8]) -> anyhow::Result<ParsedMail> {
     let x_original_from = first_header_value(&msg, "X-Original-From");
     let x_original_sender = first_header_value(&msg, "X-Original-Sender");
     let x_forwarded_for = first_header_value(&msg, "X-Forwarded-For");
-    let is_auto_reply = first_header_value(&msg, "Auto-Submitted")
-        .is_some_and(|v| !v.eq_ignore_ascii_case("no"))
-        || first_header_value(&msg, "X-Autoreply")
-            .is_some_and(|v| v.eq_ignore_ascii_case("yes"));
+    let is_auto_reply = first_header_value(&msg, "Auto-Submitted").is_some_and(|v| !v.eq_ignore_ascii_case("no"))
+        || first_header_value(&msg, "X-Autoreply").is_some_and(|v| v.eq_ignore_ascii_case("yes"));
     let is_bounced = first_header_value(&msg, "X-Failed-Recipients").is_some();
     Ok(ParsedMail {
         message_id,
@@ -498,12 +465,7 @@ pub(crate) fn parse_mail(raw: &[u8]) -> anyhow::Result<ParsedMail> {
 }
 
 /// Parse one raw mail and store it in the inbox. Duplicate Message-IDs are skipped (Chatwoot email_already_present?).
-pub(crate) async fn ingest_raw(
-    st: &AppState,
-    account_id: i64,
-    inbox_id: i64,
-    raw: &[u8],
-) -> anyhow::Result<()> {
+pub(crate) async fn ingest_raw(st: &AppState, account_id: i64, inbox_id: i64, raw: &[u8]) -> anyhow::Result<()> {
     let mail = parse_mail(raw)?;
     let Some(message_id) = mail.message_id.clone() else {
         return Ok(());
@@ -522,23 +484,9 @@ pub(crate) async fn ingest_raw(
         .clone()
         .ok_or_else(|| anyhow!("mail {message_id} has no From address"))?;
 
-    let (contact_id, contact_inbox_id) = find_or_create_contact(
-        &st.db,
-        account_id,
-        inbox_id,
-        &sender,
-        mail.from_name.as_deref(),
-    )
-    .await?;
-    let conv = find_or_create_conversation(
-        &st.db,
-        account_id,
-        inbox_id,
-        contact_id,
-        contact_inbox_id,
-        &mail,
-    )
-    .await?;
+    let (contact_id, contact_inbox_id) =
+        find_or_create_contact(&st.db, account_id, inbox_id, &sender, mail.from_name.as_deref()).await?;
+    let conv = find_or_create_conversation(&st.db, account_id, inbox_id, contact_id, contact_inbox_id, &mail).await?;
 
     let mut mail_headers = serde_json::Map::new();
     if let Some(v) = &mail.x_original_from {
@@ -610,11 +558,13 @@ async fn find_or_create_contact(
     sender: &str,
     name: Option<&str>,
 ) -> anyhow::Result<(i64, i64)> {
-    let existing: Option<(i64,)> = sqlx::query_as("SELECT id::bigint FROM contacts WHERE account_id = $1 AND lower(email) = $2 ORDER BY id LIMIT 1")
-        .bind(account_id as i32)
-        .bind(sender)
-        .fetch_optional(db)
-        .await?;
+    let existing: Option<(i64,)> = sqlx::query_as(
+        "SELECT id::bigint FROM contacts WHERE account_id = $1 AND lower(email) = $2 ORDER BY id LIMIT 1",
+    )
+    .bind(account_id as i32)
+    .bind(sender)
+    .fetch_optional(db)
+    .await?;
     let contact_id = match existing {
         Some((id,)) => id,
         None => {
@@ -644,13 +594,11 @@ async fn find_or_create_contact(
     .bind(uuid::Uuid::new_v4().to_string())
     .execute(db)
     .await?;
-    let (ci,): (i64,) = sqlx::query_as(
-        "SELECT id::bigint FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2",
-    )
-    .bind(inbox_id as i32)
-    .bind(sender)
-    .fetch_one(db)
-    .await?;
+    let (ci,): (i64,) = sqlx::query_as("SELECT id::bigint FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2")
+        .bind(inbox_id as i32)
+        .bind(sender)
+        .fetch_one(db)
+        .await?;
     Ok((contact_id, ci))
 }
 
@@ -720,19 +668,13 @@ mod tests {
         let p = parse_mail(raw).unwrap();
         assert_eq!(p.message_id.as_deref(), Some("m2@x.com"));
         assert_eq!(p.in_reply_to.as_deref(), Some("m1@x.com"));
-        assert_eq!(
-            p.references,
-            vec!["m0@x.com".to_string(), "m1@x.com".to_string()]
-        );
+        assert_eq!(p.references, vec!["m0@x.com".to_string(), "m1@x.com".to_string()]);
         assert_eq!(p.from_email.as_deref(), Some("ann@example.com"));
     }
 
     #[test]
     fn strips_quoted_reply() {
-        assert_eq!(
-            strip_quoted_reply("Thanks\n\nOn Mon, a wrote:\n> old"),
-            "Thanks"
-        );
+        assert_eq!(strip_quoted_reply("Thanks\n\nOn Mon, a wrote:\n> old"), "Thanks");
         assert_eq!(strip_quoted_reply("Ok\n> q\nmore"), "Ok");
         assert_eq!(strip_quoted_reply("Plain body"), "Plain body");
     }
@@ -812,8 +754,7 @@ mod live {
     #[tokio::test]
     #[ignore]
     async fn ingest_live() -> anyhow::Result<()> {
-        let url =
-            std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/pulsar".into());
+        let url = std::env::var("DATABASE_URL").unwrap_or_else(|_| "postgres://localhost/pulsar".into());
         let inbox_id: i64 = std::env::var("PULSAR_TEST_INBOX_ID")?.parse()?;
         let db = sqlx::postgres::PgPoolOptions::new()
             .max_connections(2)
@@ -825,11 +766,10 @@ mod live {
             public_dir: std::path::PathBuf::new(),
             frontend_url: String::new(),
         };
-        let (account_id,): (i64,) =
-            sqlx::query_as("SELECT account_id::bigint FROM inboxes WHERE id = $1")
-                .bind(inbox_id as i32)
-                .fetch_one(&db)
-                .await?;
+        let (account_id,): (i64,) = sqlx::query_as("SELECT account_id::bigint FROM inboxes WHERE id = $1")
+            .bind(inbox_id as i32)
+            .fetch_one(&db)
+            .await?;
         let stamp = Utc::now().timestamp_millis();
         // Stored source_id is the cleaned Message-ID (no angle brackets).
         let m1 = format!("ingest-live-{stamp}-1@test.invalid");
@@ -844,29 +784,34 @@ mod live {
         let result: anyhow::Result<()> = async {
             ingest_raw(&st, account_id, inbox_id, raw1.as_bytes()).await?;
             ingest_raw(&st, account_id, inbox_id, raw2.as_bytes()).await?;
-            let convs: Vec<(i64,)> = sqlx::query_as("SELECT DISTINCT conversation_id::bigint FROM messages WHERE inbox_id = $1 AND source_id IN ($2, $3)")
-                .bind(inbox_id as i32)
-                .bind(&m1)
-                .bind(&m2)
-                .fetch_all(&db)
-                .await?;
+            let convs: Vec<(i64,)> = sqlx::query_as(
+                "SELECT DISTINCT conversation_id::bigint FROM messages WHERE inbox_id = $1 AND source_id IN ($2, $3)",
+            )
+            .bind(inbox_id as i32)
+            .bind(&m1)
+            .bind(&m2)
+            .fetch_all(&db)
+            .await?;
             anyhow::ensure!(convs.len() == 1, "expected 1 conversation, got {}", convs.len());
-            let (incoming,): (i64,) = sqlx::query_as("SELECT count(*) FROM messages WHERE conversation_id = $1 AND message_type = 0")
-                .bind(convs[0].0 as i32)
-                .fetch_one(&db)
-                .await?;
+            let (incoming,): (i64,) =
+                sqlx::query_as("SELECT count(*) FROM messages WHERE conversation_id = $1 AND message_type = 0")
+                    .bind(convs[0].0 as i32)
+                    .fetch_one(&db)
+                    .await?;
             anyhow::ensure!(incoming == 2, "expected 2 incoming messages, got {incoming}");
             Ok(())
         }
         .await;
 
         // Cleanup runs even when assertions fail. Only rows created by this test are removed.
-        let created: Vec<(i64,)> = sqlx::query_as("SELECT DISTINCT conversation_id::bigint FROM messages WHERE inbox_id = $1 AND source_id IN ($2, $3)")
-            .bind(inbox_id as i32)
-            .bind(&m1)
-            .bind(&m2)
-            .fetch_all(&db)
-            .await?;
+        let created: Vec<(i64,)> = sqlx::query_as(
+            "SELECT DISTINCT conversation_id::bigint FROM messages WHERE inbox_id = $1 AND source_id IN ($2, $3)",
+        )
+        .bind(inbox_id as i32)
+        .bind(&m1)
+        .bind(&m2)
+        .fetch_all(&db)
+        .await?;
         let conv_ids: Vec<i64> = created.into_iter().map(|c| c.0).collect();
         sqlx::query("DELETE FROM messages WHERE inbox_id = $1 AND source_id IN ($2, $3)")
             .bind(inbox_id as i32)
@@ -897,26 +842,11 @@ pub(crate) fn webhook_routes() -> Router<AppState> {
             "/rails/action_mailbox/mailgun/inbound_emails/mime",
             post(mailgun_inbound),
         )
-        .route(
-            "/rails/action_mailbox/sendgrid/inbound_emails",
-            post(sendgrid_inbound),
-        )
-        .route(
-            "/rails/action_mailbox/postmark/inbound_emails",
-            post(postmark_inbound),
-        )
-        .route(
-            "/rails/action_mailbox/mandrill/inbound_emails",
-            post(mandrill_inbound),
-        )
-        .route(
-            "/rails/action_mailbox/relay/inbound_emails",
-            post(relay_inbound),
-        )
-        .route(
-            "/rails/action_mailbox/amazon/inbound_emails",
-            post(amazon_inbound),
-        )
+        .route("/rails/action_mailbox/sendgrid/inbound_emails", post(sendgrid_inbound))
+        .route("/rails/action_mailbox/postmark/inbound_emails", post(postmark_inbound))
+        .route("/rails/action_mailbox/mandrill/inbound_emails", post(mandrill_inbound))
+        .route("/rails/action_mailbox/relay/inbound_emails", post(relay_inbound))
+        .route("/rails/action_mailbox/amazon/inbound_emails", post(amazon_inbound))
 }
 
 async fn find_email_channel(db: &PgPool, candidates: &[String]) -> Option<(i64, i64)> {
@@ -1109,9 +1039,7 @@ async fn postmark_inbound(State(st): State<AppState>, Json(v): Json<Value>) -> S
 async fn mandrill_inbound(State(st): State<AppState>, body: Bytes) -> StatusCode {
     let events: Value = if let Ok(v) = serde_json::from_slice::<Value>(&body) {
         v
-    } else if let Some((_, payload)) =
-        url::form_urlencoded::parse(&body).find(|(k, _)| k == "mandrill_events")
-    {
+    } else if let Some((_, payload)) = url::form_urlencoded::parse(&body).find(|(k, _)| k == "mandrill_events") {
         serde_json::from_str(&payload).unwrap_or(Value::Null)
     } else {
         Value::Null

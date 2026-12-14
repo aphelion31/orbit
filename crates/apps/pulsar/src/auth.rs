@@ -43,8 +43,7 @@ pub async fn notification_subscription_destroy(
         .await
         .map_err(|_| ApiError::bad("Invalid request body"))?;
     let body_token = if content_type.starts_with("application/json") && !body.is_empty() {
-        let value: Value =
-            serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON"))?;
+        let value: Value = serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON"))?;
         value
             .get("push_token")
             .or_else(|| value.get("endpoint"))
@@ -115,12 +114,11 @@ pub async fn notification_subscription_create(
         ));
     }
 
-    let existing_id: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM notification_subscriptions WHERE identifier = $1 LIMIT 1",
-    )
-    .bind(&identifier)
-    .fetch_optional(&db)
-    .await?;
+    let existing_id: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM notification_subscriptions WHERE identifier = $1 LIMIT 1")
+            .bind(&identifier)
+            .fetch_optional(&db)
+            .await?;
 
     let row: (i64, i64, i32, Value, Option<String>) = if let Some(eid) = existing_id {
         sqlx::query_as(
@@ -180,13 +178,12 @@ pub async fn sessions_index(State(db): State<PgPool>, user: CurrentUser) -> ApiR
         return Ok(Json(Value::Array(Vec::new())));
     }
     for cid in &active_clients {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM user_sessions WHERE user_id = $1 AND client_id = $2)",
-        )
-        .bind(user.id)
-        .bind(cid)
-        .fetch_one(&db)
-        .await?;
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM user_sessions WHERE user_id = $1 AND client_id = $2)")
+                .bind(user.id)
+                .bind(cid)
+                .fetch_one(&db)
+                .await?;
         if !exists {
             sqlx::query(
                 "INSERT INTO user_sessions (user_id, client_id, browser_name, last_activity_at, created_at, updated_at)
@@ -249,10 +246,7 @@ pub async fn sessions_index(State(db): State<PgPool>, user: CurrentUser) -> ApiR
 }
 
 /// DELETE /api/v1/profile/trusted_devices
-pub async fn trusted_devices_destroy(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-) -> ApiResult<StatusCode> {
+pub async fn trusted_devices_destroy(State(db): State<PgPool>, user: CurrentUser) -> ApiResult<StatusCode> {
     sqlx::query(
         "UPDATE users SET custom_attributes = COALESCE(custom_attributes, '{}'::jsonb) - 'trusted_devices', updated_at = now()
          WHERE id = $1",
@@ -472,26 +466,51 @@ pub fn availability_name(a: i32) -> &'static str {
 
 /// Mirrors api/v1/models/_user.json.jbuilder for the authenticated user.
 pub async fn user_json(db: &PgPool, user_id: i64) -> Result<Value, ApiError> {
-    let u: (i64, String, Option<String>, Option<String>, Option<String>, String, Option<String>, Option<Value>, Option<Value>, String, Option<String>, Option<chrono::NaiveDateTime>) =
-        sqlx::query_as(
-            "SELECT id::bigint, name, display_name, email, message_signature, provider, pubsub_token,
+    let u: (
+        i64,
+        String,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        String,
+        Option<String>,
+        Option<Value>,
+        Option<Value>,
+        String,
+        Option<String>,
+        Option<chrono::NaiveDateTime>,
+    ) = sqlx::query_as(
+        "SELECT id::bigint, name, display_name, email, message_signature, provider, pubsub_token,
                     ui_settings, custom_attributes, uid, type, confirmed_at FROM users WHERE id = $1",
-        )
-        .bind(user_id)
-        .fetch_one(db)
-        .await?;
-    let accounts: Vec<(i64, String, i32, Option<chrono::NaiveDateTime>, i32, i32, bool, bool, bool, Option<i64>, i64, i64, Option<Value>)> =
-        sqlx::query_as(&format!(
-            "SELECT a.id::bigint, a.name, COALESCE(a.status,0), au.active_at, COALESCE(au.role,0), au.availability,
+    )
+    .bind(user_id)
+    .fetch_one(db)
+    .await?;
+    let accounts: Vec<(
+        i64,
+        String,
+        i32,
+        Option<chrono::NaiveDateTime>,
+        i32,
+        i32,
+        bool,
+        bool,
+        bool,
+        Option<i64>,
+        i64,
+        i64,
+        Option<Value>,
+    )> = sqlx::query_as(&format!(
+        "SELECT a.id::bigint, a.name, COALESCE(a.status,0), au.active_at, COALESCE(au.role,0), au.availability,
                     au.auto_offline, {}, au.inviter_id, a.feature_flags, a.feature_flags_ext_1,
                     a.custom_attributes
              FROM account_users au JOIN accounts a ON a.id = au.account_id
              WHERE au.user_id = $1 ORDER BY au.active_at DESC NULLS LAST, au.id",
-            crate::common::work_pref_cols("au")
-        ))
-        .bind(user_id)
-        .fetch_all(db)
-        .await?;
+        crate::common::work_pref_cols("au")
+    ))
+    .bind(user_id)
+    .fetch_all(db)
+    .await?;
     let access_token: Option<(String,)> =
         sqlx::query_as("SELECT token FROM access_tokens WHERE owner_type='User' AND owner_id=$1")
             .bind(user_id)
@@ -588,12 +607,7 @@ async fn check_login_failures(db: &PgPool, key: &str, record_failure: bool) -> u
 }
 
 /// Fixed-window rate limiter (returns `Some(retry_after_secs)` when `limit` is exceeded).
-pub(crate) async fn check_window_rate_limit(
-    db: &PgPool,
-    key: &str,
-    window_secs: i64,
-    limit: usize,
-) -> Option<u64> {
+pub(crate) async fn check_window_rate_limit(db: &PgPool, key: &str, window_secs: i64, limit: usize) -> Option<u64> {
     use std::{
         collections::HashMap,
         sync::Mutex,
@@ -655,8 +669,7 @@ fn mem_login_failures(email: &str, record_failure: bool) -> usize {
         time::{Duration, Instant},
     };
     const WINDOW: Duration = Duration::from_secs(15 * 60);
-    static HITS: std::sync::LazyLock<Mutex<HashMap<String, Vec<Instant>>>> =
-        std::sync::LazyLock::new(Default::default);
+    static HITS: std::sync::LazyLock<Mutex<HashMap<String, Vec<Instant>>>> = std::sync::LazyLock::new(Default::default);
     let Ok(mut m) = HITS.lock() else { return 0 };
     let now = Instant::now();
     if m.len() > 50_000 {
@@ -673,10 +686,8 @@ const LOGIN_FAILURE_LIMIT: usize = 10;
 
 pub(crate) fn reset_digest(token: &str) -> String {
     use hmac::{Hmac, Mac};
-    let secret =
-        std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
-    let mut mac = Hmac::<sha2_compat::Sha256>::new_from_slice(secret.as_bytes())
-        .expect("HMAC accepts any key length");
+    let secret = std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
+    let mut mac = Hmac::<sha2_compat::Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
     mac.update(token.as_bytes());
     hex::encode(mac.finalize().into_bytes())
 }
@@ -686,25 +697,20 @@ pub(crate) const NON_STRING_EMAIL_KEY: &str = "non-string-email";
 fn is_trusted_proxy_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
-        std::net::IpAddr::V6(v6) => {
-            v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local()
-        }
+        std::net::IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local() || v6.is_unicast_link_local(),
     }
 }
 
 /// Extracts client IP using right-to-left proxy hop stripping like Rack's `remote_ip` (#16889).
-pub(crate) fn extract_remote_ip(
-    headers: &HeaderMap,
-    peer: Option<std::net::SocketAddr>,
-) -> String {
+pub(crate) fn extract_remote_ip(headers: &HeaderMap, peer: Option<std::net::SocketAddr>) -> String {
     let explicit_proxies = std::env::var("NUM_PROXIES")
         .ok()
         .and_then(|s| s.trim().parse::<usize>().ok());
     let num_proxies = explicit_proxies.unwrap_or(1);
 
     let peer_ip = peer.map(|s| s.ip());
-    let trust_forwarded = explicit_proxies.is_some_and(|n| n > 0)
-        || (num_proxies > 0 && peer_ip.is_none_or(is_trusted_proxy_ip));
+    let trust_forwarded =
+        explicit_proxies.is_some_and(|n| n > 0) || (num_proxies > 0 && peer_ip.is_none_or(is_trusted_proxy_ip));
 
     if trust_forwarded && num_proxies > 0 {
         if let Some(xff) = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()) {
@@ -729,9 +735,7 @@ pub(crate) fn extract_remote_ip(
         }
     }
 
-    peer_ip
-        .map(|ip| ip.to_string())
-        .unwrap_or_else(|| "unknown".into())
+    peer_ip.map(|ip| ip.to_string()).unwrap_or_else(|| "unknown".into())
 }
 
 /// Normalizes auth email using query > body precedence; non-string values share one throttle bucket (#16890).
@@ -742,20 +746,12 @@ pub(crate) fn normalized_auth_email(
     include_header: bool,
 ) -> Option<String> {
     if let Some(qe) = query_email.filter(|s| !s.trim().is_empty()) {
-        let norm: String = qe
-            .to_lowercase()
-            .chars()
-            .filter(|c| !c.is_whitespace())
-            .collect();
+        let norm: String = qe.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
         return (!norm.is_empty()).then_some(norm);
     }
     if let Some(be) = body_email {
         if let Some(s) = be.as_str() {
-            let norm: String = s
-                .to_lowercase()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
+            let norm: String = s.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
             if !norm.is_empty() {
                 return Some(norm);
             }
@@ -765,11 +761,7 @@ pub(crate) fn normalized_auth_email(
     }
     if include_header {
         if let Some(he) = header_email.filter(|s| !s.trim().is_empty()) {
-            let norm: String = he
-                .to_lowercase()
-                .chars()
-                .filter(|c| !c.is_whitespace())
-                .collect();
+            let norm: String = he.to_lowercase().chars().filter(|c| !c.is_whitespace()).collect();
             if !norm.is_empty() {
                 return Some(norm);
             }
@@ -791,10 +783,7 @@ pub async fn request_password_reset(
         .await
         .is_some()
     {
-        return Err(ApiError(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Retry later".into(),
-        ));
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Retry later".into()));
     }
     if body.get("redirect_url").is_some_and(|v| !v.is_string()) {
         return Ok((
@@ -810,10 +799,7 @@ pub async fn request_password_reset(
             .await
             .is_some()
         {
-            return Err(ApiError(
-                StatusCode::TOO_MANY_REQUESTS,
-                "Retry later".into(),
-            ));
+            return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Retry later".into()));
         }
     }
     let email = query_email
@@ -827,8 +813,7 @@ pub async fn request_password_reset(
         let row: Option<(String,)> = sqlx::query_as("UPDATE users SET reset_password_token=$1, reset_password_sent_at=now(), updated_at=now() WHERE lower(email)=$2 AND provider='email' RETURNING email")
             .bind(reset_digest(&token)).bind(&email).fetch_optional(&db).await?;
         if let Some((email,)) = row {
-            let base =
-                std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
+            let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
             let link = format!(
                 "{}/pulsar/auth/password/edit?reset_password_token={token}",
                 base.trim_end_matches('/')
@@ -841,10 +826,7 @@ pub async fn request_password_reset(
     Ok(Json(json!({"message":"You will receive an email with instructions on how to reset your password in a few minutes."})).into_response())
 }
 
-pub async fn reset_password(
-    State(db): State<PgPool>,
-    Json(body): Json<Value>,
-) -> ApiResult<Response> {
+pub async fn reset_password(State(db): State<PgPool>, Json(body): Json<Value>) -> ApiResult<Response> {
     let invalid = || {
         (
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -852,10 +834,7 @@ pub async fn reset_password(
         )
             .into_response()
     };
-    let Some(token) = body["reset_password_token"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-    else {
+    let Some(token) = body["reset_password_token"].as_str().filter(|s| !s.is_empty()) else {
         return Ok(invalid());
     };
     let Some(password) = body["password"]
@@ -873,11 +852,7 @@ pub async fn reset_password(
     };
     let (client, token, expiry) = issue_token(&db, id, tokens).await?;
     let data = user_json(&db, id).await?;
-    Ok((
-        auth_headers(&uid, &client, &token, expiry),
-        Json(json!({"data": data})),
-    )
-        .into_response())
+    Ok((auth_headers(&uid, &client, &token, expiry), Json(json!({"data": data}))).into_response())
 }
 
 /// POST /auth/sign_in {email, password}
@@ -904,19 +879,9 @@ pub async fn sign_in(
             "Too many login attempts. Please try again later.".into(),
         ));
     }
-    let hdr = |k: &str| {
-        headers
-            .get(k)
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_string)
-    };
+    let hdr = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
     let query_email = q.get("email").map(String::as_str);
-    let throttle_email = normalized_auth_email(
-        query_email,
-        body.get("email"),
-        hdr("email").as_deref(),
-        true,
-    );
+    let throttle_email = normalized_auth_email(query_email, body.get("email"), hdr("email").as_deref(), true);
     let email = query_email
         .filter(|s| !s.is_empty())
         .map(str::to_string)
@@ -1007,20 +972,17 @@ pub async fn sign_in(
     if let Some(raw_pw) = rehash_pw
         && let Ok(upgraded) = hash_password_async(raw_pw).await
     {
-        let _ = sqlx::query(
-            "UPDATE users SET encrypted_password = $1, updated_at = now() WHERE id = $2",
-        )
-        .bind(upgraded)
-        .bind(id)
-        .execute(&db)
-        .await;
+        let _ = sqlx::query("UPDATE users SET encrypted_password = $1, updated_at = now() WHERE id = $2")
+            .bind(upgraded)
+            .bind(id)
+            .execute(&db)
+            .await;
     }
     // CE handle_mfa_required: password ok but OTP enrolled -> 206 + short-lived mfa_token, no session yet.
-    let otp_on: Option<bool> =
-        sqlx::query_scalar("SELECT otp_required_for_login FROM users WHERE id = $1")
-            .bind(id)
-            .fetch_one(&db)
-            .await?;
+    let otp_on: Option<bool> = sqlx::query_scalar("SELECT otp_required_for_login FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_one(&db)
+        .await?;
     if otp_on.unwrap_or(false) {
         let mfa_token = crate::mfa::issue_mfa_token(id);
         return Ok((
@@ -1045,12 +1007,7 @@ pub async fn sign_in(
 }
 
 /// Second sign-in step. Throttles per remote_ip and per decoded MFA token user (#16820).
-async fn sign_in_mfa(
-    db: &PgPool,
-    remote_ip: &str,
-    mfa_token: &str,
-    body: &Value,
-) -> ApiResult<Response> {
+async fn sign_in_mfa(db: &PgPool, remote_ip: &str, mfa_token: &str, body: &Value) -> ApiResult<Response> {
     if check_window_rate_limit(db, &format!("mfa_login:ip:{remote_ip}"), 60, 10)
         .await
         .is_some()
@@ -1060,12 +1017,7 @@ async fn sign_in_mfa(
             "Too many login attempts. Please try again later.".into(),
         ));
     }
-    let bad = || {
-        ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Invalid or expired MFA token".into(),
-        )
-    };
+    let bad = || ApiError(StatusCode::UNAUTHORIZED, "Invalid or expired MFA token".into());
     let id = crate::mfa::verify_mfa_token(mfa_token).ok_or_else(bad)?;
     if check_window_rate_limit(db, &format!("mfa_login:user:{id}"), 60, 10)
         .await
@@ -1084,11 +1036,10 @@ async fn sign_in_mfa(
             "Invalid verification code".into(),
         ));
     }
-    let (uid, tokens): (String, Option<Value>) =
-        sqlx::query_as("SELECT uid, tokens::jsonb FROM users WHERE id = $1")
-            .bind(id)
-            .fetch_one(db)
-            .await?;
+    let (uid, tokens): (String, Option<Value>) = sqlx::query_as("SELECT uid, tokens::jsonb FROM users WHERE id = $1")
+        .bind(id)
+        .fetch_one(db)
+        .await?;
     let (client, token, expiry) = issue_token(db, id, tokens).await?;
     sqlx::query("UPDATE users SET sign_in_count = sign_in_count + 1, last_sign_in_at = current_sign_in_at, current_sign_in_at = now() WHERE id = $1")
         .bind(id)
@@ -1102,18 +1053,12 @@ async fn sign_in_mfa(
         .into_response())
 }
 
-pub async fn issue_token(
-    db: &PgPool,
-    user_id: i64,
-    tokens: Option<Value>,
-) -> Result<(String, String, i64), ApiError> {
+pub async fn issue_token(db: &PgPool, user_id: i64, tokens: Option<Value>) -> Result<(String, String, i64), ApiError> {
     let client = random_token(16);
     let token = random_token(16);
     let expiry = chrono::Utc::now().timestamp() + TOKEN_LIFESPAN_SECS;
     let hash = hash_password_async(token.clone()).await?;
-    let mut tokens = tokens
-        .and_then(|t| t.as_object().cloned())
-        .unwrap_or_default();
+    let mut tokens = tokens.and_then(|t| t.as_object().cloned()).unwrap_or_default();
     let now = chrono::Utc::now().timestamp();
     tokens.retain(|_, v| v["expiry"].as_i64().unwrap_or(0) > now);
     while tokens.len() >= MAX_DEVICES {
@@ -1231,9 +1176,7 @@ pub async fn provision_sso_user(
 /// GET /auth/validate_token
 pub async fn validate_token(State(db): State<PgPool>, user: CurrentUser) -> ApiResult {
     let data = user_json(&db, user.id).await?;
-    Ok(Json(
-        json!({ "payload": { "success": true, "data": data } }),
-    ))
+    Ok(Json(json!({ "payload": { "success": true, "data": data } })))
 }
 
 /// DELETE /auth/sign_out
@@ -1260,11 +1203,7 @@ pub async fn profile_show(State(db): State<PgPool>, user: CurrentUser) -> ApiRes
 
 /// PUT /api/v1/profile  {profile: {name, display_name, email, message_signature, ui_settings, password, current_password}}
 /// Or multipart/form-data with `profile[...]` text fields and a `profile[avatar]` image file.
-pub async fn profile_update(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    req: Request,
-) -> ApiResult {
+pub async fn profile_update(State(db): State<PgPool>, user: CurrentUser, req: Request) -> ApiResult {
     let multipart = req
         .headers()
         .get("content-type")
@@ -1292,10 +1231,7 @@ pub async fn profile_update(
                 }
                 continue;
             }
-            let text = field
-                .text()
-                .await
-                .map_err(|_| ApiError::bad("invalid field"))?;
+            let text = field.text().await.map_err(|_| ApiError::bad("invalid field"))?;
             if !key.is_empty() {
                 body["profile"][&key] = json!(text);
             }
@@ -1309,10 +1245,7 @@ pub async fn profile_update(
     };
     let p = &body["profile"];
     if let Some(pw) = p["password"].as_str() {
-        let current = p["current_password"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+        let current = p["current_password"].as_str().unwrap_or_default().to_string();
         let (enc,): (String,) = sqlx::query_as("SELECT encrypted_password FROM users WHERE id=$1")
             .bind(user.id)
             .fetch_one(&db)
@@ -1321,9 +1254,7 @@ pub async fn profile_update(
             return Err(ApiError::bad("Current password is incorrect"));
         }
         if pw.len() < 6 || Some(pw) != p["password_confirmation"].as_str() {
-            return Err(ApiError::bad(
-                "Password is invalid or confirmation does not match",
-            ));
+            return Err(ApiError::bad("Password is invalid or confirmation does not match"));
         }
         let hash = hash_password_async(pw.to_owned()).await?;
         sqlx::query("UPDATE users SET encrypted_password=$1, updated_at=now() WHERE id=$2")
@@ -1333,21 +1264,21 @@ pub async fn profile_update(
             .await?;
     }
     if let Some(ui) = p.get("ui_settings").filter(|v| v.is_object()) {
-        sqlx::query("UPDATE users SET ui_settings = COALESCE(ui_settings,'{}'::jsonb) || $1, updated_at=now() WHERE id=$2")
-            .bind(ui)
-            .bind(user.id)
-            .execute(&db)
-            .await?;
+        sqlx::query(
+            "UPDATE users SET ui_settings = COALESCE(ui_settings,'{}'::jsonb) || $1, updated_at=now() WHERE id=$2",
+        )
+        .bind(ui)
+        .bind(user.id)
+        .execute(&db)
+        .await?;
     }
     for col in ["name", "display_name", "message_signature"] {
         if let Some(v) = p[col].as_str() {
-            sqlx::query(&format!(
-                "UPDATE users SET {col}=$1, updated_at=now() WHERE id=$2"
-            ))
-            .bind(v)
-            .bind(user.id)
-            .execute(&db)
-            .await?;
+            sqlx::query(&format!("UPDATE users SET {col}=$1, updated_at=now() WHERE id=$2"))
+                .bind(v)
+                .bind(user.id)
+                .execute(&db)
+                .await?;
         }
     }
     if let Some(email) = p["email"].as_str() {
@@ -1379,10 +1310,7 @@ pub async fn resend_confirmation(
         .await
         .is_some()
     {
-        return Err(ApiError(
-            StatusCode::TOO_MANY_REQUESTS,
-            "Retry later".into(),
-        ));
+        return Err(ApiError(StatusCode::TOO_MANY_REQUESTS, "Retry later".into()));
     }
     let row: Option<(String, String, Option<chrono::NaiveDateTime>)> =
         sqlx::query_as("SELECT name, email, confirmed_at FROM users WHERE id = $1")
@@ -1406,11 +1334,12 @@ pub async fn resend_confirmation(
 /// POST /api/v1/profile/reset_access_token: regenerates the user's API access token.
 pub async fn reset_access_token(State(db): State<PgPool>, user: CurrentUser) -> ApiResult {
     let token = random_token(16);
-    let updated = sqlx::query("UPDATE access_tokens SET token=$1, updated_at=now() WHERE owner_type='User' AND owner_id=$2")
-        .bind(&token)
-        .bind(user.id)
-        .execute(&db)
-        .await?;
+    let updated =
+        sqlx::query("UPDATE access_tokens SET token=$1, updated_at=now() WHERE owner_type='User' AND owner_id=$2")
+            .bind(&token)
+            .bind(user.id)
+            .execute(&db)
+            .await?;
     if updated.rows_affected() == 0 {
         sqlx::query("INSERT INTO access_tokens (owner_type, owner_id, token, created_at, updated_at) VALUES ('User', $1, $2, now(), now())")
             .bind(user.id)
@@ -1427,30 +1356,22 @@ pub async fn set_active_account(
     user: CurrentUser,
     Json(body): Json<Value>,
 ) -> ApiResult<StatusCode> {
-    let aid = body["profile"]["account_id"].as_i64().or_else(|| {
-        body["profile"]["account_id"]
-            .as_str()
-            .and_then(|s| s.parse().ok())
-    });
+    let aid = body["profile"]["account_id"]
+        .as_i64()
+        .or_else(|| body["profile"]["account_id"].as_str().and_then(|s| s.parse().ok()));
     if let Some(aid) = aid {
         require_account(&db, &user, aid).await?;
-        sqlx::query(
-            "UPDATE account_users SET active_at = now() WHERE user_id=$1 AND account_id=$2",
-        )
-        .bind(user.id)
-        .bind(aid)
-        .execute(&db)
-        .await?;
+        sqlx::query("UPDATE account_users SET active_at = now() WHERE user_id=$1 AND account_id=$2")
+            .bind(user.id)
+            .bind(aid)
+            .execute(&db)
+            .await?;
     }
     Ok(StatusCode::OK)
 }
 
 /// POST /api/v1/profile/availability {profile: {account_id, availability}}
-pub async fn availability(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+pub async fn availability(State(st): State<AppState>, user: CurrentUser, Json(body): Json<Value>) -> ApiResult {
     let p = &body["profile"];
     let aid = p["account_id"]
         .as_i64()
@@ -1473,11 +1394,7 @@ pub async fn availability(
 }
 
 /// POST /api/v1/profile/auto_offline and /work_preferences: toggles on account_users.
-pub async fn auto_offline(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    Json(body): Json<Value>,
-) -> ApiResult {
+pub async fn auto_offline(State(db): State<PgPool>, user: CurrentUser, Json(body): Json<Value>) -> ApiResult {
     let p = &body["profile"];
     let aid = p["account_id"]
         .as_i64()
@@ -1531,20 +1448,15 @@ pub fn locale_index(code: &str) -> Option<i32> {
 
 pub fn locale_code(i: i32) -> &'static str {
     const L: [&str; 46] = [
-        "en", "ar", "nl", "fr", "de", "hi", "it", "ja", "ko", "pt", "ru", "zh", "es", "ml", "ca",
-        "el", "pt_BR", "ro", "ta", "fa", "zh_TW", "vi", "da", "tr", "cs", "fi", "id", "sv", "hu",
-        "no", "zh_CN", "pl", "sk", "uk", "th", "lv", "is", "he", "lt", "sr", "bg", "sq", "hr",
-        "az", "ms", "bn",
+        "en", "ar", "nl", "fr", "de", "hi", "it", "ja", "ko", "pt", "ru", "zh", "es", "ml", "ca", "el", "pt_BR", "ro",
+        "ta", "fa", "zh_TW", "vi", "da", "tr", "cs", "fi", "id", "sv", "hu", "no", "zh_CN", "pl", "sk", "uk", "th",
+        "lv", "is", "he", "lt", "sr", "bg", "sq", "hr", "az", "ms", "bn",
     ];
     L.get(i as usize).copied().unwrap_or("en")
 }
 
 /// GET /api/v1/accounts/{id}
-pub async fn account_show(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+pub async fn account_show(State(db): State<PgPool>, user: CurrentUser, Path(id): Path<i64>) -> ApiResult {
     require_account(&db, &user, id).await?;
     Ok(Json(account_json(&db, id).await?))
 }
@@ -1556,16 +1468,10 @@ pub(crate) fn validate_and_merge_copilot_settings(
     if incoming.is_null() {
         return Ok(Value::Null);
     }
-    let obj = incoming.as_object().ok_or_else(|| {
-        ApiError(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Invalid copilot settings".into(),
-        )
-    })?;
-    let mut merged = existing
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_default();
+    let obj = incoming
+        .as_object()
+        .ok_or_else(|| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Invalid copilot settings".into()))?;
+    let mut merged = existing.and_then(Value::as_object).cloned().unwrap_or_default();
     for (k, v) in obj {
         match k.as_str() {
             "show_on_home" => {
@@ -1607,38 +1513,32 @@ pub async fn account_update(
     require_account(&db, &user, id).await?.require_admin()?;
     for col in ["name", "domain", "support_email"] {
         if let Some(v) = b[col].as_str() {
-            sqlx::query(&format!(
-                "UPDATE accounts SET {col}=$1, updated_at=now() WHERE id=$2"
-            ))
-            .bind(v)
-            .bind(id)
-            .execute(&db)
-            .await?;
+            sqlx::query(&format!("UPDATE accounts SET {col}=$1, updated_at=now() WHERE id=$2"))
+                .bind(v)
+                .bind(id)
+                .execute(&db)
+                .await?;
         }
     }
     if let Some(s) = b.get("settings").filter(|v| v.is_object()) {
         let mut patch = s.clone();
         if let Some(incoming_copilot) = s.get("copilot") {
-            let current_settings: Option<Value> =
-                sqlx::query_scalar("SELECT settings FROM accounts WHERE id = $1")
-                    .bind(id)
-                    .fetch_optional(&db)
-                    .await?
-                    .flatten();
+            let current_settings: Option<Value> = sqlx::query_scalar("SELECT settings FROM accounts WHERE id = $1")
+                .bind(id)
+                .fetch_optional(&db)
+                .await?
+                .flatten();
             let existing_copilot = current_settings.as_ref().and_then(|cs| cs.get("copilot"));
-            let merged_copilot =
-                validate_and_merge_copilot_settings(existing_copilot, incoming_copilot)?;
+            let merged_copilot = validate_and_merge_copilot_settings(existing_copilot, incoming_copilot)?;
             if let Some(obj) = patch.as_object_mut() {
                 obj.insert("copilot".into(), merged_copilot);
             }
         }
-        sqlx::query(
-            "UPDATE accounts SET settings = COALESCE(settings,'{}'::jsonb) || $1 WHERE id=$2",
-        )
-        .bind(patch)
-        .bind(id)
-        .execute(&db)
-        .await?;
+        sqlx::query("UPDATE accounts SET settings = COALESCE(settings,'{}'::jsonb) || $1 WHERE id=$2")
+            .bind(patch)
+            .bind(id)
+            .execute(&db)
+            .await?;
     }
     if let Some(d) = b["auto_resolve_duration"].as_i64() {
         sqlx::query("UPDATE accounts SET auto_resolve_duration=$1 WHERE id=$2")
@@ -1664,16 +1564,12 @@ pub async fn onboarding_update(
     if step != "account_details" && step != "inbox_setup" {
         return Err(ApiError::bad("Invalid onboarding step"));
     }
-    let (cur,): (Option<Value>,) =
-        sqlx::query_as("SELECT custom_attributes FROM accounts WHERE id = $1")
-            .bind(id)
-            .fetch_one(&db)
-            .await?;
+    let (cur,): (Option<Value>,) = sqlx::query_as("SELECT custom_attributes FROM accounts WHERE id = $1")
+        .bind(id)
+        .fetch_one(&db)
+        .await?;
     let mut ca = cur.unwrap_or(json!({}));
-    let cursor = ca
-        .get("onboarding_step")
-        .and_then(Value::as_str)
-        .map(str::to_string);
+    let cursor = ca.get("onboarding_step").and_then(Value::as_str).map(str::to_string);
     if cursor.as_deref() != Some(step) {
         return Ok(Json(account_json(&db, id).await?));
     }
@@ -1685,10 +1581,7 @@ pub async fn onboarding_update(
                 .execute(&db)
                 .await?;
         }
-        if let Some(code) = b["locale"]
-            .as_str()
-            .and_then(|l| crate::auth::locale_index(l))
-        {
+        if let Some(code) = b["locale"].as_str().and_then(|l| crate::auth::locale_index(l)) {
             sqlx::query("UPDATE accounts SET locale = $1, updated_at = now() WHERE id = $2")
                 .bind(code)
                 .bind(id)
@@ -1720,11 +1613,7 @@ pub async fn onboarding_update(
 }
 
 /// GET /api/v1/accounts/{id}/onboarding/help_center_generation (Chatwoot returns an empty status when no generation exists)
-pub async fn help_center_generation(
-    State(db): State<PgPool>,
-    user: CurrentUser,
-    Path(id): Path<i64>,
-) -> ApiResult {
+pub async fn help_center_generation(State(db): State<PgPool>, user: CurrentUser, Path(id): Path<i64>) -> ApiResult {
     require_account(&db, &user, id).await?.require_admin()?;
     Ok(Json(
         json!({ "generation_id": null, "state": null, "articles_count": 0, "categories_count": 0 }),
@@ -1788,22 +1677,18 @@ pub async fn sso_exchange(State(db): State<PgPool>, Json(body): Json<Value>) -> 
         ));
     };
 
-    let row: Option<(String, String, Option<Value>, Option<chrono::NaiveDateTime>)> = sqlx::query_as(
-        "SELECT uid, email, tokens::jsonb, confirmed_at FROM users WHERE id = $1::bigint",
-    )
-    .bind(user_id)
-    .fetch_optional(&db)
-    .await?;
+    let row: Option<(String, String, Option<Value>, Option<chrono::NaiveDateTime>)> =
+        sqlx::query_as("SELECT uid, email, tokens::jsonb, confirmed_at FROM users WHERE id = $1::bigint")
+            .bind(user_id)
+            .fetch_optional(&db)
+            .await?;
     let Some((uid, user_email, tokens, confirmed)) = row else {
         return Err(ApiError(StatusCode::UNAUTHORIZED, "Invalid SSO user".into()));
     };
     if let Some(ref want) = email_filter
         && user_email.trim().to_lowercase() != *want
     {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "SSO email mismatch".into(),
-        ));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "SSO email mismatch".into()));
     }
     if confirmed.is_none() {
         sqlx::query("UPDATE users SET confirmed_at = now(), updated_at = now() WHERE id = $1::bigint")
@@ -1833,9 +1718,7 @@ fn sign_oauth_state(ts: i64, nonce: &str) -> String {
 
 fn verify_oauth_state(state: &str) -> bool {
     let mut parts = state.split('.');
-    let (Some(ts_s), Some(nonce), Some(sig), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
+    let (Some(ts_s), Some(nonce), Some(sig), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
         return false;
     };
     let Ok(ts) = ts_s.parse::<i64>() else {
@@ -1870,8 +1753,7 @@ pub async fn google_omniauth_start(State(st): State<AppState>) -> Response {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
     else {
-        return Redirect::to(&format!("{base}/master/auth/login?error=omniauth_not_configured"))
-            .into_response();
+        return Redirect::to(&format!("{base}/master/auth/login?error=omniauth_not_configured")).into_response();
     };
     let auth_url = std::env::var("GOOGLE_OAUTH_AUTH_URL")
         .ok()
@@ -1910,11 +1792,7 @@ pub async fn google_omniauth_callback(
     if !verify_oauth_state(state) {
         return fail("omniauth_invalid_state");
     }
-    let Some(code) = params
-        .get("code")
-        .map(|s| s.trim())
-        .filter(|s| !s.is_empty())
-    else {
+    let Some(code) = params.get("code").map(|s| s.trim()).filter(|s| !s.is_empty()) else {
         return fail("omniauth_missing_code");
     };
     let (Some(client_id), Some(client_secret)) = (
@@ -1962,24 +1840,17 @@ pub async fn google_omniauth_callback(
     if !tok_resp.status().is_success() {
         return fail("omniauth_token_exchange_failed");
     }
-    let tok_json: Value = serde_json::from_slice(&tok_resp.bytes().await.unwrap_or_default())
-        .unwrap_or(Value::Null);
+    let tok_json: Value = serde_json::from_slice(&tok_resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let Some(access_token) = tok_json["access_token"].as_str().filter(|s| !s.is_empty()) else {
         return fail("omniauth_token_missing");
     };
-    let Ok(ui_resp) = client
-        .get(&userinfo_url)
-        .bearer_auth(access_token)
-        .send()
-        .await
-    else {
+    let Ok(ui_resp) = client.get(&userinfo_url).bearer_auth(access_token).send().await else {
         return fail("omniauth_userinfo_failed");
     };
     if !ui_resp.status().is_success() {
         return fail("omniauth_userinfo_failed");
     }
-    let ui_json: Value =
-        serde_json::from_slice(&ui_resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let ui_json: Value = serde_json::from_slice(&ui_resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     if ui_json.get("email_verified").and_then(Value::as_bool) == Some(false) {
         return fail("omniauth_email_unverified");
     }
@@ -2061,22 +1932,11 @@ mod tests {
     #[test]
     fn copilot_settings_merge_and_validation() {
         let existing = json!({"show_on_home": true, "assistant_id": 12});
-        let merged =
-            validate_and_merge_copilot_settings(Some(&existing), &json!({"show_on_home": false}))
-                .unwrap();
+        let merged = validate_and_merge_copilot_settings(Some(&existing), &json!({"show_on_home": false})).unwrap();
         assert_eq!(merged, json!({"show_on_home": false, "assistant_id": 12}));
 
-        assert!(
-            validate_and_merge_copilot_settings(Some(&existing), &json!({"unknown_key": 1}))
-                .is_err()
-        );
-        assert!(
-            validate_and_merge_copilot_settings(
-                Some(&existing),
-                &json!({"show_on_home": "yes"})
-            )
-            .is_err()
-        );
+        assert!(validate_and_merge_copilot_settings(Some(&existing), &json!({"unknown_key": 1})).is_err());
+        assert!(validate_and_merge_copilot_settings(Some(&existing), &json!({"show_on_home": "yes"})).is_err());
     }
 
     #[test]
@@ -2103,8 +1963,7 @@ mod tests {
 
         // Non-string email values share one bucket instead of bypassing throttles.
         assert_eq!(
-            normalized_auth_email(None, Some(&json!(["alice@example.com"])), None, false)
-                .as_deref(),
+            normalized_auth_email(None, Some(&json!(["alice@example.com"])), None, false).as_deref(),
             Some(NON_STRING_EMAIL_KEY)
         );
         assert_eq!(

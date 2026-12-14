@@ -37,10 +37,7 @@ pub fn routes() -> Router<AppState> {
 
 pub fn account_routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/callbacks/register_facebook_page",
-            post(register_facebook_page),
-        )
+        .route("/callbacks/register_facebook_page", post(register_facebook_page))
         .route("/callbacks/facebook_pages", post(facebook_pages))
         .route("/callbacks/reauthorize_page", post(reauthorize_page))
 }
@@ -49,10 +46,7 @@ fn verify_meta_sig(secret: &str, sig_header: &str, body: &[u8]) -> bool {
     if secret.is_empty() {
         return false;
     }
-    let Some(sig) = sig_header
-        .strip_prefix("sha256=")
-        .and_then(|s| hex::decode(s).ok())
-    else {
+    let Some(sig) = sig_header.strip_prefix("sha256=").and_then(|s| hex::decode(s).ok()) else {
         return false;
     };
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
@@ -110,16 +104,12 @@ async fn verify_page_token(page_access_token: &str, expected_page_id: &str) -> R
         ));
     }
     if !status.is_success() {
-        return Err(ApiError::bad(
-            "Page access token does not belong to the page",
-        ));
+        return Err(ApiError::bad("Page access token does not belong to the page"));
     }
     let bytes = resp.bytes().await.unwrap_or_default();
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if v["id"].as_str() != Some(expected_page_id) {
-        return Err(ApiError::bad(
-            "Page access token does not belong to the page",
-        ));
+        return Err(ApiError::bad("Page access token does not belong to the page"));
     }
     Ok(())
 }
@@ -130,9 +120,7 @@ async fn register_facebook_page(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let page_id = body["page_id"]
         .as_str()
         .map(str::trim)
@@ -179,13 +167,11 @@ async fn register_facebook_page(
     .fetch_one(&mut *tx)
     .await?;
 
-    sqlx::query(
-        "INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())",
-    )
-    .bind(user.id)
-    .bind(inbox_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())")
+        .bind(user.id)
+        .bind(inbox_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
 
     st.hub.invalidate_cache(account_id, "inbox");
@@ -200,9 +186,7 @@ async fn facebook_pages(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let omniauth_token = body["omniauth_token"]
         .as_str()
         .or_else(|| body["user_access_token"].as_str())
@@ -224,11 +208,10 @@ async fn facebook_pages(
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(json!({ "data": [] }));
     let pages = v["data"].as_array().cloned().unwrap_or_default();
 
-    let existing: Vec<String> =
-        sqlx::query_scalar("SELECT page_id FROM channel_facebook_pages WHERE account_id = $1")
-            .bind(account_id as i32)
-            .fetch_all(&st.db)
-            .await?;
+    let existing: Vec<String> = sqlx::query_scalar("SELECT page_id FROM channel_facebook_pages WHERE account_id = $1")
+        .bind(account_id as i32)
+        .fetch_all(&st.db)
+        .await?;
 
     let out: Vec<Value> = pages
         .into_iter()
@@ -242,9 +225,7 @@ async fn facebook_pages(
         })
         .collect();
 
-    Ok(Json(
-        json!({ "data": { "pages": out, "access_token": long_token } }),
-    ))
+    Ok(Json(json!({ "data": { "pages": out, "access_token": long_token } })))
 }
 
 async fn reauthorize_page(
@@ -253,9 +234,7 @@ async fn reauthorize_page(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult<Response> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox_id = body["inbox_id"]
         .as_i64()
         .ok_or_else(|| ApiError::bad("inbox_id is required"))?;
@@ -289,10 +268,9 @@ async fn reauthorize_page(
         .map_err(|_| ApiError::bad("Facebook API unavailable"))?;
     let bytes = resp.bytes().await.unwrap_or_default();
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(json!({ "data": [] }));
-    let found = v["data"].as_array().and_then(|arr| {
-        arr.iter()
-            .find(|p| p["id"].as_str() == Some(fb_page_id.as_str()))
-    });
+    let found = v["data"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|p| p["id"].as_str() == Some(fb_page_id.as_str())));
     let Some(page_detail) = found else {
         return Ok(StatusCode::UNPROCESSABLE_ENTITY.into_response());
     };
@@ -463,13 +441,12 @@ async fn process_facebook_entries(st: &AppState, payload: &Value) -> Result<(), 
             let Some(mid) = msg["mid"].as_str().filter(|s| !s.is_empty()) else {
                 continue;
             };
-            let dup: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)",
-            )
-            .bind(inbox_id as i32)
-            .bind(mid)
-            .fetch_one(&st.db)
-            .await?;
+            let dup: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)")
+                    .bind(inbox_id as i32)
+                    .bind(mid)
+                    .fetch_one(&st.db)
+                    .await?;
             if dup {
                 continue;
             }
@@ -482,37 +459,14 @@ async fn process_facebook_entries(st: &AppState, payload: &Value) -> Result<(), 
                 continue;
             };
             let content = msg["text"].as_str().unwrap_or("");
-            let (contact_id, ci_id) = find_or_create_social_contact(
-                &st.db,
-                account_id,
-                inbox_id,
-                psid,
-                &format!("Facebook User {psid}"),
-            )
-            .await?;
-            let conv = find_or_create_social_conversation(
-                &st.db,
-                account_id,
-                inbox_id,
-                contact_id,
-                ci_id,
-                lock_single,
-            )
-            .await?;
+            let (contact_id, ci_id) =
+                find_or_create_social_contact(&st.db, account_id, inbox_id, psid, &format!("Facebook User {psid}"))
+                    .await?;
+            let conv = find_or_create_social_conversation(&st.db, account_id, inbox_id, contact_id, ci_id, lock_single)
+                .await?;
             let msg_type = if is_echo { 1 } else { 0 };
             let sender = (!is_echo).then_some(("Contact", contact_id));
-            insert_message(
-                st,
-                &conv,
-                sender,
-                content,
-                msg_type,
-                false,
-                0,
-                json!({}),
-                Some(mid),
-            )
-            .await?;
+            insert_message(st, &conv, sender, content, msg_type, false, 0, json!({}), Some(mid)).await?;
         }
     }
     Ok(())
@@ -564,27 +518,19 @@ async fn send_outbound(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     let bytes = resp.bytes().await.unwrap_or_default();
     let v: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if !status.is_success() {
-        sqlx::query(
-            "UPDATE messages SET status = 3, external_error = $2, updated_at = now() WHERE id = $1",
-        )
-        .bind(msg_id)
-        .bind(
-            v["error"]["message"]
-                .as_str()
-                .unwrap_or("Facebook send failed"),
-        )
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE messages SET status = 3, external_error = $2, updated_at = now() WHERE id = $1")
+            .bind(msg_id)
+            .bind(v["error"]["message"].as_str().unwrap_or("Facebook send failed"))
+            .execute(&st.db)
+            .await?;
         return Ok(());
     }
     if let Some(mid) = v["message_id"].as_str() {
-        sqlx::query(
-            "UPDATE messages SET source_id = $2, status = 1, updated_at = now() WHERE id = $1",
-        )
-        .bind(msg_id)
-        .bind(mid)
-        .execute(&st.db)
-        .await?;
+        sqlx::query("UPDATE messages SET source_id = $2, status = 1, updated_at = now() WHERE id = $1")
+            .bind(msg_id)
+            .bind(mid)
+            .execute(&st.db)
+            .await?;
     }
     Ok(())
 }

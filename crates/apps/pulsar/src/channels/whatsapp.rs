@@ -31,18 +31,13 @@ fn field<'a>(v: &'a Value, k: &str) -> Result<&'a str, ApiError> {
         .ok_or_else(|| ApiError::bad(format!("{k} can't be blank")))
 }
 fn safe_id(s: &str) -> bool {
-    !s.is_empty()
-        && s.bytes()
-            .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
 }
 fn verify(secret: &str, signature: &str, body: &[u8]) -> bool {
     if secret.is_empty() {
         return false;
     }
-    let Some(sig) = signature
-        .strip_prefix("sha256=")
-        .and_then(|s| hex::decode(s).ok())
-    else {
+    let Some(sig) = signature.strip_prefix("sha256=").and_then(|s| hex::decode(s).ok()) else {
         return false;
     };
     let Ok(mut mac) = Hmac::<Sha256>::new_from_slice(secret.as_bytes()) else {
@@ -52,10 +47,7 @@ fn verify(secret: &str, signature: &str, body: &[u8]) -> bool {
     mac.verify_slice(&sig).is_ok()
 }
 pub fn routes() -> Router<AppState> {
-    Router::new().route(
-        "/webhooks/whatsapp/{phone_number}",
-        get(verify_webhook).post(webhook),
-    )
+    Router::new().route("/webhooks/whatsapp/{phone_number}", get(verify_webhook).post(webhook))
 }
 pub fn account_routes() -> Router<AppState> {
     Router::new()
@@ -63,22 +55,13 @@ pub fn account_routes() -> Router<AppState> {
         .route("/whatsapp/authorization", post(embedded_authorization))
         .route("/whatsapp/manual/preview", post(manual_preview))
         .route("/whatsapp/manual/connect", post(manual_connect))
-        .route(
-            "/whatsapp/manual/{inbox_id}/webhook_status",
-            get(manual_webhook_status),
-        )
-        .route(
-            "/whatsapp/manual/{inbox_id}/setup_webhook",
-            post(manual_setup_webhook),
-        )
+        .route("/whatsapp/manual/{inbox_id}/webhook_status", get(manual_webhook_status))
+        .route("/whatsapp/manual/{inbox_id}/setup_webhook", post(manual_setup_webhook))
         .route("/whatsapp/web/inboxes", post(web_create_inbox))
         .route("/whatsapp/web/{inbox_id}/status", get(web_status))
         .route("/whatsapp/web/{inbox_id}/reconnect", post(web_reconnect))
         .route("/whatsapp/web/{inbox_id}/logout", post(web_logout))
-        .route(
-            "/whatsapp/web/{inbox_id}/switch_to_cloud",
-            post(web_switch_to_cloud),
-        )
+        .route("/whatsapp/web/{inbox_id}/switch_to_cloud", post(web_switch_to_cloud))
 }
 async fn create(
     State(st): State<AppState>,
@@ -86,25 +69,15 @@ async fn create(
     Path(account): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
-    let ch = body
-        .get("whatsapp_channel")
-        .filter(|v| v.is_object())
-        .unwrap_or(&body);
+    require_account(&st.db, &user, account).await?.require_admin()?;
+    let ch = body.get("whatsapp_channel").filter(|v| v.is_object()).unwrap_or(&body);
     let name = field(ch, "name").or_else(|_| field(&body, "name"))?;
     let phone = field(ch, "phone_number")?;
     let mut config = ch["provider_config"].clone();
     if ch["provider"].as_str().unwrap_or("whatsapp_cloud") != "whatsapp_cloud" {
         return Err(ApiError::bad("Unsupported WhatsApp provider"));
     }
-    for key in [
-        "api_key",
-        "app_secret",
-        "phone_number_id",
-        "business_account_id",
-    ] {
+    for key in ["api_key", "app_secret", "phone_number_id", "business_account_id"] {
         field(&config, key)?;
     }
     for key in ["phone_number_id", "business_account_id"] {
@@ -112,17 +85,18 @@ async fn create(
             return Err(ApiError::bad("Invalid provider ID"));
         }
     }
-    if config["webhook_verify_token"]
-        .as_str()
-        .is_none_or(str::is_empty)
-    {
+    if config["webhook_verify_token"].as_str().is_none_or(str::is_empty) {
         config["webhook_verify_token"] = json!(uuid::Uuid::new_v4().simple().to_string());
     }
     let mut tx = st.db.begin().await?;
     crate::inboxes::lock_and_check_inbox_limit(&mut tx, account).await?;
     let id: i64 = sqlx::query_scalar("INSERT INTO channel_whatsapp (account_id, phone_number, provider, provider_config, created_at, updated_at) VALUES ($1, $2, 'whatsapp_cloud', $3, now(), now()) RETURNING id").bind(account as i32).bind(phone).bind(&config).fetch_one(&mut *tx).await?;
     let inbox: i64 = sqlx::query_scalar("INSERT INTO inboxes (channel_id, account_id, name, channel_type, created_at, updated_at) VALUES ($1, $2, $3, 'Channel::Whatsapp', now(), now()) RETURNING id::bigint").bind(id).bind(account).bind(name).fetch_one(&mut *tx).await?;
-    sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())").bind(user.id).bind(inbox).execute(&mut *tx).await?;
+    sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())")
+        .bind(user.id)
+        .bind(inbox)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     st.hub.invalidate_cache(account, "inbox");
     let mut result = crate::inboxes::inbox_json(&st.db, account, inbox, true).await?;
@@ -133,16 +107,22 @@ async fn create(
     Ok(Json(result))
 }
 async fn config(db: &PgPool, id: i64) -> Result<Value, ApiError> {
-    Ok(sqlx::query_scalar("SELECT provider_config FROM channel_whatsapp WHERE id = $1 AND provider = 'whatsapp_cloud'").bind(id).fetch_optional(db).await?.ok_or_else(ApiError::not_found)?)
+    Ok(
+        sqlx::query_scalar(
+            "SELECT provider_config FROM channel_whatsapp WHERE id = $1 AND provider = 'whatsapp_cloud'",
+        )
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(ApiError::not_found)?,
+    )
 }
 const MESSAGING_ACCOUNT_FIELDS: [&str; 3] = ["messages", "calls", "smb_message_echoes"];
 const NOT_A_MESSAGING_ACCOUNT_SUBCODE: i64 = 2_388_339;
 const MESSAGING_SCOPE: &str = "whatsapp_business_messaging";
 
 pub(crate) fn insert_messaging_account_id(payload: &mut Value, cfg: &Value) {
-    if let Some(id) = cfg["messaging_account_id"]
-        .as_str()
-        .filter(|s| !s.is_empty())
+    if let Some(id) = cfg["messaging_account_id"].as_str().filter(|s| !s.is_empty())
         && let Some(obj) = payload.as_object_mut()
     {
         obj.insert("messaging_account_id".into(), json!(id));
@@ -168,10 +148,7 @@ async fn verify_webhook(
     {
         return Ok(StatusCode::FORBIDDEN.into_response());
     }
-    Ok(q.get("hub.challenge")
-        .cloned()
-        .unwrap_or_default()
-        .into_response())
+    Ok(q.get("hub.challenge").cloned().unwrap_or_default().into_response())
 }
 async fn webhook(
     State(st): State<AppState>,
@@ -194,8 +171,7 @@ async fn webhook(
     ) {
         return Ok(StatusCode::UNAUTHORIZED.into_response());
     }
-    let payload: Value =
-        serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON"))?;
+    let payload: Value = serde_json::from_slice(&body).map_err(|_| ApiError::bad("Invalid JSON"))?;
     let inbox: i64 = row.try_get("inbox_id")?;
     let account: i64 = row.try_get("account_id")?;
     let channel_id: i64 = row.try_get("channel_id")?;
@@ -253,13 +229,11 @@ async fn process_message(
     let (Some(id), Some(from)) = (msg["id"].as_str(), msg["from"].as_str()) else {
         return Ok(());
     };
-    if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)",
-    )
-    .bind(inbox as i32)
-    .bind(id)
-    .fetch_one(&st.db)
-    .await?
+    if sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)")
+        .bind(inbox as i32)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?
     {
         return Ok(());
     }
@@ -270,10 +244,7 @@ async fn process_message(
         .unwrap_or(from);
     let row = sqlx::query("SELECT id::bigint AS id, contact_id::bigint AS contact_id FROM contact_inboxes WHERE inbox_id = $1 AND source_id = $2").bind(inbox as i32).bind(from).fetch_optional(&st.db).await?;
     let (ci, contact) = if let Some(r) = row {
-        (
-            r.try_get::<i64, _>("id")?,
-            r.try_get::<i64, _>("contact_id")?,
-        )
+        (r.try_get::<i64, _>("id")?, r.try_get::<i64, _>("contact_id")?)
     } else {
         let c: i64 = sqlx::query_scalar("INSERT INTO contacts (name, phone_number, account_id, created_at, updated_at, last_activity_at) VALUES ($1, $2, $3, now(), now(), now()) RETURNING id::bigint").bind(name).bind(format!("+{}", from.trim_start_matches('+'))).bind(account as i32).fetch_one(&st.db).await?;
         let ci: i64 = sqlx::query_scalar("INSERT INTO contact_inboxes (contact_id, inbox_id, source_id, created_at, updated_at, pubsub_token) VALUES ($1, $2, $3, now(), now(), $4) RETURNING id::bigint").bind(c).bind(inbox as i32).bind(from).bind(uuid::Uuid::new_v4().to_string()).fetch_one(&st.db).await?;
@@ -285,10 +256,7 @@ async fn process_message(
     let kind = msg["type"].as_str().unwrap_or("");
     let content = match kind {
         "text" => msg["text"]["body"].as_str().unwrap_or("").to_owned(),
-        "location" => format!(
-            "{} {}",
-            msg["location"]["latitude"], msg["location"]["longitude"]
-        ),
+        "location" => format!("{} {}", msg["location"]["latitude"], msg["location"]["longitude"]),
         "contacts" => msg["contacts"].to_string(),
         "interactive" => msg["interactive"]["button_reply"]["title"]
             .as_str()
@@ -361,20 +329,12 @@ async fn media(
     }
     if url.origin() != api.origin()
         && !url.host_str().is_some_and(|h| {
-            h == "facebook.com"
-                || h.ends_with(".facebook.com")
-                || h == "fbcdn.net"
-                || h.ends_with(".fbcdn.net")
+            h == "facebook.com" || h.ends_with(".facebook.com") || h == "fbcdn.net" || h.ends_with(".fbcdn.net")
         })
     {
         anyhow::bail!("untrusted media host")
     }
-    let mut response = client
-        .get(url)
-        .bearer_auth(token)
-        .send()
-        .await?
-        .error_for_status()?;
+    let mut response = client.get(url).bearer_auth(token).send().await?.error_for_status()?;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await? {
         if bytes.len() + chunk.len() > crate::storage::MAX_BYTES {
@@ -383,9 +343,7 @@ async fn media(
         bytes.extend_from_slice(&chunk);
     }
     let filename = msg[kind]["filename"].as_str().unwrap_or("attachment");
-    let mime = msg[kind]["mime_type"]
-        .as_str()
-        .unwrap_or("application/octet-stream");
+    let mime = msg[kind]["mime_type"].as_str().unwrap_or("application/octet-stream");
     if let Some(mid) = created["id"].as_i64() {
         crate::storage::attach_to_message(
             &st.db,
@@ -466,22 +424,18 @@ async fn whatsapp_config_str(db: &PgPool, name: &str) -> Option<String> {
     {
         return Some(v);
     }
-    let row: Option<(Value,)> =
-        sqlx::query_as("SELECT serialized_value FROM installation_configs WHERE name = $1")
-            .bind(name)
-            .fetch_optional(db)
-            .await
-            .ok()
-            .flatten();
+    let row: Option<(Value,)> = sqlx::query_as("SELECT serialized_value FROM installation_configs WHERE name = $1")
+        .bind(name)
+        .fetch_optional(db)
+        .await
+        .ok()
+        .flatten();
     row.and_then(|(v,)| {
-        v.get("value")
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-            .or_else(|| {
-                v.as_str()
-                    .and_then(|s| s.lines().find_map(|l| l.strip_prefix("value: ")))
-                    .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_owned())
-            })
+        v.get("value").and_then(Value::as_str).map(str::to_owned).or_else(|| {
+            v.as_str()
+                .and_then(|s| s.lines().find_map(|l| l.strip_prefix("value: ")))
+                .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_owned())
+        })
     })
     .filter(|s| !s.is_empty())
 }
@@ -522,12 +476,7 @@ fn mark_denied_cache(key: String, secs: u64) {
     }
 }
 
-async fn check_messaging_scope_access(
-    db: &PgPool,
-    channel_id: i64,
-    cfg: &Value,
-    entry_id: &str,
-) -> bool {
+async fn check_messaging_scope_access(db: &PgPool, channel_id: i64, cfg: &Value, entry_id: &str) -> bool {
     let api_key = cfg["api_key"].as_str().unwrap_or("");
     let app_secret = cfg["app_secret"].as_str().unwrap_or("");
     if api_key.is_empty() {
@@ -550,12 +499,8 @@ async fn check_messaging_scope_access(
     };
     let ver = api_version();
     let app_access_token = if cfg["source"].as_str() == Some("embedded_signup") {
-        let app_id = whatsapp_config_str(db, "WHATSAPP_APP_ID")
-            .await
-            .unwrap_or_default();
-        let app_sec = whatsapp_config_str(db, "WHATSAPP_APP_SECRET")
-            .await
-            .unwrap_or_default();
+        let app_id = whatsapp_config_str(db, "WHATSAPP_APP_ID").await.unwrap_or_default();
+        let app_sec = whatsapp_config_str(db, "WHATSAPP_APP_SECRET").await.unwrap_or_default();
         if app_id.is_empty() || app_sec.is_empty() {
             mark_denied_cache(cache_key, 3600);
             return false;
@@ -612,19 +557,17 @@ async fn check_messaging_scope_access(
         .ok()
         .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
         .unwrap_or(Value::Null);
-    let granted = dbg_val["data"]["granular_scopes"]
-        .as_array()
-        .is_some_and(|scopes| {
-            scopes.iter().any(|s| {
-                s["scope"].as_str() == Some(MESSAGING_SCOPE)
-                    && s["target_ids"].as_array().is_some_and(|ids| {
-                        ids.iter().any(|tid| {
-                            tid.as_str() == Some(entry_id)
-                                || tid.as_i64().map(|n| n.to_string()).as_deref() == Some(entry_id)
-                        })
+    let granted = dbg_val["data"]["granular_scopes"].as_array().is_some_and(|scopes| {
+        scopes.iter().any(|s| {
+            s["scope"].as_str() == Some(MESSAGING_SCOPE)
+                && s["target_ids"].as_array().is_some_and(|ids| {
+                    ids.iter().any(|tid| {
+                        tid.as_str() == Some(entry_id)
+                            || tid.as_i64().map(|n| n.to_string()).as_deref() == Some(entry_id)
                     })
-            })
-        });
+                })
+        })
+    });
     if !granted {
         tracing::info!(
             channel_id,
@@ -645,24 +588,22 @@ async fn track_messaging_account(db: &PgPool, channel_id: i64, cfg: &Value, entr
         if check_messaging_scope_access(db, channel_id, cfg, entry_id).await
             && let Ok(mut tx) = db.begin().await
         {
-            if let Ok(Some(mut live_cfg)) = sqlx::query_scalar::<_, Value>(
-                "SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE",
-            )
-            .bind(channel_id)
-            .fetch_optional(&mut *tx)
-            .await
+            if let Ok(Some(mut live_cfg)) =
+                sqlx::query_scalar::<_, Value>("SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE")
+                    .bind(channel_id)
+                    .fetch_optional(&mut *tx)
+                    .await
                 && live_cfg["business_account_id"].as_str() == Some(entry_id)
                 && live_cfg["messaging_account_id"].as_str() != Some(entry_id)
                 && let Some(obj) = live_cfg.as_object_mut()
             {
                 obj.insert("messaging_account_id".into(), json!(entry_id));
-                let _ = sqlx::query(
-                    "UPDATE channel_whatsapp SET provider_config = $2, updated_at = now() WHERE id = $1",
-                )
-                .bind(channel_id)
-                .bind(&live_cfg)
-                .execute(&mut *tx)
-                .await;
+                let _ =
+                    sqlx::query("UPDATE channel_whatsapp SET provider_config = $2, updated_at = now() WHERE id = $1")
+                        .bind(channel_id)
+                        .bind(&live_cfg)
+                        .execute(&mut *tx)
+                        .await;
             }
             let _ = tx.commit().await;
         }
@@ -670,24 +611,21 @@ async fn track_messaging_account(db: &PgPool, channel_id: i64, cfg: &Value, entr
         && entry_id != webhook_id
         && let Ok(mut tx) = db.begin().await
     {
-        if let Ok(Some(mut live_cfg)) = sqlx::query_scalar::<_, Value>(
-            "SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE",
-        )
-        .bind(channel_id)
-        .fetch_optional(&mut *tx)
-        .await
+        if let Ok(Some(mut live_cfg)) =
+            sqlx::query_scalar::<_, Value>("SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE")
+                .bind(channel_id)
+                .fetch_optional(&mut *tx)
+                .await
             && live_cfg["business_account_id"].as_str() != Some(entry_id)
             && live_cfg["webhook_messaging_account_id"].as_str() != Some(entry_id)
             && let Some(obj) = live_cfg.as_object_mut()
         {
             obj.insert("webhook_messaging_account_id".into(), json!(entry_id));
-            let _ = sqlx::query(
-                "UPDATE channel_whatsapp SET provider_config = $2, updated_at = now() WHERE id = $1",
-            )
-            .bind(channel_id)
-            .bind(&live_cfg)
-            .execute(&mut *tx)
-            .await;
+            let _ = sqlx::query("UPDATE channel_whatsapp SET provider_config = $2, updated_at = now() WHERE id = $1")
+                .bind(channel_id)
+                .bind(&live_cfg)
+                .execute(&mut *tx)
+                .await;
         }
         let _ = tx.commit().await;
     }
@@ -701,9 +639,7 @@ async fn phone_number_listed_for_token(token: &str, waba_id: &str, phone_number_
             Some(c) => vec![("after", c)],
             None => vec![],
         };
-        let Ok(resp) = graph_get_with_error(token, &format!("/{ver}/{waba_id}/phone_numbers"), &q)
-            .await
-        else {
+        let Ok(resp) = graph_get_with_error(token, &format!("/{ver}/{waba_id}/phone_numbers"), &q).await else {
             return false;
         };
         if resp["data"]
@@ -724,16 +660,8 @@ async fn phone_number_listed_for_token(token: &str, waba_id: &str, phone_number_
     false
 }
 
-async fn try_adopt_webhook_messaging_account(
-    db: &PgPool,
-    channel_id: i64,
-    cfg: &Value,
-    failed_business: &str,
-) -> bool {
-    let Some(candidate) = cfg["webhook_messaging_account_id"]
-        .as_str()
-        .filter(|s| safe_id(s))
-    else {
+async fn try_adopt_webhook_messaging_account(db: &PgPool, channel_id: i64, cfg: &Value, failed_business: &str) -> bool {
+    let Some(candidate) = cfg["webhook_messaging_account_id"].as_str().filter(|s| safe_id(s)) else {
         return false;
     };
     let phone_number_id = cfg["phone_number_id"].as_str().unwrap_or("");
@@ -762,12 +690,11 @@ async fn try_adopt_webhook_messaging_account(
     let Ok(mut tx) = db.begin().await else {
         return false;
     };
-    let Ok(Some(mut live_cfg)) = sqlx::query_scalar::<_, Value>(
-        "SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE",
-    )
-    .bind(channel_id)
-    .fetch_optional(&mut *tx)
-    .await
+    let Ok(Some(mut live_cfg)) =
+        sqlx::query_scalar::<_, Value>("SELECT provider_config FROM channel_whatsapp WHERE id = $1 FOR UPDATE")
+            .bind(channel_id)
+            .fetch_optional(&mut *tx)
+            .await
     else {
         return false;
     };
@@ -829,28 +756,25 @@ pub(crate) async fn sync_templates(db: &PgPool, id: i64) -> Result<(), ApiError>
             } else {
                 vec![("after", cursor.as_str())]
             };
-            let response = match graph_get_with_error(
-                template_token,
-                &format!("/v14.0/{business}/message_templates"),
-                &query,
-            )
-            .await
-            {
-                Ok(v) => v,
-                Err((_, err_val, msg)) => {
-                    if !switched
-                        && cursor.is_empty()
-                        && is_not_messaging_account_err(err_val.as_ref())
-                        && try_adopt_webhook_messaging_account(db, id, &cfg, &business).await
-                    {
-                        cfg = config(db, id).await?;
-                        switched = true;
-                        should_retry = true;
-                        break;
+            let response =
+                match graph_get_with_error(template_token, &format!("/v14.0/{business}/message_templates"), &query)
+                    .await
+                {
+                    Ok(v) => v,
+                    Err((_, err_val, msg)) => {
+                        if !switched
+                            && cursor.is_empty()
+                            && is_not_messaging_account_err(err_val.as_ref())
+                            && try_adopt_webhook_messaging_account(db, id, &cfg, &business).await
+                        {
+                            cfg = config(db, id).await?;
+                            switched = true;
+                            should_retry = true;
+                            break;
+                        }
+                        return Err(ApiError::bad(msg));
                     }
-                    return Err(ApiError::bad(msg));
-                }
-            };
+                };
             let data = response["data"]
                 .as_array()
                 .ok_or_else(|| ApiError::bad("Invalid templates response"))?;
@@ -869,7 +793,13 @@ pub(crate) async fn sync_templates(db: &PgPool, id: i64) -> Result<(), ApiError>
         if should_retry {
             continue;
         }
-        sqlx::query("UPDATE channel_whatsapp SET message_templates = $2, message_templates_last_updated = now() WHERE id = $1").bind(id).bind(json!(templates)).execute(db).await?;
+        sqlx::query(
+            "UPDATE channel_whatsapp SET message_templates = $2, message_templates_last_updated = now() WHERE id = $1",
+        )
+        .bind(id)
+        .bind(json!(templates))
+        .execute(db)
+        .await?;
         return Ok(());
     }
 }
@@ -928,7 +858,8 @@ async fn send_outbound(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     .bind(id)
     .bind(ev.account_id)
     .fetch_optional(&st.db)
-    .await? else {
+    .await?
+    else {
         return Ok(());
     };
 
@@ -937,16 +868,7 @@ async fn send_outbound(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         let channel_id: i64 = row.try_get("channel_id")?;
         let inbox_id: i64 = row.try_get("inbox_id")?;
         let conv_id: i64 = row.try_get("conv_id")?;
-        return super::whatsapp_web::send_outbound(
-            st,
-            channel_id,
-            inbox_id,
-            conv_id,
-            id,
-            ev.account_id,
-            &row,
-        )
-        .await;
+        return super::whatsapp_web::send_outbound(st, channel_id, inbox_id, conv_id, id, ev.account_id, &row).await;
     }
     if provider != "whatsapp_cloud" {
         return Ok(());
@@ -986,7 +908,12 @@ async fn send_outbound(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     }.await;
     match result {
         Ok(source) => {
-            sqlx::query("UPDATE messages SET source_id = $1, updated_at = now() WHERE id = $2 AND account_id = $3").bind(source).bind(id).bind(ev.account_id).execute(&st.db).await?;
+            sqlx::query("UPDATE messages SET source_id = $1, updated_at = now() WHERE id = $2 AND account_id = $3")
+                .bind(source)
+                .bind(id)
+                .bind(ev.account_id)
+                .execute(&st.db)
+                .await?;
         }
         Err(e) => {
             sqlx::query("UPDATE messages SET status = 3, content_attributes = COALESCE(content_attributes, '{}'::json)::jsonb || jsonb_build_object('external_error', $1::text), updated_at = now() WHERE id = $2 AND account_id = $3").bind(e.to_string()).bind(id).bind(ev.account_id).execute(&st.db).await?;
@@ -1007,12 +934,7 @@ fn api_version() -> String {
         .unwrap_or_else(|| "v22.0".into())
 }
 
-async fn meta_get(
-    token: &str,
-    path: &str,
-    query: &[(&str, &str)],
-    err_msg: &str,
-) -> Result<Value, ApiError> {
+async fn meta_get(token: &str, path: &str, query: &[(&str, &str)], err_msg: &str) -> Result<Value, ApiError> {
     let resp = reqwest::Client::new()
         .get(format!("{}/{}{path}", base(), api_version()))
         .bearer_auth(token)
@@ -1036,12 +958,7 @@ async fn meta_get(
     Ok(val)
 }
 
-async fn meta_post(
-    token: &str,
-    path: &str,
-    payload: Value,
-    err_msg: &str,
-) -> Result<Value, ApiError> {
+async fn meta_post(token: &str, path: &str, payload: Value, err_msg: &str) -> Result<Value, ApiError> {
     let body = serde_json::to_vec(&payload).map_err(|e| ApiError::bad(e.to_string()))?;
     let resp = reqwest::Client::new()
         .post(format!("{}/{}{path}", base(), api_version()))
@@ -1123,11 +1040,10 @@ async fn validate_manual_setup(
         "WABA phone numbers fetch failed",
     )
     .await?;
-    let Some(mut phone_data) = numbers_resp["data"].as_array().and_then(|arr| {
-        arr.iter()
-            .find(|p| p["id"].as_str() == Some(phone_number_id))
-            .cloned()
-    }) else {
+    let Some(mut phone_data) = numbers_resp["data"]
+        .as_array()
+        .and_then(|arr| arr.iter().find(|p| p["id"].as_str() == Some(phone_number_id)).cloned())
+    else {
         return Err(ApiError::bad(
             "This Phone Number ID does not belong to the WABA ID you entered.",
         ));
@@ -1153,9 +1069,7 @@ async fn validate_manual_setup(
         ));
     }
 
-    let display_phone = phone_data["display_phone_number"]
-        .as_str()
-        .unwrap_or_default();
+    let display_phone = phone_data["display_phone_number"].as_str().unwrap_or_default();
     let phone_number = normalize_phone_plus(display_phone);
     let dup_phone: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM channel_whatsapp WHERE phone_number = $1 AND ($2::bigint IS NULL OR id::bigint <> $2))",
@@ -1210,8 +1124,7 @@ async fn validate_manual_setup(
     })?;
     let granted = perms["data"].as_array().is_some_and(|arr| {
         arr.iter().any(|p| {
-            p["permission"].as_str() == Some("whatsapp_business_messaging")
-                && p["status"].as_str() == Some("granted")
+            p["permission"].as_str() == Some("whatsapp_business_messaging") && p["status"].as_str() == Some("granted")
         })
     });
     if !granted {
@@ -1224,10 +1137,7 @@ async fn validate_manual_setup(
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .map(str::to_string);
-    let suggested = format!(
-        "{} WhatsApp",
-        verified_name.as_deref().unwrap_or(&phone_number)
-    );
+    let suggested = format!("{} WhatsApp", verified_name.as_deref().unwrap_or(&phone_number));
     Ok(json!({
         "verified_name": verified_name,
         "display_phone_number": phone_number,
@@ -1245,9 +1155,7 @@ async fn embedded_authorization(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let code = body["code"]
         .as_str()
         .map(str::trim)
@@ -1279,8 +1187,7 @@ async fn embedded_authorization(
     if !tok_resp.status().is_success() {
         return Err(ApiError::bad("Token exchange failed"));
     }
-    let tok_val: Value =
-        serde_json::from_slice(&tok_resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+    let tok_val: Value = serde_json::from_slice(&tok_resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
     let access_token = tok_val["access_token"]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -1306,8 +1213,7 @@ async fn embedded_authorization(
     let pid = phone_entry["id"]
         .as_str()
         .unwrap_or(phone_number_id_param.unwrap_or(""));
-    let phone_number =
-        normalize_phone_plus(phone_entry["display_phone_number"].as_str().unwrap_or(pid));
+    let phone_number = normalize_phone_plus(phone_entry["display_phone_number"].as_str().unwrap_or(pid));
     let verified_name = phone_entry["verified_name"]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -1399,9 +1305,7 @@ async fn manual_preview(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let waba_id = body["waba_id"].as_str().unwrap_or("");
     let phone_number_id = body["phone_number_id"].as_str().unwrap_or("");
     let access_token = body["access_token"].as_str().unwrap_or("");
@@ -1417,25 +1321,18 @@ async fn manual_connect(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let waba_id = body["waba_id"].as_str().unwrap_or("");
     let phone_number_id = body["phone_number_id"].as_str().unwrap_or("");
     let access_token = body["access_token"].as_str().unwrap_or("");
     let app_secret = body["app_secret"].as_str().unwrap_or("");
-    let preview =
-        validate_manual_setup(&st.db, waba_id, phone_number_id, access_token, None).await?;
+    let preview = validate_manual_setup(&st.db, waba_id, phone_number_id, access_token, None).await?;
     let phone_number = preview["display_phone_number"].as_str().unwrap_or("");
     let inbox_name = body["inbox_name"]
         .as_str()
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| {
-            preview["suggested_inbox_name"]
-                .as_str()
-                .unwrap_or("WhatsApp")
-        });
+        .unwrap_or_else(|| preview["suggested_inbox_name"].as_str().unwrap_or("WhatsApp"));
     let verify_token = uuid::Uuid::new_v4().simple().to_string();
     let cfg = json!({
         "api_key": access_token,
@@ -1466,13 +1363,11 @@ async fn manual_connect(
     .bind(inbox_name)
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(
-        "INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())",
-    )
-    .bind(user.id)
-    .bind(inbox_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())")
+        .bind(user.id)
+        .bind(inbox_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     st.hub.invalidate_cache(account_id, "inbox");
 
@@ -1482,9 +1377,7 @@ async fn manual_connect(
     );
     let webhook_err = subscribe_webhook_meta(
         preview["waba_id"].as_str().unwrap_or(waba_id),
-        preview["phone_number_id"]
-            .as_str()
-            .unwrap_or(phone_number_id),
+        preview["phone_number_id"].as_str().unwrap_or(phone_number_id),
         access_token,
         &callback_url,
         &verify_token,
@@ -1506,11 +1399,7 @@ async fn manual_connect(
     ))
 }
 
-async fn load_manual_whatsapp_inbox(
-    db: &PgPool,
-    account_id: i64,
-    inbox_id: i64,
-) -> Result<(String, Value), ApiError> {
+async fn load_manual_whatsapp_inbox(db: &PgPool, account_id: i64, inbox_id: i64) -> Result<(String, Value), ApiError> {
     let row = sqlx::query(
         "SELECT w.phone_number, w.provider_config
          FROM inboxes i
@@ -1530,18 +1419,11 @@ async fn load_manual_whatsapp_inbox(
     Ok((phone, cfg))
 }
 
-async fn fetch_manual_webhook_status(
-    frontend_url: &str,
-    phone: &str,
-    cfg: &Value,
-) -> Result<Value, ApiError> {
+async fn fetch_manual_webhook_status(frontend_url: &str, phone: &str, cfg: &Value) -> Result<Value, ApiError> {
     let token = cfg["api_key"].as_str().unwrap_or("");
     let pid = cfg["phone_number_id"].as_str().unwrap_or("");
     let waba_id = cfg["business_account_id"].as_str().unwrap_or("");
-    let callback_url = format!(
-        "{}/webhooks/whatsapp/{phone}",
-        frontend_url.trim_end_matches('/')
-    );
+    let callback_url = format!("{}/webhooks/whatsapp/{phone}", frontend_url.trim_end_matches('/'));
     let phone_resp = meta_get(
         token,
         &format!("/{pid}"),
@@ -1580,13 +1462,9 @@ async fn manual_webhook_status(
     user: CurrentUser,
     Path((account_id, inbox_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (phone, cfg) = load_manual_whatsapp_inbox(&st.db, account_id, inbox_id).await?;
-    Ok(Json(
-        fetch_manual_webhook_status(&st.frontend_url, &phone, &cfg).await?,
-    ))
+    Ok(Json(fetch_manual_webhook_status(&st.frontend_url, &phone, &cfg).await?))
 }
 
 /// POST /whatsapp/manual/{inbox_id}/setup_webhook
@@ -1595,29 +1473,18 @@ async fn manual_setup_webhook(
     user: CurrentUser,
     Path((account_id, inbox_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (phone, cfg) = load_manual_whatsapp_inbox(&st.db, account_id, inbox_id).await?;
     let token = cfg["api_key"].as_str().unwrap_or("");
     let pid = cfg["phone_number_id"].as_str().unwrap_or("");
     let waba_id = cfg["business_account_id"].as_str().unwrap_or("");
     let verify_token = cfg["webhook_verify_token"].as_str().unwrap_or("");
-    let callback_url = format!(
-        "{}/webhooks/whatsapp/{phone}",
-        st.frontend_url.trim_end_matches('/')
-    );
+    let callback_url = format!("{}/webhooks/whatsapp/{phone}", st.frontend_url.trim_end_matches('/'));
     subscribe_webhook_meta(waba_id, pid, token, &callback_url, verify_token).await?;
-    Ok(Json(
-        fetch_manual_webhook_status(&st.frontend_url, &phone, &cfg).await?,
-    ))
+    Ok(Json(fetch_manual_webhook_status(&st.frontend_url, &phone, &cfg).await?))
 }
 
-async fn load_wa_web_inbox(
-    db: &PgPool,
-    account_id: i64,
-    inbox_id: i64,
-) -> Result<(i64, String, Value), ApiError> {
+async fn load_wa_web_inbox(db: &PgPool, account_id: i64, inbox_id: i64) -> Result<(i64, String, Value), ApiError> {
     let row = sqlx::query(
         "SELECT w.id::bigint AS channel_id, w.provider, w.phone_number, w.provider_config
          FROM inboxes i
@@ -1631,9 +1498,7 @@ async fn load_wa_web_inbox(
     .ok_or_else(ApiError::not_found)?;
     let provider: String = row.try_get("provider")?;
     if provider != super::whatsapp_web::PROVIDER_WEB {
-        return Err(ApiError::bad(
-            "This inbox is already using Meta WhatsApp Cloud API",
-        ));
+        return Err(ApiError::bad("This inbox is already using Meta WhatsApp Cloud API"));
     }
     Ok((
         row.try_get("channel_id")?,
@@ -1676,9 +1541,7 @@ async fn web_create_inbox(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let inbox_name = body["name"]
         .as_str()
         .map(str::trim)
@@ -1717,20 +1580,15 @@ async fn web_create_inbox(
     .bind(inbox_name)
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(
-        "INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())",
-    )
-    .bind(user.id)
-    .bind(inbox_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1, $2, now(), now())")
+        .bind(user.id)
+        .bind(inbox_id)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     st.hub.invalidate_cache(account_id, "inbox");
 
-    if let Err(e) =
-        super::whatsapp_web::start_session(st.clone(), ch_id, inbox_id, account_id, pair_phone)
-            .await
-    {
+    if let Err(e) = super::whatsapp_web::start_session(st.clone(), ch_id, inbox_id, account_id, pair_phone).await {
         tracing::warn!(error = %e, ch_id, "failed to start WA QR session");
     }
 
@@ -1747,9 +1605,7 @@ async fn web_status(
     user: CurrentUser,
     Path((account_id, inbox_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (ch_id, db_phone, _cfg) = load_wa_web_inbox(&st.db, account_id, inbox_id).await?;
     let snap = super::whatsapp_web::snapshot_for(ch_id).await;
     Ok(Json(web_status_json(inbox_id, ch_id, &db_phone, &snap)))
@@ -1762,9 +1618,7 @@ async fn web_reconnect(
     Path((account_id, inbox_id)): Path<(i64, i64)>,
     body: Option<Json<Value>>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (ch_id, db_phone, _cfg) = load_wa_web_inbox(&st.db, account_id, inbox_id).await?;
     let pair_phone = body
         .and_then(|Json(v)| v["pair_phone"].as_str().map(str::trim).map(str::to_string))
@@ -1782,9 +1636,7 @@ async fn web_logout(
     user: CurrentUser,
     Path((account_id, inbox_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (ch_id, _db_phone, _cfg) = load_wa_web_inbox(&st.db, account_id, inbox_id).await?;
     super::whatsapp_web::disconnect_session(&st.db, ch_id, true, true).await;
     let pending_phone = format!("qr-pending-{}", uuid::Uuid::new_v4().simple());
@@ -1811,9 +1663,7 @@ async fn web_switch_to_cloud(
     Path((account_id, inbox_id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let (ch_id, _db_phone, _cfg) = load_wa_web_inbox(&st.db, account_id, inbox_id).await?;
 
     let waba_id = body["waba_id"].as_str().unwrap_or("").trim();
@@ -1821,14 +1671,7 @@ async fn web_switch_to_cloud(
     let access_token = body["access_token"].as_str().unwrap_or("").trim();
     let app_secret = body["app_secret"].as_str().unwrap_or("").trim();
 
-    let preview = validate_manual_setup(
-        &st.db,
-        waba_id,
-        phone_number_id,
-        access_token,
-        Some(ch_id),
-    )
-    .await?;
+    let preview = validate_manual_setup(&st.db, waba_id, phone_number_id, access_token, Some(ch_id)).await?;
     let phone_number = preview["display_phone_number"].as_str().unwrap_or("");
     let verify_token = uuid::Uuid::new_v4().simple().to_string();
     let cfg = json!({
@@ -1864,9 +1707,7 @@ async fn web_switch_to_cloud(
     );
     let webhook_err = subscribe_webhook_meta(
         preview["waba_id"].as_str().unwrap_or(waba_id),
-        preview["phone_number_id"]
-            .as_str()
-            .unwrap_or(phone_number_id),
+        preview["phone_number_id"].as_str().unwrap_or(phone_number_id),
         access_token,
         &callback_url,
         &verify_token,
@@ -1928,8 +1769,14 @@ pub(crate) fn build_template_components_from_processed_params(processed: &Value)
     let mut components = Vec::new();
     if let Some(header) = processed.get("header").and_then(Value::as_object) {
         if let (Some(media_url), Some(media_type)) = (
-            header.get("media_url").and_then(Value::as_str).filter(|s| !s.is_empty()),
-            header.get("media_type").and_then(Value::as_str).filter(|s| !s.is_empty()),
+            header
+                .get("media_url")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty()),
+            header
+                .get("media_type")
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty()),
         ) {
             let mt = media_type.to_lowercase();
             components.push(json!({

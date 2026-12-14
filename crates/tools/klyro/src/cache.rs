@@ -93,8 +93,7 @@ impl KlyroCache {
     }
 
     pub fn invalidate_link(&self, domain: &str, key: &str) {
-        self.links
-            .remove(&(domain.to_ascii_lowercase(), key.to_string()));
+        self.links.remove(&(domain.to_ascii_lowercase(), key.to_string()));
     }
 
     pub fn invalidate_domain_links(&self, domain: &str) {
@@ -120,9 +119,7 @@ impl KlyroCache {
     }
 
     pub fn get_domain(&self, host: &str) -> Option<CachedDomain> {
-        self.domains
-            .get(&host.to_ascii_lowercase())
-            .map(|r| r.value().clone())
+        self.domains.get(&host.to_ascii_lowercase()).map(|r| r.value().clone())
     }
 
     pub fn is_short_domain(&self, host: &str) -> bool {
@@ -136,7 +133,6 @@ impl KlyroCache {
         if norm.is_empty() {
             return false;
         }
-        self.configured_short_domains.iter().any(|d| d == &norm)
-            || self.domains.contains_key(&norm)
+        self.configured_short_domains.iter().any(|d| d == &norm) || self.domains.contains_key(&norm)
     }
 }

@@ -407,35 +407,31 @@ async fn record_inner(st: OrbitState, input: LoginLogInput) {
 }
 
 pub async fn prune_logs(db: &PgPool) {
-    if let Err(err) = sqlx::query(
-        "DELETE FROM orbit_login_logs WHERE created_at < now() - ($1::bigint * interval '1 day')",
-    )
-    .bind(RETENTION_DAYS)
-    .execute(db)
-    .await
+    if let Err(err) =
+        sqlx::query("DELETE FROM orbit_login_logs WHERE created_at < now() - ($1::bigint * interval '1 day')")
+            .bind(RETENTION_DAYS)
+            .execute(db)
+            .await
     {
         tracing::warn!(error = %err, "failed time-based prune on orbit_login_logs");
         return;
     }
 
-    let total_bytes: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)",
-    )
-    .fetch_one(db)
-    .await
-    .unwrap_or(0);
+    let total_bytes: i64 = sqlx::query_scalar("SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)")
+        .fetch_one(db)
+        .await
+        .unwrap_or(0);
 
     if total_bytes < MAX_TABLE_BYTES {
         return;
     }
 
     for _ in 0..4 {
-        let live_bytes: i64 = sqlx::query_scalar(
-            "SELECT COALESCE(SUM(pg_column_size(t))::bigint, 0) FROM orbit_login_logs t",
-        )
-        .fetch_one(db)
-        .await
-        .unwrap_or(0);
+        let live_bytes: i64 =
+            sqlx::query_scalar("SELECT COALESCE(SUM(pg_column_size(t))::bigint, 0) FROM orbit_login_logs t")
+                .fetch_one(db)
+                .await
+                .unwrap_or(0);
         if live_bytes < TARGET_LIVE_BYTES {
             break;
         }
@@ -601,12 +597,11 @@ pub(crate) async fn list_login_logs(
     .fetch_one(&st.pulsar.db)
     .await?;
 
-    let table_size_bytes: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)",
-    )
-    .fetch_one(&st.pulsar.db)
-    .await
-    .unwrap_or(0);
+    let table_size_bytes: i64 =
+        sqlx::query_scalar("SELECT COALESCE(pg_total_relation_size('orbit_login_logs')::bigint, 0)")
+            .fetch_one(&st.pulsar.db)
+            .await
+            .unwrap_or(0);
 
     let mut res = Json(json!({
         "logs": logs,
@@ -644,12 +639,18 @@ mod tests {
         assert_eq!(extract_client_ip(&h), "203.0.113.9");
 
         let mut h_xff = HeaderMap::new();
-        h_xff.insert("x-forwarded-for", HeaderValue::from_static("127.0.0.1, 10.0.0.5, 1.1.1.1:443"));
+        h_xff.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("127.0.0.1, 10.0.0.5, 1.1.1.1:443"),
+        );
         h_xff.insert("x-real-ip", HeaderValue::from_static("172.16.0.2"));
         assert_eq!(extract_client_ip(&h_xff), "1.1.1.1");
 
         let mut h_v6 = HeaderMap::new();
-        h_v6.insert("x-forwarded-for", HeaderValue::from_static("10.0.0.1, [2606:4700:4700::1111]:8443"));
+        h_v6.insert(
+            "x-forwarded-for",
+            HeaderValue::from_static("10.0.0.1, [2606:4700:4700::1111]:8443"),
+        );
         assert_eq!(extract_client_ip(&h_v6), "2606:4700:4700::1111");
 
         let mut h_peer = HeaderMap::new();
@@ -663,17 +664,18 @@ mod tests {
         assert_eq!(extract_form_email(body), "admin+test@circleit.dev");
 
         assert_eq!(
-            parse_user_agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
+            parse_user_agent(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            ),
             (Some("Chrome"), Some("macOS"), Some("desktop"))
         );
         assert_eq!(
-            parse_user_agent("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"),
+            parse_user_agent(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
+            ),
             (Some("Safari"), Some("iOS"), Some("mobile"))
         );
-        assert_eq!(
-            parse_user_agent("curl/8.7.1"),
-            (Some("curl"), None, Some("bot"))
-        );
+        assert_eq!(parse_user_agent("curl/8.7.1"), (Some("curl"), None, Some("bot")));
     }
 
     #[tokio::test]

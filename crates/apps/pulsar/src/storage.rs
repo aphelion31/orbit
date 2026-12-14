@@ -25,22 +25,13 @@ const DEFAULT_SECRET: &str = "pulsar-dev-secret-change-me";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/api/v1/widget/direct_uploads",
-            post(widget_direct_upload_create),
-        )
-        .route(
-            "/rails/active_storage/disk_uploads/{key}",
-            put(disk_upload_put),
-        )
+        .route("/api/v1/widget/direct_uploads", post(widget_direct_upload_create))
+        .route("/rails/active_storage/disk_uploads/{key}", put(disk_upload_put))
         .route(
             "/rails/active_storage/blobs/redirect/{signed_id}/{filename}",
             get(serve),
         )
-        .route(
-            "/rails/active_storage/blobs/{signed_id}/{filename}",
-            get(serve),
-        )
+        .route("/rails/active_storage/blobs/{signed_id}/{filename}", get(serve))
 }
 
 // ---------- disk service (Rails ActiveStorage Disk layout) ----------
@@ -50,10 +41,7 @@ fn storage_root() -> PathBuf {
 }
 
 pub fn valid_key(key: &str) -> bool {
-    key.len() >= 4
-        && key
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+    key.len() >= 4 && key.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
 }
 
 fn blob_path_in(root: &FsPath, key: &str) -> PathBuf {
@@ -67,9 +55,7 @@ pub fn blob_path(key: &str) -> PathBuf {
 fn new_key() -> String {
     const C: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
     let mut rng = rand::thread_rng();
-    (0..28)
-        .map(|_| C[rng.gen_range(0..C.len())] as char)
-        .collect()
+    (0..28).map(|_| C[rng.gen_range(0..C.len())] as char).collect()
 }
 
 fn io_err(e: std::io::Error) -> ApiError {
@@ -99,11 +85,7 @@ fn clean_name(raw: &str) -> String {
         .take(255)
         .collect();
     let t = base.trim();
-    if t.is_empty() {
-        "file".into()
-    } else {
-        t.to_string()
-    }
+    if t.is_empty() { "file".into() } else { t.to_string() }
 }
 
 /// Keep only a plausible `type/subtype` value, otherwise octet-stream (header-safe).
@@ -111,23 +93,17 @@ fn clean_ct(raw: Option<&str>) -> String {
     match raw {
         Some(c)
             if c.contains('/')
-                && c.bytes()
-                    .all(|b| b.is_ascii_graphic() && b != b';' || b == b';')
+                && c.bytes().all(|b| b.is_ascii_graphic() && b != b';' || b == b';')
                 && c.len() <= 255 =>
         {
-            c.split(';')
-                .next()
-                .unwrap_or("")
-                .trim()
-                .to_ascii_lowercase()
+            c.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
         }
         _ => "application/octet-stream".into(),
     }
 }
 
 pub(crate) fn is_private_storage() -> bool {
-    !std::env::var("ACTIVE_STORAGE_PUBLIC")
-        .is_ok_and(|v| v.eq_ignore_ascii_case("true") || v == "1")
+    !std::env::var("ACTIVE_STORAGE_PUBLIC").is_ok_and(|v| v.eq_ignore_ascii_case("true") || v == "1")
 }
 
 pub(crate) fn generate_blob_key() -> String {
@@ -280,8 +256,7 @@ pub(crate) async fn detach_and_purge_exclusive(
     record_id: i64,
     name: &str,
 ) -> Result<(), ApiError> {
-    let Some((blob_id, key, _, _)) = find_attachment_blob(db, record_type, record_id, name).await?
-    else {
+    let Some((blob_id, key, _, _)) = find_attachment_blob(db, record_type, record_id, name).await? else {
         return Ok(());
     };
     let mut tx = db.begin().await?;
@@ -300,14 +275,12 @@ pub(crate) async fn detach_and_purge_exclusive(
     .bind(name)
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query(
-        "DELETE FROM active_storage_attachments WHERE record_type = $1 AND record_id = $2 AND name = $3",
-    )
-    .bind(record_type)
-    .bind(record_id)
-    .bind(name)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("DELETE FROM active_storage_attachments WHERE record_type = $1 AND record_id = $2 AND name = $3")
+        .bind(record_type)
+        .bind(record_id)
+        .bind(name)
+        .execute(&mut *tx)
+        .await?;
     if other_refs == 0
         && let Some(k) = locked_key
             .filter(|k| valid_key(k))
@@ -331,11 +304,7 @@ pub(crate) async fn detach_and_purge_exclusive(
 // ---------- staging helpers for chunked conversation exports ----------
 
 fn valid_staging_segment(seg: &str) -> bool {
-    !seg.is_empty()
-        && seg.len() <= 80
-        && seg
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    !seg.is_empty() && seg.len() <= 80 && seg.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 fn staging_root() -> PathBuf {
@@ -366,11 +335,7 @@ pub(crate) fn staging_file_path(prefix: &str, filename: &str) -> Result<PathBuf,
     Ok(resolve_staging_dir(prefix)?.join(filename))
 }
 
-pub(crate) async fn staging_write_file(
-    prefix: &str,
-    filename: &str,
-    src_path: &FsPath,
-) -> Result<(), ApiError> {
+pub(crate) async fn staging_write_file(prefix: &str, filename: &str, src_path: &FsPath) -> Result<(), ApiError> {
     let dst = staging_file_path(prefix, filename)?;
     if let Some(p) = dst.parent() {
         tokio::fs::create_dir_all(p).await.map_err(io_err)?;
@@ -499,11 +464,7 @@ fn hmac_sha256(key: &[u8], msg: &[u8]) -> Vec<u8> {
 }
 
 fn sig_for(blob_id: i64) -> String {
-    hex::encode(hmac_sha256(
-        secret().as_bytes(),
-        format!("blob:{blob_id}").as_bytes(),
-    ))[..32]
-        .to_string()
+    hex::encode(hmac_sha256(secret().as_bytes(), format!("blob:{blob_id}").as_bytes()))[..32].to_string()
 }
 
 pub(crate) fn signed_id(blob_id: i64) -> String {
@@ -521,10 +482,7 @@ pub(crate) fn verify_signed_id(s: &str) -> Option<i64> {
     if sig.len() != expected.len() {
         return None;
     }
-    let diff = sig
-        .bytes()
-        .zip(expected.bytes())
-        .fold(0u8, |acc, (a, b)| acc | (a ^ b));
+    let diff = sig.bytes().zip(expected.bytes()).fold(0u8, |acc, (a, b)| acc | (a ^ b));
     if diff == 0 { Some(id) } else { None }
 }
 
@@ -589,10 +547,7 @@ fn ct_eq(a: &str, b: &str) -> bool {
     if a.len() != b.len() {
         return false;
     }
-    a.bytes()
-        .zip(b.bytes())
-        .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-        == 0
+    a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 async fn serve(
@@ -602,8 +557,7 @@ async fn serve(
 ) -> ApiResult<Response> {
     let blob_id = verify_signed_id(&signed).ok_or_else(ApiError::not_found)?;
     let force_attachment = if q.exp.is_some() || q.disp.is_some() || q.sig.is_some() {
-        let (Some(exp), Some(disp), Some(sig)) = (q.exp, q.disp.as_deref(), q.sig.as_deref())
-        else {
+        let (Some(exp), Some(disp), Some(sig)) = (q.exp, q.disp.as_deref(), q.sig.as_deref()) else {
             return Err(ApiError::not_found());
         };
         if exp <= chrono::Utc::now().timestamp() {
@@ -617,12 +571,11 @@ async fn serve(
     } else {
         false
     };
-    let row: Option<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT key, filename, content_type FROM active_storage_blobs WHERE id = $1",
-    )
-    .bind(blob_id)
-    .fetch_optional(&st.db)
-    .await?;
+    let row: Option<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT key, filename, content_type FROM active_storage_blobs WHERE id = $1")
+            .bind(blob_id)
+            .fetch_optional(&st.db)
+            .await?;
     let (key, filename, ct) = row.ok_or_else(ApiError::not_found)?;
     if !valid_key(&key) {
         return Err(ApiError::not_found());
@@ -648,10 +601,7 @@ async fn serve(
             }
         })
         .collect();
-    let cd = format!(
-        "{disp}; filename=\"{ascii}\"; filename*=UTF-8''{}",
-        pct(&filename)
-    );
+    let cd = format!("{disp}; filename=\"{ascii}\"; filename*=UTF-8''{}", pct(&filename));
     Ok((
         [
             (header::CONTENT_TYPE, ct),
@@ -727,21 +677,19 @@ pub(crate) async fn find_account_blob(
     let Some(blob_id) = verify_signed_id(signed.trim()) else {
         return Ok(None);
     };
-    let blob: Option<(String, Option<String>)> = sqlx::query_as(
-        "SELECT filename, content_type FROM active_storage_blobs WHERE id = $1::bigint",
-    )
-    .bind(blob_id)
-    .fetch_optional(db)
-    .await?;
+    let blob: Option<(String, Option<String>)> =
+        sqlx::query_as("SELECT filename, content_type FROM active_storage_blobs WHERE id = $1::bigint")
+            .bind(blob_id)
+            .fetch_optional(db)
+            .await?;
     let Some((filename, ct)) = blob else {
         return Ok(None);
     };
-    let record_types: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT record_type FROM active_storage_attachments WHERE blob_id = $1::bigint",
-    )
-    .bind(blob_id)
-    .fetch_all(db)
-    .await?;
+    let record_types: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT record_type FROM active_storage_attachments WHERE blob_id = $1::bigint")
+            .bind(blob_id)
+            .fetch_all(db)
+            .await?;
     for rt in record_types {
         let Some(target) = record_table_for_blob(&rt) else {
             return Ok(None);
@@ -833,10 +781,7 @@ pub(crate) async fn attach_to_message(
 }
 
 /// Read the first audio attachment bytes of a message for Whisper transcription.
-pub(crate) async fn read_first_audio_blob(
-    db: &PgPool,
-    message_id: i64,
-) -> Result<(String, String, Vec<u8>), ApiError> {
+pub(crate) async fn read_first_audio_blob(db: &PgPool, message_id: i64) -> Result<(String, String, Vec<u8>), ApiError> {
     let row: Option<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT b.key, b.filename, b.content_type
          FROM attachments at
@@ -850,17 +795,14 @@ pub(crate) async fn read_first_audio_blob(
     .bind(message_id)
     .fetch_optional(db)
     .await?;
-    let (key, filename, ct) =
-        row.ok_or_else(|| ApiError::bad("Message has no audio attachment"))?;
+    let (key, filename, ct) = row.ok_or_else(|| ApiError::bad("Message has no audio attachment"))?;
     if !valid_key(&key) {
         return Err(ApiError::not_found());
     }
     let bytes = tokio::fs::read(blob_path(&key))
         .await
         .map_err(|_| ApiError::not_found())?;
-    let ct = ct
-        .filter(|c| !c.is_empty())
-        .unwrap_or_else(|| "audio/ogg".into());
+    let ct = ct.filter(|c| !c.is_empty()).unwrap_or_else(|| "audio/ogg".into());
     Ok((filename, ct, bytes))
 }
 
@@ -959,8 +901,8 @@ pub(crate) async fn create_with_attachments(
             "content_attributes" => {
                 let t = field.text().await.map_err(mp_err)?;
                 if !t.trim().is_empty() {
-                    content_attributes = serde_json::from_str(&t)
-                        .map_err(|_| ApiError::bad("content_attributes must be JSON"))?;
+                    content_attributes =
+                        serde_json::from_str(&t).map_err(|_| ApiError::bad("content_attributes must be JSON"))?;
                     if !content_attributes.is_object() {
                         return Err(ApiError::bad("content_attributes must be an object"));
                     }
@@ -978,14 +920,9 @@ pub(crate) async fn create_with_attachments(
                     let raw = field.text().await.map_err(mp_err)?;
                     let signed = raw.trim();
                     if !signed.is_empty() {
-                        let blob = find_account_blob(&st.db, account_id, signed)
-                            .await?
-                            .ok_or_else(|| {
-                                ApiError(
-                                    StatusCode::UNPROCESSABLE_ENTITY,
-                                    "Attachment blob is invalid".into(),
-                                )
-                            })?;
+                        let blob = find_account_blob(&st.db, account_id, signed).await?.ok_or_else(|| {
+                            ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Attachment blob is invalid".into())
+                        })?;
                         signed_blobs.push(blob);
                     }
                 }
@@ -1000,8 +937,7 @@ pub(crate) async fn create_with_attachments(
     crate::conversations::resolve_in_reply_to(&st.db, conv.id, 1, &mut content_attributes).await?;
 
     // 1. blobs on disk first (orphans are harmless, purge later)
-    let mut blobs: Vec<(i64, String, String)> =
-        Vec::with_capacity(files.len() + signed_blobs.len());
+    let mut blobs: Vec<(i64, String, String)> = Vec::with_capacity(files.len() + signed_blobs.len());
     for (fname, ct, bytes) in &files {
         let (blob_id, _) = save_blob(&st.db, bytes, fname, ct).await?;
         blobs.push((blob_id, fname.clone(), ct.clone()));
@@ -1052,12 +988,10 @@ pub(crate) async fn create_with_attachments(
     }
 
     // 4. broadcast with attachments populated
-    let m: Msg = sqlx::query_as(&format!(
-        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"
-    ))
-    .bind(msg_id)
-    .fetch_one(&st.db)
-    .await?;
+    let m: Msg = sqlx::query_as(&format!("SELECT {MSG_COLS} FROM messages m WHERE m.id = $1"))
+        .bind(msg_id)
+        .fetch_one(&st.db)
+        .await?;
     let conv = reload(&st.db, conv.id).await?;
     let mut data = msg_json(&st.db, &m, &conv).await;
     data["attachments"] = json!(attachments_json(&st.db, msg_id).await);
@@ -1099,14 +1033,9 @@ pub async fn set_avatar_bytes(
     if bytes.is_empty() || bytes.len() > MAX_AVATAR_BYTES {
         return Err(ApiError::bad("Ukuran avatar harus antara 1 byte dan 5 MB"));
     }
-    let ct = detect_avatar_mime(bytes).ok_or_else(|| {
-        ApiError::bad("Format avatar harus berupa PNG, JPEG, WEBP, atau GIF")
-    })?;
-    let fname = clean_name(if filename.trim().is_empty() {
-        "avatar"
-    } else {
-        filename
-    });
+    let ct = detect_avatar_mime(bytes)
+        .ok_or_else(|| ApiError::bad("Format avatar harus berupa PNG, JPEG, WEBP, atau GIF"))?;
+    let fname = clean_name(if filename.trim().is_empty() { "avatar" } else { filename });
     let (blob_id, _) = save_blob(db, bytes, &fname, ct).await?;
     let old = swap_attachment(db, record_type, record_id, "avatar", Some(blob_id)).await?;
     purge_blobs(db, &old).await;
@@ -1164,11 +1093,7 @@ pub async fn avatar_urls_batch(
 }
 
 /// Detach and purge the record's avatar.
-pub async fn remove_avatar(
-    db: &PgPool,
-    record_type: &str,
-    record_id: i64,
-) -> Result<(), ApiError> {
+pub async fn remove_avatar(db: &PgPool, record_type: &str, record_id: i64) -> Result<(), ApiError> {
     let old = swap_attachment(db, record_type, record_id, "avatar", None).await?;
     purge_blobs(db, &old).await;
     Ok(())
@@ -1202,24 +1127,15 @@ mod tests {
     #[test]
     fn hmac_rfc4231_case2() {
         let out = hex::encode(hmac_sha256(b"Jefe", b"what do ya want for nothing?"));
-        assert_eq!(
-            out,
-            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
-        );
+        assert_eq!(out, "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
     }
 
     #[test]
     fn account_blob_record_type_allowlist() {
         assert_eq!(record_table_for_blob("Attachment"), Some("attachments"));
         assert_eq!(record_table_for_blob("Portal"), Some("portals"));
-        assert_eq!(
-            record_table_for_blob("CannedResponse"),
-            Some("canned_responses")
-        );
-        assert_eq!(
-            record_table_for_blob("Captain::Document"),
-            Some("captain_documents")
-        );
+        assert_eq!(record_table_for_blob("CannedResponse"), Some("canned_responses"));
+        assert_eq!(record_table_for_blob("Captain::Document"), Some("captain_documents"));
         assert_eq!(record_table_for_blob("Account"), Some("AccountSelf"));
         assert_eq!(record_table_for_blob("User"), None);
         assert_eq!(record_table_for_blob("UnknownModel"), None);
@@ -1227,16 +1143,10 @@ mod tests {
 
     #[test]
     fn avatar_magic_bytes_accepts_raster_and_rejects_svg() {
-        assert_eq!(
-            detect_avatar_mime(b"\x89PNG\r\n\x1a\n\x00\x00"),
-            Some("image/png")
-        );
+        assert_eq!(detect_avatar_mime(b"\x89PNG\r\n\x1a\n\x00\x00"), Some("image/png"));
         assert_eq!(detect_avatar_mime(b"\xff\xd8\xff\xe0abc"), Some("image/jpeg"));
         assert_eq!(detect_avatar_mime(b"GIF89a..."), Some("image/gif"));
-        assert_eq!(
-            detect_avatar_mime(b"RIFF\x00\x00\x00\x00WEBP"),
-            Some("image/webp")
-        );
+        assert_eq!(detect_avatar_mime(b"RIFF\x00\x00\x00\x00WEBP"), Some("image/webp"));
         assert_eq!(detect_avatar_mime(b"<svg onload=alert(1)>"), None);
         assert_eq!(detect_avatar_mime(b""), None);
     }
@@ -1246,11 +1156,7 @@ mod tests {
 
 /// Signed PUT target for a pending blob. Rails signs the disk URL too; we HMAC the key.
 fn direct_upload_token(key: &str) -> String {
-    hex::encode(hmac_sha256(
-        secret().as_bytes(),
-        format!("upload:{key}").as_bytes(),
-    ))[..32]
-        .to_string()
+    hex::encode(hmac_sha256(secret().as_bytes(), format!("upload:{key}").as_bytes()))[..32].to_string()
 }
 
 fn direct_upload_url(key: &str) -> String {
@@ -1284,8 +1190,12 @@ pub(crate) async fn conversation_direct_upload(
         "SELECT 1 FROM conversations c WHERE c.account_id = $1 AND c.display_id = $2
          AND ($3 OR EXISTS (SELECT 1 FROM inbox_members im WHERE im.inbox_id = c.inbox_id AND im.user_id = $4))",
     )
-    .bind(account_id).bind(display_id).bind(au.is_admin()).bind(user.id)
-    .fetch_optional(&st.db).await?;
+    .bind(account_id)
+    .bind(display_id)
+    .bind(au.is_admin())
+    .bind(user.id)
+    .fetch_optional(&st.db)
+    .await?;
     if visible.is_none() {
         return Err(ApiError::not_found());
     }
@@ -1368,12 +1278,7 @@ async fn disk_upload_put(
     let tok = q.get("token").cloned().unwrap_or_default();
     let want = direct_upload_token(&key);
     // constant-time compare: the token is an HMAC, do not leak a prefix through timing
-    let same = tok.len() == want.len()
-        && tok
-            .bytes()
-            .zip(want.bytes())
-            .fold(0u8, |a, (x, y)| a | (x ^ y))
-            == 0;
+    let same = tok.len() == want.len() && tok.bytes().zip(want.bytes()).fold(0u8, |a, (x, y)| a | (x ^ y)) == 0;
     if !valid_key(&key) || !same {
         return Err(ApiError::forbidden());
     }
@@ -1387,14 +1292,8 @@ async fn disk_upload_put(
         return Err(ApiError::bad("Uploaded size does not match byte_size"));
     }
     // A signed URL uploads once: an already stored blob is never overwritten through it.
-    if tokio::fs::try_exists(blob_path(&key))
-        .await
-        .unwrap_or(false)
-    {
-        return Err(ApiError(
-            StatusCode::CONFLICT,
-            "Blob already uploaded".into(),
-        ));
+    if tokio::fs::try_exists(blob_path(&key)).await.unwrap_or(false) {
+        return Err(ApiError(StatusCode::CONFLICT, "Blob already uploaded".into()));
     }
     write_file(&blob_path(&key), &body).await?;
     Ok(StatusCode::NO_CONTENT)

@@ -31,10 +31,7 @@ const MSG_MISSING_CREDS: &str = "Cloudflare RealtimeKit credentials are required
 
 pub fn account_routes() -> Router<AppState> {
     Router::new()
-        .route(
-            "/integrations/dyte/create_a_meeting",
-            post(create_a_meeting),
-        )
+        .route("/integrations/dyte/create_a_meeting", post(create_a_meeting))
         .route(
             "/integrations/dyte/add_participant_to_meeting",
             post(add_participant_to_meeting),
@@ -92,13 +89,12 @@ async fn load_dyte_creds(db: &PgPool, account_id: i64) -> Result<Option<DyteCred
 
 async fn authorize_conv(db: &PgPool, au: &AccountUser, c: &Conv) -> Result<(), ApiError> {
     if !au.is_admin() {
-        let member: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2)",
-        )
-        .bind(c.inbox_id)
-        .bind(au.user_id)
-        .fetch_one(db)
-        .await?;
+        let member: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2)")
+                .bind(c.inbox_id)
+                .bind(au.user_id)
+                .fetch_one(db)
+                .await?;
         if !member {
             return Err(ApiError::not_found());
         }
@@ -120,8 +116,7 @@ async fn authorize_conv(db: &PgPool, au: &AccountUser, c: &Conv) -> Result<(), A
 }
 
 fn json_id(v: &Value) -> Option<i64> {
-    v.as_i64()
-        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
+    v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok()))
 }
 
 fn render_dyte_response(v: Value) -> Response {
@@ -218,14 +213,7 @@ async fn dyte_add_participant(
         "picture": avatar_url,
         "preset_name": PRESET_NAME
     });
-    let resp = dyte_request(
-        client,
-        creds,
-        reqwest::Method::POST,
-        &path,
-        Some(payload.clone()),
-    )
-    .await;
+    let resp = dyte_request(client, creds, reqwest::Method::POST, &path, Some(payload.clone())).await;
     if !preset_not_found(&resp) {
         return resp;
     }
@@ -243,29 +231,15 @@ async fn dyte_refresh_token(
     dyte_request(client, creds, reqwest::Method::POST, &path, None).await
 }
 
-async fn dyte_fetch_participants(
-    client: &reqwest::Client,
-    creds: &DyteCreds,
-    meeting_id: &str,
-) -> Value {
+async fn dyte_fetch_participants(client: &reqwest::Client, creds: &DyteCreds, meeting_id: &str) -> Value {
     let path = format!("meetings/{meeting_id}/participants");
     dyte_request(client, creds, reqwest::Method::GET, &path, None).await
 }
 
 // ---------- ProcessorService logic ----------
 
-async fn store_participant_id(
-    db: &PgPool,
-    message_id: i64,
-    attrs: &Value,
-    client_id: &str,
-    participant_id: &str,
-) {
-    let mut updated = if attrs.is_object() {
-        attrs.clone()
-    } else {
-        json!({})
-    };
+async fn store_participant_id(db: &PgPool, message_id: i64, attrs: &Value, client_id: &str, participant_id: &str) {
+    let mut updated = if attrs.is_object() { attrs.clone() } else { json!({}) };
     let data = updated
         .as_object_mut()
         .unwrap()
@@ -286,13 +260,12 @@ async fn store_participant_id(
         .as_object_mut()
         .unwrap()
         .insert(client_id.to_string(), json!(participant_id));
-    if let Err(e) = sqlx::query(
-        "UPDATE messages SET content_attributes = $2::json, updated_at = now() WHERE id = $1::bigint",
-    )
-    .bind(message_id)
-    .bind(updated)
-    .execute(db)
-    .await
+    if let Err(e) =
+        sqlx::query("UPDATE messages SET content_attributes = $2::json, updated_at = now() WHERE id = $1::bigint")
+            .bind(message_id)
+            .bind(updated)
+            .execute(db)
+            .await
     {
         tracing::warn!("[dyte] Failed to store RealtimeKit participant ID for message {message_id}: {e}");
     }
@@ -332,11 +305,7 @@ async fn add_participant_flow(
 
     let resp = dyte_add_participant(&client, creds, meeting_id, client_id, name, avatar_url).await;
     if resp.get("error").is_none() {
-        if let Some(pid) = resp
-            .get("id")
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-        {
+        if let Some(pid) = resp.get("id").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
             store_participant_id(db, message_id, attrs, client_id, pid).await;
         }
         return render_dyte_response(resp);
@@ -391,13 +360,12 @@ async fn create_a_meeting(
         return Ok(render_dyte_response(json!({ "error": MSG_MISSING_CREDS })));
     };
 
-    let available_name: String = sqlx::query_scalar(
-        "SELECT COALESCE(NULLIF(display_name, ''), name) FROM users WHERE id = $1::bigint",
-    )
-    .bind(user.id)
-    .fetch_optional(&st.db)
-    .await?
-    .unwrap_or_else(|| user.name.clone());
+    let available_name: String =
+        sqlx::query_scalar("SELECT COALESCE(NULLIF(display_name, ''), name) FROM users WHERE id = $1::bigint")
+            .bind(user.id)
+            .fetch_optional(&st.db)
+            .await?
+            .unwrap_or_else(|| user.name.clone());
     let title = format!("{available_name} has started a meeting");
 
     let client = reqwest::Client::new();
@@ -468,10 +436,7 @@ async fn add_participant_to_meeting(
     };
 
     let client_id = format!("User:{}", user.id);
-    let avatar_url = format!(
-        "{}/integrations/slack/user.png",
-        st.frontend_url.trim_end_matches('/')
-    );
+    let avatar_url = format!("{}/integrations/slack/user.png", st.frontend_url.trim_end_matches('/'));
     let name = if user.name.trim().is_empty() {
         "Agent"
     } else {
@@ -479,16 +444,7 @@ async fn add_participant_to_meeting(
     };
     let attrs = attrs.unwrap_or_else(|| json!({}));
 
-    Ok(add_participant_flow(
-        &st.db,
-        &creds,
-        message_id,
-        &attrs,
-        &client_id,
-        name,
-        &avatar_url,
-    )
-    .await)
+    Ok(add_participant_flow(&st.db, &creds, message_id, &attrs, &client_id, name, &avatar_url).await)
 }
 
 // ---------- Widget handler ----------
@@ -556,10 +512,7 @@ async fn widget_add_participant_to_meeting(
     .ok_or_else(ApiError::not_found)?;
 
     if account_status == Some(1) {
-        return Err(ApiError(
-            StatusCode::UNAUTHORIZED,
-            "Account is suspended".into(),
-        ));
+        return Err(ApiError(StatusCode::UNAUTHORIZED, "Account is suspended".into()));
     }
 
     let auth_tok = headers
@@ -612,20 +565,8 @@ async fn widget_add_participant_to_meeting(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .unwrap_or("Visitor");
-    let avatar_url = format!(
-        "{}/integrations/slack/user.png",
-        st.frontend_url.trim_end_matches('/')
-    );
+    let avatar_url = format!("{}/integrations/slack/user.png", st.frontend_url.trim_end_matches('/'));
     let attrs = attrs.unwrap_or_else(|| json!({}));
 
-    Ok(add_participant_flow(
-        &st.db,
-        &creds,
-        message_id,
-        &attrs,
-        &client_id,
-        name,
-        &avatar_url,
-    )
-    .await)
+    Ok(add_participant_flow(&st.db, &creds, message_id, &attrs, &client_id, name, &avatar_url).await)
 }

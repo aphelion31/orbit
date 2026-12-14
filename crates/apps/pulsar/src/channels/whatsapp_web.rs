@@ -165,12 +165,7 @@ pub fn status_summary(channel_id: i64) -> Option<Value> {
     }))
 }
 
-pub async fn disconnect_session(
-    db: &PgPool,
-    channel_id: i64,
-    logout_remote: bool,
-    delete_store_data: bool,
-) {
+pub async fn disconnect_session(db: &PgPool, channel_id: i64, logout_remote: bool, delete_store_data: bool) {
     if let Some((_, sess)) = SESSIONS.remove(&channel_id) {
         if logout_remote {
             let client_opt = sess.client.write().await.take();
@@ -217,10 +212,7 @@ pub async fn start_session(
     }
 
     tokio::spawn(async move {
-        let store = Arc::new(super::whatsapp_web_store::PgWaStore::new(
-            st.db.clone(),
-            channel_id,
-        ));
+        let store = Arc::new(super::whatsapp_web_store::PgWaStore::new(st.db.clone(), channel_id));
 
         let s_qr = sess.clone();
         let s_pair = sess.clone();
@@ -442,11 +434,7 @@ fn resolve_sender_digits(ctx: &MessageContext) -> String {
     normalize_wa_digits(&ctx.info.source.chat.user)
 }
 
-async fn handle_inbound_message(
-    st: &AppState,
-    sess: &WaWebSession,
-    ctx: MessageContext,
-) -> anyhow::Result<()> {
+async fn handle_inbound_message(st: &AppState, sess: &WaWebSession, ctx: MessageContext) -> anyhow::Result<()> {
     if ctx.info.source.is_from_me
         || ctx.info.source.is_group
         || ctx.info.source.chat.is_newsletter()
@@ -461,24 +449,22 @@ async fn handle_inbound_message(
     }
 
     let msg_id = ctx.info.id.clone();
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)",
-    )
-    .bind(sess.inbox_id as i32)
-    .bind(&msg_id)
-    .fetch_one(&st.db)
-    .await?;
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM messages WHERE inbox_id = $1 AND source_id = $2)")
+            .bind(sess.inbox_id as i32)
+            .bind(&msg_id)
+            .fetch_one(&st.db)
+            .await?;
     if exists {
         return Ok(());
     }
 
-    let locked: bool = sqlx::query_scalar(
-        "SELECT COALESCE(lock_to_single_conversation, false) FROM inboxes WHERE id = $1",
-    )
-    .bind(sess.inbox_id)
-    .fetch_optional(&st.db)
-    .await?
-    .unwrap_or(false);
+    let locked: bool =
+        sqlx::query_scalar("SELECT COALESCE(lock_to_single_conversation, false) FROM inboxes WHERE id = $1")
+            .bind(sess.inbox_id)
+            .fetch_optional(&st.db)
+            .await?
+            .unwrap_or(false);
 
     let name = if ctx.info.push_name.trim().is_empty() {
         from.clone()
@@ -611,17 +597,13 @@ async fn ingest_media_attachment(
             (
                 ctx.client.download(aud as &dyn Downloadable).await?,
                 "audio.ogg".into(),
-                aud.mimetype
-                    .clone()
-                    .unwrap_or_else(|| "audio/ogg; codecs=opus".into()),
+                aud.mimetype.clone().unwrap_or_else(|| "audio/ogg; codecs=opus".into()),
                 Some(1),
             )
         } else if let Some(doc) = base.document_message.as_option() {
             (
                 ctx.client.download(doc as &dyn Downloadable).await?,
-                doc.file_name
-                    .clone()
-                    .unwrap_or_else(|| "document".into()),
+                doc.file_name.clone().unwrap_or_else(|| "document".into()),
                 doc.mimetype
                     .clone()
                     .unwrap_or_else(|| "application/octet-stream".into()),
@@ -642,17 +624,9 @@ async fn ingest_media_attachment(
         anyhow::bail!("media too large");
     }
 
-    crate::storage::attach_to_message(
-        &st.db,
-        account_id,
-        message_id,
-        &filename,
-        &mime,
-        &bytes,
-        file_type,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("attach_to_message failed: {}", e.1))?;
+    crate::storage::attach_to_message(&st.db, account_id, message_id, &filename, &mime, &bytes, file_type)
+        .await
+        .map_err(|e| anyhow::anyhow!("attach_to_message failed: {}", e.1))?;
     Ok(())
 }
 
@@ -863,14 +837,12 @@ pub async fn send_outbound(
 
     match res {
         Ok(source) => {
-            sqlx::query(
-                "UPDATE messages SET source_id = $1, updated_at = now() WHERE id = $2 AND account_id = $3",
-            )
-            .bind(source)
-            .bind(message_id)
-            .bind(account_id)
-            .execute(&st.db)
-            .await?;
+            sqlx::query("UPDATE messages SET source_id = $1, updated_at = now() WHERE id = $2 AND account_id = $3")
+                .bind(source)
+                .bind(message_id)
+                .bind(account_id)
+                .execute(&st.db)
+                .await?;
         }
         Err(e) => {
             sqlx::query(
