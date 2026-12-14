@@ -167,7 +167,7 @@ async fn require_orbit_auth(
         if let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await {
             let acc = access::resolve_access(&st, &user.email).await;
             let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
-            if acc.is_superadmin && !impersonating {
+            if acc.tools.veyra && !impersonating {
                 let (mut parts, body) = req.into_parts();
                 parts.extensions.insert(orbit_tool_veyra::VeyraActor {
                     email: user.email,
@@ -202,7 +202,7 @@ async fn require_orbit_auth(
         };
         let acc = access::resolve_access(&st, &user.email).await;
         let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
-        if !acc.is_superadmin || impersonating {
+        if !acc.tools.relay || impersonating {
             return access::forbidden_page("Relay", &user.email);
         }
         let res = next.run(req).await;
@@ -222,7 +222,7 @@ async fn require_orbit_auth(
         };
         let acc = access::resolve_access(&st, &user.email).await;
         let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
-        if !acc.is_superadmin || impersonating {
+        if !acc.tools.polaris || impersonating {
             return access::forbidden_page("Polaris", &user.email);
         }
         let mut res = next.run(req).await;
@@ -267,7 +267,7 @@ async fn require_orbit_auth(
         };
         let acc = access::resolve_access(&st, &user.email).await;
         let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
-        if !acc.is_superadmin || impersonating {
+        if !acc.tools.klyro || impersonating {
             if is_api {
                 return forbidden_json();
             }
