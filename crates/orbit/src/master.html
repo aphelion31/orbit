@@ -1363,8 +1363,87 @@
     .ac-actions {
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .ac-menu-trigger {
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-ctrl);
+      border: 1px solid var(--border-strong);
+      background: transparent;
+      color: var(--secondary);
+      cursor: pointer;
+      transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+    }
+
+    .ac-menu-trigger:hover,
+    .ac-menu-trigger[aria-expanded="true"] {
+      background: var(--raised);
+      color: var(--text);
+    }
+
+    .ac-menu-trigger:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .ac-menu {
+      position: fixed;
+      z-index: 80;
+      min-width: 164px;
+      padding: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .ac-menu[hidden] {
+      display: none !important;
+    }
+
+    .ac-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text);
+      font: 500 12.5px/1.2 var(--font-sans);
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .ac-menu-item:hover,
+    .ac-menu-item:focus-visible {
+      background: var(--raised);
+      outline: none;
+    }
+
+    .ac-menu-item.is-danger {
+      color: var(--err);
+    }
+
+    .ac-menu-item.is-danger:hover,
+    .ac-menu-item.is-danger:focus-visible {
+      background: color-mix(in srgb, var(--err) 12%, transparent);
+    }
+
+    .ac-menu-sep {
+      height: 1px;
+      margin: 4px 6px;
+      background: var(--border);
     }
 
     .ctrl-btn.primary {
@@ -2397,7 +2476,7 @@
               <th>Role</th>
               <th>Izin Aplikasi</th>
               <th>Tenant &amp; Isolasi</th>
-              <th>Aksi</th>
+              <th style="width:56px;text-align:right;">Aksi</th>
             </tr>
           </thead>
           <tbody id="ac-users-body">
@@ -2406,6 +2485,7 @@
         </table>
       </div>
     </div>
+    <div id="ac-action-menu" class="ac-menu" role="menu" hidden></div>
 
     <div id="panel-logs" hidden>
       <div class="ac-bar">
@@ -3715,7 +3795,113 @@
           });
       }
 
+      var acActionMenu = document.getElementById("ac-action-menu");
+      var acMenuTrigger = null;
+
+      function closeActionMenu() {
+        if (acMenuTrigger) {
+          acMenuTrigger.setAttribute("aria-expanded", "false");
+          acMenuTrigger = null;
+        }
+        if (acActionMenu) {
+          acActionMenu.hidden = true;
+          acActionMenu.replaceChildren();
+        }
+      }
+
+      function createKebabIcon() {
+        var ns = "http://www.w3.org/2000/svg";
+        var svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("width", "16");
+        svg.setAttribute("height", "16");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "currentColor");
+        svg.setAttribute("aria-hidden", "true");
+        [5, 12, 19].forEach(function (cy) {
+          var c = document.createElementNS(ns, "circle");
+          c.setAttribute("cx", "12");
+          c.setAttribute("cy", String(cy));
+          c.setAttribute("r", "1.75");
+          svg.appendChild(c);
+        });
+        return svg;
+      }
+
+      function addActionMenuItem(label, danger, onClick) {
+        var item = el("button", "ac-menu-item" + (danger ? " is-danger" : ""), label);
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          onClick();
+        });
+        acActionMenu.appendChild(item);
+      }
+
+      function openActionMenu(u, triggerBtn) {
+        if (!acActionMenu) return;
+        if (acMenuTrigger === triggerBtn && !acActionMenu.hidden) {
+          closeActionMenu();
+          return;
+        }
+        closeActionMenu();
+        acMenuTrigger = triggerBtn;
+        triggerBtn.setAttribute("aria-expanded", "true");
+
+        addActionMenuItem("Edit", false, function () {
+          closeActionMenu();
+          openUserModal(u);
+        });
+        if (!u.is_superadmin) {
+          addActionMenuItem("Impersonate", false, function () {
+            closeActionMenu();
+            doImpersonate(u, triggerBtn);
+          });
+          if (!currentMe || u.email.toLowerCase() !== String(currentMe.email || "").toLowerCase()) {
+            var sep = document.createElement("div");
+            sep.className = "ac-menu-sep";
+            sep.setAttribute("role", "separator");
+            acActionMenu.appendChild(sep);
+            addActionMenuItem("Hapus", true, function () {
+              closeActionMenu();
+              doDeleteUser(u, triggerBtn);
+            });
+          }
+        }
+
+        acActionMenu.style.visibility = "hidden";
+        acActionMenu.hidden = false;
+        var rect = triggerBtn.getBoundingClientRect();
+        var mw = acActionMenu.offsetWidth || 164;
+        var mh = acActionMenu.offsetHeight || 100;
+        var left = Math.max(8, Math.min(rect.right - mw, window.innerWidth - mw - 8));
+        var top = rect.bottom + 6;
+        if (top + mh > window.innerHeight - 8 && rect.top - mh - 6 >= 8) {
+          top = rect.top - mh - 6;
+        }
+        acActionMenu.style.left = Math.round(left) + "px";
+        acActionMenu.style.top = Math.round(top) + "px";
+        acActionMenu.style.visibility = "";
+      }
+
+      document.addEventListener("click", function (ev) {
+        if (!acActionMenu || acActionMenu.hidden) return;
+        if (acActionMenu.contains(ev.target)) return;
+        if (acMenuTrigger && acMenuTrigger.contains(ev.target)) return;
+        closeActionMenu();
+      });
+      document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape" && acActionMenu && !acActionMenu.hidden) {
+          var prev = acMenuTrigger;
+          closeActionMenu();
+          if (prev) prev.focus();
+        }
+      });
+      window.addEventListener("resize", closeActionMenu);
+      window.addEventListener("scroll", closeActionMenu, true);
+
       function renderUsersTable() {
+        closeActionMenu();
         if (!acUsersBody) return;
         acUsersBody.replaceChildren();
         if (!adminUsers.length) {
@@ -3786,24 +3972,19 @@
 
           var tdAct = document.createElement("td");
           var actWrap = el("div", "ac-actions");
-          var editBtn = el("button", "ctrl-btn compact", "Edit");
-          editBtn.type = "button";
-          editBtn.addEventListener("click", function () { openUserModal(u); });
-          actWrap.appendChild(editBtn);
-
-          if (!u.is_superadmin) {
-            var impBtn = el("button", "ctrl-btn compact", "Impersonate");
-            impBtn.type = "button";
-            impBtn.addEventListener("click", function () { doImpersonate(u, impBtn); });
-            actWrap.appendChild(impBtn);
-
-            if (!currentMe || u.email.toLowerCase() !== String(currentMe.email || "").toLowerCase()) {
-              var delBtn = el("button", "ctrl-btn compact danger", "Hapus");
-              delBtn.type = "button";
-              delBtn.addEventListener("click", function () { doDeleteUser(u, delBtn); });
-              actWrap.appendChild(delBtn);
-            }
-          }
+          var menuBtn = document.createElement("button");
+          menuBtn.type = "button";
+          menuBtn.className = "ac-menu-trigger";
+          menuBtn.setAttribute("aria-haspopup", "menu");
+          menuBtn.setAttribute("aria-expanded", "false");
+          menuBtn.setAttribute("aria-label", "Aksi untuk " + (u.email || u.name || "user"));
+          menuBtn.title = "Aksi";
+          menuBtn.appendChild(createKebabIcon());
+          menuBtn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            openActionMenu(u, menuBtn);
+          });
+          actWrap.appendChild(menuBtn);
           tdAct.appendChild(actWrap);
           tr.appendChild(tdAct);
           acUsersBody.appendChild(tr);
