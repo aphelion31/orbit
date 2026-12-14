@@ -20,11 +20,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route(
             "/saml_settings",
-            get(show)
-                .post(create)
-                .patch(update)
-                .put(update)
-                .delete(destroy),
+            get(show).post(create).patch(update).put(update).delete(destroy),
         )
         .route("/saml_settings/refresh", post(refresh))
 }
@@ -48,14 +44,8 @@ fn cert_fingerprint(cert: Option<&str>) -> Option<String> {
     if raw.is_empty() {
         return None;
     }
-    let body: String = raw
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.starts_with("-----"))
-        .collect();
-    let der = base64::engine::general_purpose::STANDARD
-        .decode(body.as_bytes())
-        .ok()?;
+    let body: String = raw.lines().map(str::trim).filter(|l| !l.starts_with("-----")).collect();
+    let der = base64::engine::general_purpose::STANDARD.decode(body.as_bytes()).ok()?;
     let digest = Sha256::digest(&der);
     let hex_str = hex::encode_upper(digest);
     let pairs: Vec<&str> = hex_str
@@ -91,9 +81,7 @@ impl SamlRow {
 }
 
 fn pick(body: &Value) -> &Value {
-    body.get("saml_settings")
-        .filter(|v| v.is_object())
-        .unwrap_or(body)
+    body.get("saml_settings").filter(|v| v.is_object()).unwrap_or(body)
 }
 
 fn opt_str(v: &Value, key: &str) -> Option<String> {
@@ -115,14 +103,8 @@ async fn fetch_row(st: &AppState, account_id: i64) -> Result<Option<SamlRow>, Ap
     .await?)
 }
 
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn show(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let Some(row) = fetch_row(&st, account_id).await? else {
         let base = st.frontend_url.trim_end_matches('/');
         return Ok(Json(json!({
@@ -146,9 +128,7 @@ async fn create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let p = pick(&body);
     let sso_url = opt_str(p, "sso_url");
     let certificate = opt_str(p, "certificate");
@@ -222,14 +202,8 @@ async fn update(
     create(State(st), user, Path(account_id), Json(body)).await
 }
 
-async fn destroy(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn destroy(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult<StatusCode> {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     sqlx::query("DELETE FROM account_saml_settings WHERE account_id = $1")
         .bind(account_id)
         .execute(&st.db)
@@ -273,17 +247,9 @@ fn parse_saml_metadata(xml: &str) -> (Option<String>, Option<String>, Option<Str
     (idp_entity_id, sso_url, cert_raw)
 }
 
-async fn refresh(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
-    let existing = fetch_row(&st, account_id)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+async fn refresh(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let existing = fetch_row(&st, account_id).await?.ok_or_else(ApiError::not_found)?;
     let url = existing
         .metadata_url
         .as_deref()
@@ -302,20 +268,10 @@ async fn refresh(
         .get(url)
         .send()
         .await
-        .map_err(|_| {
-            ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "Failed to fetch SAML metadata".into(),
-            )
-        })?
+        .map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Failed to fetch SAML metadata".into()))?
         .text()
         .await
-        .map_err(|_| {
-            ApiError(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "Failed to read SAML metadata".into(),
-            )
-        })?;
+        .map_err(|_| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Failed to read SAML metadata".into()))?;
 
     let (idp_entity_id, sso_url, certificate) = parse_saml_metadata(&xml);
     let row: SamlRow = sqlx::query_as(
@@ -340,10 +296,7 @@ async fn refresh(
 }
 
 /// POST /api/v1/auth/saml_login
-pub async fn saml_login(
-    State(st): State<AppState>,
-    Json(body): Json<Value>,
-) -> Result<Response, ApiError> {
+pub async fn saml_login(State(st): State<AppState>, Json(body): Json<Value>) -> Result<Response, ApiError> {
     let email = body["email"]
         .as_str()
         .map(|s| s.trim().to_lowercase())
@@ -374,8 +327,7 @@ pub async fn saml_login(
     let target_url = if let Some((account_id, sso_url)) = row {
         let sep = if sso_url.contains('?') { '&' } else { '?' };
         let relay = body["redirect_url"].as_str().unwrap_or("web");
-        let encoded_relay: String =
-            url::form_urlencoded::byte_serialize(relay.as_bytes()).collect();
+        let encoded_relay: String = url::form_urlencoded::byte_serialize(relay.as_bytes()).collect();
         format!("{sso_url}{sep}account_id={account_id}&RelayState={encoded_relay}")
     } else {
         let base = st.frontend_url.trim_end_matches('/');

@@ -17,7 +17,10 @@ use std::{
 fn key() -> Option<&'static [u8; 32]> {
     static KEY: OnceLock<Option<[u8; 32]>> = OnceLock::new();
     KEY.get_or_init(|| {
-        let (Ok(primary), Ok(salt)) = (std::env::var("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"), std::env::var("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT")) else {
+        let (Ok(primary), Ok(salt)) = (
+            std::env::var("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY"),
+            std::env::var("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT"),
+        ) else {
             tracing::warn!("Active Record encryption keys missing; email credentials will be stored as plaintext");
             return None;
         };
@@ -26,7 +29,8 @@ fn key() -> Option<&'static [u8; 32]> {
             return None;
         }
         Some(derive(&primary, &salt))
-    }).as_ref()
+    })
+    .as_ref()
 }
 
 /// ActiveRecord::Encryption::KeyGenerator#derive_key_from: PBKDF2-HMAC-SHA1 (load_defaults 7.0), 2**16 iterations.
@@ -93,9 +97,7 @@ pub fn new_secret() -> (String, String) {
     use rand::Rng;
     const B58: &[u8] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
     let mut r = rand::thread_rng();
-    let plain: String = (0..24)
-        .map(|_| B58[r.gen_range(0..B58.len())] as char)
-        .collect();
+    let plain: String = (0..24).map(|_| B58[r.gen_range(0..B58.len())] as char).collect();
     let stored = encrypt(&plain);
     (plain, stored)
 }
@@ -165,7 +167,8 @@ mod tests {
         let mut key = [0; 32];
         pbkdf2::pbkdf2_hmac::<Sha1>(b"testprimarykey123", b"testsalt123", 65_536, &mut key);
         // Independently generated with Ruby OpenSSL PBKDF2 and AES-256-GCM.
-        let expected = r#"{"p":"FK4h72X1","h":{"iv":"AAECAwQFBgcICQoL","at":"d/X7zrx2smSyct6rQuhtDA==","i":"MjgyYQ=="}}"#;
+        let expected =
+            r#"{"p":"FK4h72X1","h":{"iv":"AAECAwQFBgcICQoL","at":"d/X7zrx2smSyct6rQuhtDA==","i":"MjgyYQ=="}}"#;
         assert_eq!(
             encrypt_with_key("secret", &key, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]),
             expected
@@ -202,8 +205,7 @@ mod rails_compat {
 fn det_key() -> Result<Option<[u8; 32]>, crate::common::ApiError> {
     let primary = std::env::var("ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY").unwrap_or_default();
     let salt = std::env::var("ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT").unwrap_or_default();
-    let deterministic =
-        std::env::var("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY").unwrap_or_default();
+    let deterministic = std::env::var("ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY").unwrap_or_default();
     if primary.is_empty() || salt.is_empty() || deterministic.is_empty() {
         return Ok(None);
     }
@@ -217,8 +219,7 @@ pub fn encrypt_deterministic(token: &str) -> Result<String, crate::common::ApiEr
     };
     let compressed = token.len() > 140;
     let data = if compressed {
-        let mut encoder =
-            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
         encoder
             .write_all(token.as_bytes())
             .map_err(|_| crate::common::ApiError::bad("Token encryption failed"))?;
@@ -228,8 +229,7 @@ pub fn encrypt_deterministic(token: &str) -> Result<String, crate::common::ApiEr
     } else {
         token.as_bytes().to_vec()
     };
-    let mut mac =
-        <hmac::Hmac<sha2_compat::Sha256> as hmac::Mac>::new_from_slice(&key).expect("HMAC key");
+    let mut mac = <hmac::Hmac<sha2_compat::Sha256> as hmac::Mac>::new_from_slice(&key).expect("HMAC key");
     hmac::Mac::update(&mut mac, &data);
     let hash = hmac::Mac::finalize(mac).into_bytes();
     let iv = &hash[..12];
@@ -257,11 +257,7 @@ pub fn decrypt_deterministic(token: &str) -> Result<String, crate::common::ApiEr
             "Cannot decrypt token".into(),
         )
     };
-    let decode = |v: &Value| {
-        STANDARD
-            .decode(v.as_str().ok_or_else(fail)?)
-            .map_err(|_| fail())
-    };
+    let decode = |v: &Value| STANDARD.decode(v.as_str().ok_or_else(fail)?).map_err(|_| fail());
     let iv = decode(&v["h"]["iv"])?;
     let tag = decode(&v["h"]["at"])?;
     if iv.len() != 12 || tag.len() != 16 {

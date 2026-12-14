@@ -21,10 +21,7 @@ pub fn routes() -> Router<AppState> {
             post(create).patch(update).put(update).delete(destroy),
         )
         .route("/integrations/slack/list_all_channels", get(channels))
-        .route(
-            "/integrations/hooks/{id}/process_event",
-            post(process_event),
-        )
+        .route("/integrations/hooks/{id}/process_event", post(process_event))
 }
 
 pub fn public_routes() -> Router<AppState> {
@@ -34,21 +31,17 @@ pub fn public_routes() -> Router<AppState> {
 }
 
 async fn config(db: &PgPool, name: &str, default: &str) -> Result<String, ApiError> {
-    let row: Option<(Value,)> =
-        sqlx::query_as("SELECT serialized_value FROM installation_configs WHERE name=$1")
-            .bind(name)
-            .fetch_optional(db)
-            .await?;
+    let row: Option<(Value,)> = sqlx::query_as("SELECT serialized_value FROM installation_configs WHERE name=$1")
+        .bind(name)
+        .fetch_optional(db)
+        .await?;
     let stored = row
         .and_then(|(v,)| {
-            v.get("value")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                .or_else(|| {
-                    v.as_str()
-                        .and_then(|s| s.lines().find_map(|l| l.strip_prefix("value: ")))
-                        .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_owned())
-                })
+            v.get("value").and_then(Value::as_str).map(str::to_owned).or_else(|| {
+                v.as_str()
+                    .and_then(|s| s.lines().find_map(|l| l.strip_prefix("value: ")))
+                    .map(|s| s.trim().trim_matches('\'').trim_matches('"').to_owned())
+            })
         })
         .filter(|s| !s.is_empty() && s != "null" && s != "~");
     Ok(stored
@@ -56,11 +49,7 @@ async fn config(db: &PgPool, name: &str, default: &str) -> Result<String, ApiErr
         .unwrap_or_else(|| default.to_owned()))
 }
 
-async fn slack(
-    method: &str,
-    params: &[(&str, &str)],
-    token: Option<&str>,
-) -> Result<Value, ApiError> {
+async fn slack(method: &str, params: &[(&str, &str)], token: Option<&str>) -> Result<Value, ApiError> {
     let base = std::env::var("SLACK_API_URL").unwrap_or_else(|_| "https://slack.com/api".into());
     let body = url::form_urlencoded::Serializer::new(String::new())
         .extend_pairs(params.iter().copied())
@@ -76,10 +65,7 @@ async fn slack(
     if let Some(token) = token {
         req = req.bearer_auth(token);
     }
-    let response = req
-        .send()
-        .await
-        .map_err(|_| ApiError::bad("Slack request failed"))?;
+    let response = req.send().await.map_err(|_| ApiError::bad("Slack request failed"))?;
     if !response.status().is_success() {
         return Err(ApiError::bad("Slack request failed"));
     }
@@ -87,8 +73,7 @@ async fn slack(
         .text()
         .await
         .map_err(|_| ApiError::bad("Invalid Slack response"))?;
-    let value: Value =
-        serde_json::from_str(&text).map_err(|_| ApiError::bad("Invalid Slack response"))?;
+    let value: Value = serde_json::from_str(&text).map_err(|_| ApiError::bad("Invalid Slack response"))?;
     if value["ok"] != true {
         return Err(ApiError::bad("Slack request failed"));
     }
@@ -144,9 +129,7 @@ pub(crate) async fn app(db: &PgPool, account: i64, admin: bool) -> Result<Value,
     if admin {
         let redirect = format!(
             "{}/app/accounts/{account}/settings/integrations/slack",
-            std::env::var("FRONTEND_URL")
-                .unwrap_or_default()
-                .trim_end_matches('/')
+            std::env::var("FRONTEND_URL").unwrap_or_default().trim_end_matches('/')
         );
         let action = format!(
             "https://slack.com/oauth/v2/authorize?scope=commands,chat:write,channels:read,channels:manage,channels:join,groups:read,groups:write,im:write,mpim:write,users:read,users:read.email,chat:write.customize,channels:history,groups:history,mpim:history,im:history,files:read,files:write&client_id={}&redirect_uri={}",
@@ -170,9 +153,7 @@ async fn create(
     Path(account): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account).await?.require_admin()?;
     let code = body["code"]
         .as_str()
         .filter(|s| !s.is_empty())
@@ -188,13 +169,11 @@ async fn create(
     }
     let inbox = body["inbox_id"].as_i64();
     if let Some(id) = inbox {
-        if !sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM inboxes WHERE id=$1 AND account_id=$2)",
-        )
-        .bind(id)
-        .bind(account)
-        .fetch_one(&st.db)
-        .await?
+        if !sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM inboxes WHERE id=$1 AND account_id=$2)")
+            .bind(id)
+            .bind(account)
+            .fetch_one(&st.db)
+            .await?
         {
             return Err(ApiError::not_found());
         }
@@ -203,9 +182,7 @@ async fn create(
     let secret = config(&st.db, "SLACK_CLIENT_SECRET", "TEST_CLIENT_SECRET").await?;
     let redirect = format!(
         "{}/app/accounts/{account}/settings/integrations/slack",
-        std::env::var("FRONTEND_URL")
-            .unwrap_or_default()
-            .trim_end_matches('/')
+        std::env::var("FRONTEND_URL").unwrap_or_default().trim_end_matches('/')
     );
     let response = slack(
         "oauth.v2.access",
@@ -257,9 +234,7 @@ async fn channel_list(h: &Hook) -> Result<Vec<Value>, ApiError> {
                     .iter()
                     .cloned(),
             );
-            let next = result["response_metadata"]["next_cursor"]
-                .as_str()
-                .unwrap_or("");
+            let next = result["response_metadata"]["next_cursor"].as_str().unwrap_or("");
             if next.is_empty() {
                 break;
             }
@@ -271,14 +246,8 @@ async fn channel_list(h: &Hook) -> Result<Vec<Value>, ApiError> {
     }
     Ok(all)
 }
-async fn channels(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
+async fn channels(State(st): State<AppState>, user: CurrentUser, Path(account): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account).await?.require_admin()?;
     let h = hook(&st.db, account).await?;
     Ok(Json(json!(
         channel_list(&h)
@@ -294,9 +263,7 @@ async fn update(
     Path(account): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account).await?.require_admin()?;
     let h = hook(&st.db, account).await?;
     if let Some(mode) = body["message_mode"].as_str().filter(|s| !s.is_empty()) {
         if !["alert", "two_way"].contains(&mode) {
@@ -316,12 +283,7 @@ async fn update(
                     .as_deref()
                     .ok_or_else(|| ApiError::bad("Missing Slack token"))?,
             )?;
-            slack(
-                "conversations.join",
-                &[("channel", reference)],
-                Some(&token),
-            )
-            .await?;
+            slack("conversations.join", &[("channel", reference)], Some(&token)).await?;
         }
         let name = channel["name"]
             .as_str()
@@ -335,9 +297,7 @@ async fn destroy(
     user: CurrentUser,
     Path(account): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account).await?.require_admin()?;
     let h = hook(&st.db, account).await?;
     sqlx::query("DELETE FROM integrations_hooks WHERE id=$1 AND account_id=$2")
         .bind(h.id)
@@ -351,15 +311,12 @@ async fn process_event(
     user: CurrentUser,
     Path((account, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account)
-        .await?
-        .require_admin()?;
-    let app_id: (String,) =
-        sqlx::query_as("SELECT app_id FROM integrations_hooks WHERE id=$1 AND account_id=$2")
-            .bind(id)
-            .bind(account)
-            .fetch_one(&st.db)
-            .await?;
+    require_account(&st.db, &user, account).await?.require_admin()?;
+    let app_id: (String,) = sqlx::query_as("SELECT app_id FROM integrations_hooks WHERE id=$1 AND account_id=$2")
+        .bind(id)
+        .bind(account)
+        .fetch_one(&st.db)
+        .await?;
     if app_id.0 == "stripe" {
         return Err(ApiError::not_found());
     }
@@ -367,10 +324,7 @@ async fn process_event(
 }
 
 fn verify_slack_sig(secret: &str, headers: &HeaderMap, body: &[u8]) -> bool {
-    let Some(ts) = headers
-        .get("x-slack-request-timestamp")
-        .and_then(|v| v.to_str().ok())
-    else {
+    let Some(ts) = headers.get("x-slack-request-timestamp").and_then(|v| v.to_str().ok()) else {
         return false;
     };
     let Some(sig) = headers
@@ -397,9 +351,7 @@ async fn slack_webhook(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<impl IntoResponse, ApiError> {
-    let signing_secret = config(&st.db, "SLACK_SIGNING_SECRET", "")
-        .await
-        .unwrap_or_default();
+    let signing_secret = config(&st.db, "SLACK_SIGNING_SECRET", "").await.unwrap_or_default();
     if !signing_secret.is_empty() && !verify_slack_sig(&signing_secret, &headers, &body) {
         return Err(ApiError::unauthorized());
     }
@@ -412,10 +364,7 @@ async fn slack_webhook(
         let is_bot = ev["bot_id"].is_string() || ev["subtype"].as_str() == Some("bot_message");
         if ev["type"].as_str() == Some("message") && !is_bot {
             let text = ev["text"].as_str().unwrap_or("").trim();
-            let thread_ts = ev["thread_ts"]
-                .as_str()
-                .or_else(|| ev["ts"].as_str())
-                .unwrap_or("");
+            let thread_ts = ev["thread_ts"].as_str().or_else(|| ev["ts"].as_str()).unwrap_or("");
             if !text.is_empty() && !thread_ts.is_empty() {
                 let conv_id: Option<i64> = sqlx::query_scalar(
                     "SELECT id::bigint FROM conversations
@@ -453,15 +402,8 @@ struct SlackUploadQuery {
     sender_type: Option<String>,
 }
 
-async fn slack_uploads_show(
-    State(st): State<AppState>,
-    Query(q): Query<SlackUploadQuery>,
-) -> Response {
-    if let Some(key) = q
-        .blob_key
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
+async fn slack_uploads_show(State(st): State<AppState>, Query(q): Query<SlackUploadQuery>) -> Response {
+    if let Some(key) = q.blob_key.as_deref().map(str::trim).filter(|s| !s.is_empty())
         && let Ok(Some((id, filename))) = sqlx::query_as::<_, (i64, String)>(
             "SELECT id::bigint, filename FROM active_storage_blobs WHERE key = $1 LIMIT 1",
         )

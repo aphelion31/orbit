@@ -114,11 +114,10 @@ pub async fn ensure_schema(pool: &PgPool) -> anyhow::Result<()> {
     sqlx::query("ALTER TABLE orbit_mercury_accounts DROP CONSTRAINT IF EXISTS orbit_mercury_accounts_email_key")
         .execute(pool)
         .await?;
-    let has_legacy: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM orbit_mercury_accounts WHERE trim(owner_email) = '')",
-    )
-    .fetch_one(pool)
-    .await?;
+    let has_legacy: bool =
+        sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM orbit_mercury_accounts WHERE trim(owner_email) = '')")
+            .fetch_one(pool)
+            .await?;
     if has_legacy {
         let has_users: bool = sqlx::query_scalar("SELECT to_regclass('public.users') IS NOT NULL")
             .fetch_one(pool)
@@ -470,10 +469,12 @@ pub async fn upsert_account(
     .await?;
     let effective_default = is_default || !existing_default;
     if effective_default {
-        sqlx::query("UPDATE orbit_mercury_accounts SET is_default = FALSE WHERE lower(owner_email) = $1 AND is_default = TRUE")
-            .bind(&owner)
-            .execute(&mut *tx)
-            .await?;
+        sqlx::query(
+            "UPDATE orbit_mercury_accounts SET is_default = FALSE WHERE lower(owner_email) = $1 AND is_default = TRUE",
+        )
+        .bind(&owner)
+        .execute(&mut *tx)
+        .await?;
     }
     let row: (i64, String, String, String, bool) = sqlx::query_as(
         "INSERT INTO orbit_mercury_accounts (owner_email, email, display_name, jmap_username, encrypted_password, is_default, created_at, updated_at)

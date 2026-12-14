@@ -32,18 +32,13 @@ async fn policy(st: &AppState, a: i64, id: i64) -> Result<Value, ApiError> {
         .await?)
 }
 fn payload(v: &Value) -> &Value {
-    v.get("assignment_policy")
-        .filter(|x| x.is_object())
-        .unwrap_or(v)
+    v.get("assignment_policy").filter(|x| x.is_object()).unwrap_or(v)
 }
 fn validate(v: &Value) -> Result<(), ApiError> {
     if !v["name"].as_str().is_some_and(|s| !s.trim().is_empty()) {
         return Err(ApiError::bad("Name can't be blank"));
     }
-    if !matches!(
-        v["assignment_order"].as_str(),
-        Some("round_robin" | "balanced")
-    ) {
+    if !matches!(v["assignment_order"].as_str(), Some("round_robin" | "balanced")) {
         return Err(ApiError::bad("Invalid assignment order"));
     }
     if !matches!(
@@ -101,11 +96,7 @@ async fn index(State(st): State<AppState>, user: CurrentUser, Path(a): Path<i64>
         .await?;
     Ok(Json(json!(rows)))
 }
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     admin(&st, &user, a).await?;
     Ok(Json(policy(&st, a, id).await?))
 }
@@ -135,11 +126,7 @@ async fn update(
     sqlx::query("UPDATE assignment_policies SET name=$3->>'name',description=$3->>'description',assignment_order=CASE WHEN $3->>'assignment_order'='balanced' THEN 1 ELSE 0 END,conversation_priority=CASE WHEN $3->>'conversation_priority'='longest_waiting' THEN 1 ELSE 0 END,fair_distribution_limit=($3->>'fair_distribution_limit')::int,fair_distribution_window=($3->>'fair_distribution_window')::int,exclude_older_than_hours=($3->>'exclude_older_than_hours')::int,enabled=($3->>'enabled')::boolean,updated_at=now() WHERE account_id=$1 AND id=$2").bind(a).bind(id).bind(&v).execute(&st.db).await.map_err(db_error)?;
     Ok(Json(policy(&st, a, id).await?))
 }
-async fn destroy(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn destroy(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     admin(&st, &user, a).await?;
     let mut tx = st.db.begin().await?;
     let r=sqlx::query("DELETE FROM inbox_assignment_policies WHERE assignment_policy_id IN (SELECT id FROM assignment_policies WHERE account_id=$1 AND id=$2)").bind(a).bind(id).execute(&mut *tx).await?;
@@ -156,23 +143,14 @@ async fn destroy(
     Ok(Json(json!({})))
 }
 async fn inbox_exists(st: &AppState, a: i64, id: i64) -> Result<(), ApiError> {
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)")
-            .bind(a)
-            .bind(id)
-            .fetch_one(&st.db)
-            .await?;
-    if exists {
-        Ok(())
-    } else {
-        Err(ApiError::not_found())
-    }
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1 AND id=$2)")
+        .bind(a)
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
+    if exists { Ok(()) } else { Err(ApiError::not_found()) }
 }
-async fn policy_inboxes(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn policy_inboxes(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     admin(&st, &user, a).await?;
     policy(&st, a, id).await?;
     let ids: Vec<i64> = sqlx::query_scalar("SELECT i.id::int8 FROM inboxes i JOIN inbox_assignment_policies ip ON ip.inbox_id=i.id WHERE i.account_id=$1 AND ip.assignment_policy_id=$2 ORDER BY i.id").bind(a).bind(id).fetch_all(&st.db).await?;
@@ -182,19 +160,13 @@ async fn policy_inboxes(
     }
     Ok(Json(json!({"inboxes":rows})))
 }
-async fn inbox_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn inbox_show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     admin(&st, &user, a).await?;
     inbox_exists(&st, a, id).await?;
-    let pid: i64 = sqlx::query_scalar(
-        "SELECT assignment_policy_id FROM inbox_assignment_policies WHERE inbox_id=$1",
-    )
-    .bind(id)
-    .fetch_one(&st.db)
-    .await?;
+    let pid: i64 = sqlx::query_scalar("SELECT assignment_policy_id FROM inbox_assignment_policies WHERE inbox_id=$1")
+        .bind(id)
+        .fetch_one(&st.db)
+        .await?;
     Ok(Json(policy(&st, a, pid).await?))
 }
 async fn inbox_create(
@@ -222,11 +194,7 @@ async fn inbox_create(
     tx.commit().await?;
     Ok(Json(policy(&st, a, pid).await?))
 }
-async fn inbox_destroy(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn inbox_destroy(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     admin(&st, &user, a).await?;
     inbox_exists(&st, a, id).await?;
     let r=sqlx::query("DELETE FROM inbox_assignment_policies WHERE inbox_id=$1 AND assignment_policy_id IN (SELECT id FROM assignment_policies WHERE account_id=$2)").bind(id).bind(a).execute(&st.db).await?;

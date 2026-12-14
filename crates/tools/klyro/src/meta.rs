@@ -13,15 +13,12 @@ use url::Url;
 
 const MAX_META_BYTES: usize = 512 * 1024;
 
-static TITLE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<title[^>]*>(.*?)</title>").expect("valid title regex")
-});
-static META_TAG_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?is)<meta\s+[^>]*>").expect("valid meta tag regex")
-});
+static TITLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title>").expect("valid title regex"));
+static META_TAG_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?is)<meta\s+[^>]*>").expect("valid meta tag regex"));
 static ATTR_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#"([a-zA-Z0-9:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#)
-        .expect("valid attr regex")
+    Regex::new(r#"([a-zA-Z0-9:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#).expect("valid attr regex")
 });
 
 #[derive(Deserialize)]
@@ -49,11 +46,7 @@ pub async fn get_metatags(Query(q): Query<MetaQuery>) -> Response {
 
     match fetch_metatags(&normalized).await {
         Ok(meta) => (StatusCode::OK, Json(meta)).into_response(),
-        Err(err) => (
-            StatusCode::UNPROCESSABLE_ENTITY,
-            Json(json!({ "error": err })),
-        )
-            .into_response(),
+        Err(err) => (StatusCode::UNPROCESSABLE_ENTITY, Json(json!({ "error": err }))).into_response(),
     }
 }
 
@@ -80,7 +73,10 @@ pub async fn fetch_metatags(raw_url: &str) -> Result<PageMeta, String> {
             .map_err(|e| format!("Failed to fetch metadata: {e}"))?;
 
         if resp.status().is_redirection()
-            && let Some(loc) = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok())
+            && let Some(loc) = resp
+                .headers()
+                .get(reqwest::header::LOCATION)
+                .and_then(|v| v.to_str().ok())
             && let Ok(next_url) = current_url.join(loc)
         {
             if !matches!(next_url.scheme(), "http" | "https") {
@@ -125,9 +121,7 @@ async fn verify_safe_remote_host(url: &Url) -> Result<(), String> {
     if !matches!(url.scheme(), "http" | "https") {
         return Err("Only http and https URLs are supported".to_string());
     }
-    let host = url
-        .host_str()
-        .ok_or_else(|| "URL has no host".to_string())?;
+    let host = url.host_str().ok_or_else(|| "URL has no host".to_string())?;
     let port = url.port_or_known_default().unwrap_or(443);
 
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<IpAddr>() {

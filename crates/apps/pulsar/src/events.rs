@@ -28,8 +28,7 @@ pub struct Event {
     pub changed: Option<Value>,
 }
 
-type Handler =
-    Arc<dyn Fn(AppState, Event) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
+type Handler = Arc<dyn Fn(AppState, Event) -> futures::future::BoxFuture<'static, ()> + Send + Sync>;
 
 static TX: OnceLock<UnboundedSender<Event>> = OnceLock::new();
 
@@ -47,17 +46,19 @@ pub fn start(st: AppState, listeners: Vec<(&'static str, Handler)>) {
     tokio::spawn(async move {
         replay(&db, &out_tx).await;
         while let Some(ev) = rx.recv().await {
-            let id: i64 = sqlx::query_scalar("INSERT INTO pulsar_events (name, account_id, data, changed) VALUES ($1, $2, $3, $4) RETURNING id")
-                .bind(&ev.name)
-                .bind(ev.account_id)
-                .bind(&ev.data)
-                .bind(&ev.changed)
-                .fetch_one(&db)
-                .await
-                .unwrap_or_else(|e| {
-                    tracing::warn!("event outbox write failed, dispatching without persistence: {e}");
-                    0
-                });
+            let id: i64 = sqlx::query_scalar(
+                "INSERT INTO pulsar_events (name, account_id, data, changed) VALUES ($1, $2, $3, $4) RETURNING id",
+            )
+            .bind(&ev.name)
+            .bind(ev.account_id)
+            .bind(&ev.data)
+            .bind(&ev.changed)
+            .fetch_one(&db)
+            .await
+            .unwrap_or_else(|e| {
+                tracing::warn!("event outbox write failed, dispatching without persistence: {e}");
+                0
+            });
             let _ = out_tx.send((id, ev));
         }
     });
@@ -98,10 +99,7 @@ async fn replay(db: &sqlx::PgPool, out: &UnboundedSender<(i64, Event)>) {
         .map(|r| r.rows_affected())
         .unwrap_or(0);
     if dropped > 0 {
-        tracing::error!(
-            dropped,
-            "dropped events that failed to complete {MAX_ATTEMPTS} times"
-        );
+        tracing::error!(dropped, "dropped events that failed to complete {MAX_ATTEMPTS} times");
     }
     let mut rows: Vec<(i64, String, i64, Value, Option<Value>)> = sqlx::query_as(
         "UPDATE pulsar_events SET attempts = attempts + 1 RETURNING id, name, account_id, data, changed",
@@ -128,8 +126,7 @@ async fn replay(db: &sqlx::PgPool, out: &UnboundedSender<(i64, Event)>) {
 
 fn is_sensitive_key(key: &str) -> bool {
     let lower = key.to_ascii_lowercase();
-    lower != "website_token"
-        && (lower.contains("secret") || lower.contains("password") || lower.contains("token"))
+    lower != "website_token" && (lower.contains("secret") || lower.contains("password") || lower.contains("token"))
 }
 
 /// Redacts sensitive job/event argument keys while preserving `website_token` (#16904).

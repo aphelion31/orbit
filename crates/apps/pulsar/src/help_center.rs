@@ -20,31 +20,19 @@ pub fn routes() -> Router<AppState> {
                 .put(portal_update)
                 .delete(portal_delete),
         )
-        .route(
-            "/portals/{portal}/archive",
-            axum::routing::patch(portal_archive),
-        )
-        .route(
-            "/portals/{portal}/logo",
-            axum::routing::delete(portal_logo_delete),
-        )
+        .route("/portals/{portal}/archive", axum::routing::patch(portal_archive))
+        .route("/portals/{portal}/logo", axum::routing::delete(portal_logo_delete))
         .route(
             "/portals/{portal}/remove_locale",
             axum::routing::delete(portal_remove_locale),
         )
-        .route(
-            "/portals/{portal}/send_instructions",
-            post(portal_send_instructions),
-        )
+        .route("/portals/{portal}/send_instructions", post(portal_send_instructions))
         .route("/portals/{portal}/ssl_status", get(portal_ssl_status))
         .route(
             "/portals/{portal}/categories",
             get(categories_index).post(category_create),
         )
-        .route(
-            "/portals/{portal}/categories/reorder",
-            post(category_reorder),
-        )
+        .route("/portals/{portal}/categories/reorder", post(category_reorder))
         .route(
             "/portals/{portal}/categories/{id}",
             get(category_show)
@@ -52,10 +40,7 @@ pub fn routes() -> Router<AppState> {
                 .put(category_update)
                 .delete(category_delete),
         )
-        .route(
-            "/portals/{portal}/articles",
-            get(articles_index).post(article_create),
-        )
+        .route("/portals/{portal}/articles", get(articles_index).post(article_create))
         .route("/portals/{portal}/articles/reorder", post(article_reorder))
         .route(
             "/portals/{portal}/articles/bulk_actions/update_status",
@@ -94,14 +79,8 @@ pub fn public_routes() -> Router<AppState> {
         .route("/hc/{portal}/{locale}", get(public_portal))
         .route("/hc/{portal}/{locale}/search", get(public_search))
         .route("/hc/{portal}/{locale}/categories", get(public_categories))
-        .route(
-            "/hc/{portal}/{locale}/categories.json",
-            get(public_categories),
-        )
-        .route(
-            "/hc/{portal}/{locale}/categories/{category}",
-            get(public_category_show),
-        )
+        .route("/hc/{portal}/{locale}/categories.json", get(public_categories))
+        .route("/hc/{portal}/{locale}/categories/{category}", get(public_category_show))
         .route("/hc/{portal}/{locale}/articles", get(public_articles))
         .route("/hc/{portal}/{locale}/articles.json", get(public_articles))
         .route(
@@ -123,14 +102,11 @@ fn data<'a>(body: &'a Value, key: &str) -> Result<&'a Value, ApiError> {
         .ok_or_else(|| ApiError::bad(format!("{key} is required")))
 }
 fn text<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
-    v.get(key)
-        .and_then(Value::as_str)
-        .filter(|s| !s.trim().is_empty())
+    v.get(key).and_then(Value::as_str).filter(|s| !s.trim().is_empty())
 }
 fn valid_slug(s: &str) -> bool {
     !s.is_empty()
-        && s.chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
         && !["search", "articles", "categories"].contains(&s)
 }
 async fn portal(db: &PgPool, account: i64, slug: &str) -> Result<Value, ApiError> {
@@ -143,12 +119,12 @@ async fn portal(db: &PgPool, account: i64, slug: &str) -> Result<Value, ApiError
     )
 }
 async fn public_portal_row(db: &PgPool, slug: &str) -> Result<Value, ApiError> {
-    Ok(sqlx::query_scalar(
-        "SELECT to_jsonb(p) FROM portals p WHERE slug=$1 AND archived IS NOT TRUE",
+    Ok(
+        sqlx::query_scalar("SELECT to_jsonb(p) FROM portals p WHERE slug=$1 AND archived IS NOT TRUE")
+            .bind(slug)
+            .fetch_one(db)
+            .await?,
     )
-    .bind(slug)
-    .fetch_one(db)
-    .await?)
 }
 fn id(v: &Value) -> i64 {
     v["id"].as_i64().unwrap_or_default()
@@ -182,20 +158,16 @@ async fn portal_json(
     let mut allowed = Vec::new();
     for l in locales {
         if let Some(l) = l.as_str() {
-            let ac: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2",
-            )
-            .bind(pid)
-            .bind(l)
-            .fetch_one(db)
-            .await?;
-            let cc: i64 = sqlx::query_scalar(
-                "SELECT count(*) FROM categories WHERE portal_id=$1 AND locale=$2",
-            )
-            .bind(pid)
-            .bind(l)
-            .fetch_one(db)
-            .await?;
+            let ac: i64 = sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2")
+                .bind(pid)
+                .bind(l)
+                .fetch_one(db)
+                .await?;
+            let cc: i64 = sqlx::query_scalar("SELECT count(*) FROM categories WHERE portal_id=$1 AND locale=$2")
+                .bind(pid)
+                .bind(l)
+                .fetch_one(db)
+                .await?;
             allowed.push(json!({"code":l,"articles_count":ac,"categories_count":cc,"draft":config["draft_locales"].as_array().is_some_and(|a| a.contains(&json!(l)))}));
         }
     }
@@ -218,12 +190,7 @@ async fn portal_json(
         json!({"id":pid,"color":p["color"],"custom_domain":p["custom_domain"],"header_text":p["header_text"],"homepage_link":p["homepage_link"],"name":p["name"],"page_title":p["page_title"],"slug":p["slug"],"archived":p["archived"],"account_id":p["account_id"],"logo":logo,"config":{"allowed_locales":allowed,"default_locale":default,"layout":config["layout"].as_str().unwrap_or("classic"),"social_profiles":config["social_profiles"].as_object().cloned().unwrap_or_default(),"footer_text":config.get("footer_text").cloned().unwrap_or(Value::Null),"footer_columns":config.get("footer_columns").and_then(Value::as_array).cloned().unwrap_or_default(),"locale_translations":config["locale_translations"].as_object().cloned().unwrap_or_default(),"popular_content":config["popular_content"].as_object().cloned().unwrap_or_default(),"analytics":config["analytics"].as_object().cloned().unwrap_or_default(),"disable_search_indexing":config["disable_search_indexing"].as_bool().unwrap_or(false)},"meta":meta}),
     )
 }
-async fn category_json(
-    db: &PgPool,
-    c: &Value,
-    locale: Option<&str>,
-    public: bool,
-) -> Result<Value, ApiError> {
+async fn category_json(db: &PgPool, c: &Value, locale: Option<&str>, public: bool) -> Result<Value, ApiError> {
     let cid = id(c);
     let count:i64=sqlx::query_scalar("SELECT count(*) FROM articles WHERE category_id=$1 AND ($2::text IS NULL OR locale=$2) AND (NOT $3 OR status=1)").bind(cid).bind(locale).bind(public).fetch_one(db).await?;
     if public {
@@ -275,13 +242,17 @@ async fn article_json(db: &PgPool, a: &Value, public: bool) -> Result<Value, Api
         }
         return Ok(out);
     }
-    let root:Option<Value>=sqlx::query_scalar("SELECT jsonb_build_object('id',id,'title',title,'locale',locale) FROM articles WHERE id=$1 AND portal_id=$2").bind(a["associated_article_id"].as_i64()).bind(a["portal_id"].as_i64()).fetch_optional(db).await?;
-    let timestamp: i64 = sqlx::query_scalar(
-        "SELECT extract(epoch from updated_at)::bigint FROM articles WHERE id=$1",
+    let root: Option<Value> = sqlx::query_scalar(
+        "SELECT jsonb_build_object('id',id,'title',title,'locale',locale) FROM articles WHERE id=$1 AND portal_id=$2",
     )
-    .bind(id(a))
-    .fetch_one(db)
+    .bind(a["associated_article_id"].as_i64())
+    .bind(a["portal_id"].as_i64())
+    .fetch_optional(db)
     .await?;
+    let timestamp: i64 = sqlx::query_scalar("SELECT extract(epoch from updated_at)::bigint FROM articles WHERE id=$1")
+        .bind(id(a))
+        .fetch_one(db)
+        .await?;
     let mut out = json!({"id":a["id"],"slug":a["slug"],"title":a["title"],"content":a["content"],"description":a["description"],"status":status,"draft_title":a["draft_title"],"draft_content":a["draft_content"],"position":a["position"],"account_id":a["account_id"],"updated_at":timestamp,"meta":a["meta"],"locale":a["locale"],"associated_article_id":a["associated_article_id"],"root_article":root,"category":{"id":a["category_id"],"name":c["name"],"slug":c["slug"],"locale":c["locale"],"icon":c["icon"],"icon_color":c["icon_color"]},"views":a["views"],"associated_articles":null});
     if let Some(author) = author {
         out["author"] = author;
@@ -289,21 +260,19 @@ async fn article_json(db: &PgPool, a: &Value, public: bool) -> Result<Value, Api
     Ok(out)
 }
 async fn public_portal_json(db: &PgPool, p: &Value) -> Result<Value, ApiError> {
-    let rows: Vec<Value> = sqlx::query_scalar(
-        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position",
-    )
-    .bind(id(p))
-    .fetch_all(db)
-    .await?;
+    let rows: Vec<Value> =
+        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position")
+            .bind(id(p))
+            .fetch_all(db)
+            .await?;
     let mut categories = Vec::new();
     for c in &rows {
         categories.push(category_json(db, c, None, true).await?);
     }
-    let count: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND status=1")
-            .bind(id(p))
-            .fetch_one(db)
-            .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND status=1")
+        .bind(id(p))
+        .fetch_one(db)
+        .await?;
     let config = &p["config"];
     Ok(
         json!({"custom_domain":p["custom_domain"],"header_text":p["header_text"],"homepage_link":p["homepage_link"],"name":p["name"],"page_title":p["page_title"],"slug":p["slug"],"config":{"layout":config["layout"].as_str().unwrap_or("classic"),"social_profiles":config["social_profiles"].as_object().cloned().unwrap_or_default(),"footer_text":config.get("footer_text").cloned().unwrap_or(Value::Null),"footer_columns":config.get("footer_columns").and_then(Value::as_array).cloned().unwrap_or_default()},"categories":if categories.is_empty(){Value::Null}else{json!(categories)},"meta":{"articles_count":count,"categories_count":rows.len(),"default_locale":default_locale(p)}}),
@@ -317,11 +286,10 @@ async fn portals_index(
     Query(q): Query<Params>,
 ) -> ApiResult {
     require_account(&st.db, &u, account).await?;
-    let rows: Vec<Value> =
-        sqlx::query_scalar("SELECT to_jsonb(p) FROM portals p WHERE account_id=$1 ORDER BY id")
-            .bind(account)
-            .fetch_all(&st.db)
-            .await?;
+    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(p) FROM portals p WHERE account_id=$1 ORDER BY id")
+        .bind(account)
+        .fetch_all(&st.db)
+        .await?;
     let mut payload = Vec::new();
     for p in &rows {
         payload.push(portal_json(&st.db, p, u.id, false, None).await?);
@@ -348,9 +316,7 @@ async fn portal_create(
     Path(account): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let b = data(&body, "portal")?;
     let name = text(b, "name").ok_or_else(|| ApiError::bad("Name can't be blank"))?;
     let slug = text(b, "slug")
@@ -372,11 +338,9 @@ async fn portal_create(
         .get("blob_id")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        && let Some((blob_id, _, _)) =
-            crate::storage::find_account_blob(&st.db, account, signed).await?
+        && let Some((blob_id, _, _)) = crate::storage::find_account_blob(&st.db, account, signed).await?
     {
-        let _ = crate::storage::swap_attachment(&st.db, "Portal", id(&p), "logo", Some(blob_id))
-            .await?;
+        let _ = crate::storage::swap_attachment(&st.db, "Portal", id(&p), "logo", Some(blob_id)).await?;
     }
     Ok(Json(portal_json(&st.db, &p, u.id, false, None).await?))
 }
@@ -393,9 +357,7 @@ async fn update(
     let mut set = Vec::new();
     for field in fields {
         if b.get(*field).is_some() {
-            set.push(format!(
-                "{field}=(jsonb_populate_record(NULL::{table}, $1)).{field}"
-            ));
+            set.push(format!("{field}=(jsonb_populate_record(NULL::{table}, $1)).{field}"));
         }
     }
     if touch {
@@ -404,11 +366,7 @@ async fn update(
     if set.is_empty() {
         return Ok(sqlx::query_scalar(&format!(
             "SELECT to_jsonb(t) FROM {table} t WHERE id=$2 AND {}=$3",
-            if table == "portals" {
-                "account_id"
-            } else {
-                "portal_id"
-            }
+            if table == "portals" { "account_id" } else { "portal_id" }
         ))
         .bind(b)
         .bind(row_id)
@@ -419,11 +377,7 @@ async fn update(
     let sql = format!(
         "UPDATE {table} SET {} WHERE id=$2 AND {}=$3 RETURNING to_jsonb({table}.*)",
         set.join(","),
-        if table == "portals" {
-            "account_id"
-        } else {
-            "portal_id"
-        }
+        if table == "portals" { "account_id" } else { "portal_id" }
     );
     Ok(sqlx::query_scalar(&sql)
         .bind(b)
@@ -475,9 +429,7 @@ async fn portal_update(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let mut b = data(&body, "portal")?.clone();
     if let Some(s) = b.get("slug") {
@@ -498,11 +450,9 @@ async fn portal_update(
         .get("blob_id")
         .and_then(Value::as_str)
         .filter(|s| !s.trim().is_empty())
-        && let Some((blob_id, _, _)) =
-            crate::storage::find_account_blob(&st.db, account, signed).await?
+        && let Some((blob_id, _, _)) = crate::storage::find_account_blob(&st.db, account, signed).await?
     {
-        let _ = crate::storage::swap_attachment(&st.db, "Portal", id(&p), "logo", Some(blob_id))
-            .await?;
+        let _ = crate::storage::swap_attachment(&st.db, "Portal", id(&p), "logo", Some(blob_id)).await?;
     }
     Ok(Json(portal_json(&st.db, &p, u.id, false, None).await?))
 }
@@ -511,9 +461,7 @@ async fn portal_archive(
     u: CurrentUser,
     Path((account, slug)): Path<(i64, String)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     update(
         &st.db,
@@ -532,9 +480,7 @@ async fn portal_delete(
     u: CurrentUser,
     Path((account, slug)): Path<(i64, String)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let mut tx = st.db.begin().await?;
     let pid = id(&p);
@@ -569,14 +515,9 @@ async fn portal_logo_delete(
     Path((account, slug)): Path<(i64, String)>,
     Query(q): Query<Params>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
-    let dark = matches!(
-        q.get("dark").map(String::as_str),
-        Some("true" | "1" | "t" | "yes")
-    );
+    let dark = matches!(q.get("dark").map(String::as_str), Some("true" | "1" | "t" | "yes"));
     let name = if dark { "dark_logo" } else { "logo" };
     let old: Vec<i64> = sqlx::query_scalar(
         "DELETE FROM active_storage_attachments WHERE record_type='Portal' AND record_id=$1 AND name=$2 RETURNING blob_id",
@@ -602,9 +543,7 @@ async fn portal_remove_locale(
     Query(q): Query<Params>,
     body: Option<Json<Value>>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let locale = q
         .get("locale")
@@ -646,9 +585,7 @@ async fn portal_remove_locale(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Json(
-        portal_json(&st.db, &updated, u.id, false, None).await?,
-    ))
+    Ok(Json(portal_json(&st.db, &updated, u.id, false, None).await?))
 }
 fn valid_email(s: &str) -> bool {
     let s = s.trim();
@@ -668,9 +605,7 @@ async fn portal_send_instructions(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let email = text(&body, "email")
         .map(str::trim)
@@ -684,11 +619,7 @@ async fn portal_send_instructions(
     let raw_target = std::env::var("HELPCENTER_URL")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            std::env::var("FRONTEND_URL")
-                .ok()
-                .filter(|s| !s.trim().is_empty())
-        })
+        .or_else(|| std::env::var("FRONTEND_URL").ok().filter(|s| !s.trim().is_empty()))
         .unwrap_or_else(|| st.frontend_url.clone());
     let target_host = raw_target
         .trim()
@@ -703,12 +634,7 @@ async fn portal_send_instructions(
     let html = format!(
         "<p>Add the following CNAME record to your DNS provider to finish setting up <strong>{custom_domain}</strong>:</p><pre>{cname_record}</pre>"
     );
-    tracing::info!(
-        to = email,
-        custom_domain,
-        cname_record,
-        "portal CNAME instructions"
-    );
+    tracing::info!(to = email, custom_domain, cname_record, "portal CNAME instructions");
     if let Err(e) = crate::mailer::send_html(email, &subject, html).await {
         tracing::warn!(to = email, error = %e, "failed to send portal CNAME instructions");
     }
@@ -754,9 +680,7 @@ async fn category_create(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let b = data(&body, "category")?;
     let name = text(b, "name").ok_or_else(|| ApiError::bad("Name can't be blank"))?;
@@ -765,9 +689,7 @@ async fn category_create(
     validate_locale(&p, locale)?;
     let c:Value=sqlx::query_scalar("INSERT INTO categories (account_id,portal_id,name,slug,description,locale,position,icon,icon_color,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now()) RETURNING to_jsonb(categories.*)").bind(account).bind(id(&p)).bind(name).bind(s).bind(text(b,"description")).bind(locale).bind(b["position"].as_i64().map(|x|x as i32)).bind(text(b,"icon").unwrap_or("")).bind(text(b,"icon_color").unwrap_or("")).fetch_one(&st.db).await?;
     let c = update_category_extras(&st.db, &p, &c, b).await?;
-    Ok(Json(
-        json!({"payload":category_json(&st.db,&c,None,false).await?}),
-    ))
+    Ok(Json(json!({"payload":category_json(&st.db,&c,None,false).await?})))
 }
 fn validate_locale(p: &Value, locale: &str) -> Result<(), ApiError> {
     let ok = p["config"]["allowed_locales"]
@@ -777,26 +699,18 @@ fn validate_locale(p: &Value, locale: &str) -> Result<(), ApiError> {
     if ok {
         Ok(())
     } else {
-        Err(ApiError::bad(
-            "Locale is not part of portal's allowed locales",
-        ))
+        Err(ApiError::bad("Locale is not part of portal's allowed locales"))
     }
 }
-async fn validate_category_refs(
-    db: &PgPool,
-    pid: i64,
-    b: &Value,
-    fields: &[&str],
-) -> Result<(), ApiError> {
+async fn validate_category_refs(db: &PgPool, pid: i64, b: &Value, fields: &[&str]) -> Result<(), ApiError> {
     for k in fields {
         if let Some(v) = b[*k].as_i64() {
-            let exists: bool = sqlx::query_scalar(
-                "SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)",
-            )
-            .bind(v)
-            .bind(pid)
-            .fetch_one(db)
-            .await?;
+            let exists: bool =
+                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
+                    .bind(v)
+                    .bind(pid)
+                    .fetch_one(db)
+                    .await?;
             if !exists {
                 return Err(ApiError::bad("Invalid category"));
             }
@@ -804,19 +718,8 @@ async fn validate_category_refs(
     }
     Ok(())
 }
-async fn update_category_extras(
-    db: &PgPool,
-    p: &Value,
-    c: &Value,
-    b: &Value,
-) -> Result<Value, ApiError> {
-    validate_category_refs(
-        db,
-        id(p),
-        b,
-        &["parent_category_id", "associated_category_id"],
-    )
-    .await?;
+async fn update_category_extras(db: &PgPool, p: &Value, c: &Value, b: &Value) -> Result<Value, ApiError> {
+    validate_category_refs(db, id(p), b, &["parent_category_id", "associated_category_id"]).await?;
     let c = update(db, "categories", id(p), id(c), b, CATEGORY_FIELDS, true).await?;
     if let Some(ids) = b["related_category_ids"].as_array() {
         if !ids.is_empty() {
@@ -826,9 +729,7 @@ async fn update_category_extras(
                 .execute(&mut *tx)
                 .await?;
             for related in ids {
-                let rid = related
-                    .as_i64()
-                    .ok_or_else(|| ApiError::bad("Invalid category"))?;
+                let rid = related.as_i64().ok_or_else(|| ApiError::bad("Invalid category"))?;
                 sqlx::query("INSERT INTO related_categories(category_id,related_category_id,created_at,updated_at) SELECT $1,id,now(),now() FROM categories WHERE id=$2 AND portal_id=$3 ON CONFLICT DO NOTHING").bind(id(&c)).bind(rid).bind(id(p)).execute(&mut *tx).await?;
             }
             tx.commit().await?;
@@ -841,19 +742,14 @@ async fn category_show(
     u: CurrentUser,
     Path((account, slug, cid)): Path<(i64, String, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
-    let c: Value =
-        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE id=$1 AND portal_id=$2")
-            .bind(cid)
-            .bind(id(&p))
-            .fetch_one(&st.db)
-            .await?;
-    Ok(Json(
-        json!({"payload":category_json(&st.db,&c,None,false).await?}),
-    ))
+    let c: Value = sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE id=$1 AND portal_id=$2")
+        .bind(cid)
+        .bind(id(&p))
+        .fetch_one(&st.db)
+        .await?;
+    Ok(Json(json!({"payload":category_json(&st.db,&c,None,false).await?})))
 }
 async fn category_update(
     State(st): State<AppState>,
@@ -861,41 +757,33 @@ async fn category_update(
     Path((account, slug, cid)): Path<(i64, String, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let b = data(&body, "category")?;
     if let Some(l) = text(b, "locale") {
         validate_locale(&p, l)?;
     }
-    let c: Value =
-        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE id=$1 AND portal_id=$2")
-            .bind(cid)
-            .bind(id(&p))
-            .fetch_one(&st.db)
-            .await?;
+    let c: Value = sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE id=$1 AND portal_id=$2")
+        .bind(cid)
+        .bind(id(&p))
+        .fetch_one(&st.db)
+        .await?;
     let c = update_category_extras(&st.db, &p, &c, b).await?;
-    Ok(Json(
-        json!({"payload":category_json(&st.db,&c,None,false).await?}),
-    ))
+    Ok(Json(json!({"payload":category_json(&st.db,&c,None,false).await?})))
 }
 async fn category_delete(
     State(st): State<AppState>,
     u: CurrentUser,
     Path((account, slug, cid)): Path<(i64, String, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let mut tx = st.db.begin().await?;
-    let found: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
-            .bind(cid)
-            .bind(id(&p))
-            .fetch_one(&mut *tx)
-            .await?;
+    let found: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
+        .bind(cid)
+        .bind(id(&p))
+        .fetch_one(&mut *tx)
+        .await?;
     if !found {
         return Err(ApiError::not_found());
     }
@@ -904,8 +792,16 @@ async fn category_delete(
         .bind(id(&p))
         .execute(&mut *tx)
         .await?;
-    sqlx::query("UPDATE categories SET parent_category_id=NULL WHERE parent_category_id=$1 AND portal_id=$2").bind(cid).bind(id(&p)).execute(&mut *tx).await?;
-    sqlx::query("UPDATE categories SET associated_category_id=NULL WHERE associated_category_id=$1 AND portal_id=$2").bind(cid).bind(id(&p)).execute(&mut *tx).await?;
+    sqlx::query("UPDATE categories SET parent_category_id=NULL WHERE parent_category_id=$1 AND portal_id=$2")
+        .bind(cid)
+        .bind(id(&p))
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("UPDATE categories SET associated_category_id=NULL WHERE associated_category_id=$1 AND portal_id=$2")
+        .bind(cid)
+        .bind(id(&p))
+        .execute(&mut *tx)
+        .await?;
     sqlx::query("DELETE FROM related_categories WHERE category_id=$1 OR related_category_id=$1")
         .bind(cid)
         .execute(&mut *tx)
@@ -929,9 +825,7 @@ async fn reorder(db: &PgPool, pid: i64, table: &str, body: &Value) -> Result<Val
                 .or_else(|| val.as_str().and_then(|s| s.parse().ok()))
                 .filter(|n| i32::try_from(*n).is_ok())
                 .ok_or_else(|| ApiError::bad("Invalid position"))?;
-            let sql = format!(
-                "UPDATE {table} SET position=$1,updated_at=now() WHERE id=$2 AND portal_id=$3"
-            );
+            let sql = format!("UPDATE {table} SET position=$1,updated_at=now() WHERE id=$2 AND portal_id=$3");
             let result = sqlx::query(&sql)
                 .bind(pos as i32)
                 .bind(row)
@@ -953,9 +847,7 @@ async fn category_reorder(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     reorder(&st.db, id(&p), "categories", &body).await?;
     Ok(Json(json!({})))
@@ -966,9 +858,7 @@ async fn article_reorder(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     Ok(Json(
         json!({"positions":reorder(&st.db,id(&p),"articles",&body).await?}),
@@ -1002,15 +892,8 @@ async fn articles_index(
     {
         payload.push(article_json(&st.db, a, false).await?);
     }
-    let count = |n: i64| {
-        rows.iter()
-            .filter(|a| a["status"].as_i64() == Some(n))
-            .count()
-    };
-    let mine = rows
-        .iter()
-        .filter(|a| a["author_id"].as_i64() == Some(u.id))
-        .count();
+    let count = |n: i64| rows.iter().filter(|a| a["status"].as_i64() == Some(n)).count();
+    let mine = rows.iter().filter(|a| a["author_id"].as_i64() == Some(u.id)).count();
     Ok(Json(
         json!({"payload":payload,"meta":{"all_articles_count":all,"archived_articles_count":count(2),"articles_count":rows.len(),"current_page":q.get("page").cloned().unwrap_or("1".into()),"draft_articles_count":count(0),"mine_articles_count":mine,"published_count":count(1)}}),
     ))
@@ -1031,13 +914,8 @@ async fn validate_article(
     account: i64,
 ) -> Result<Value, ApiError> {
     let mut value = old.cloned().unwrap_or(json!({}));
-    let o = value
-        .as_object_mut()
-        .ok_or_else(|| ApiError::bad("Invalid article"))?;
-    for (k, v) in b
-        .as_object()
-        .ok_or_else(|| ApiError::bad("Invalid article"))?
-    {
+    let o = value.as_object_mut().ok_or_else(|| ApiError::bad("Invalid article"))?;
+    for (k, v) in b.as_object().ok_or_else(|| ApiError::bad("Invalid article"))? {
         if ARTICLE_FIELDS.contains(&k.as_str()) {
             o.insert(k.clone(), v.clone());
         }
@@ -1075,36 +953,31 @@ async fn validate_article(
     let author = value["author_id"]
         .as_i64()
         .ok_or_else(|| ApiError::bad("Author can't be blank"))?;
-    let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)",
-    )
-    .bind(account)
-    .bind(author)
-    .fetch_one(db)
-    .await?;
+    let ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)")
+        .bind(account)
+        .bind(author)
+        .fetch_one(db)
+        .await?;
     if !ok {
         return Err(ApiError::bad("Invalid author ID"));
     }
     validate_category_refs(db, id(p), &value, &["category_id"]).await?;
     if let Some(cid) = value["category_id"].as_i64() {
-        let locale: String =
-            sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
-                .bind(cid)
-                .bind(id(p))
-                .fetch_one(db)
-                .await?;
+        let locale: String = sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
+            .bind(cid)
+            .bind(id(p))
+            .fetch_one(db)
+            .await?;
         value["locale"] = json!(locale);
     } else if text(&value, "locale").is_none() {
         value["locale"] = json!(default_locale(p));
     }
     if let Some(root) = value["associated_article_id"].as_i64() {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM articles WHERE id=$1 AND portal_id=$2)",
-        )
-        .bind(root)
-        .bind(id(p))
-        .fetch_one(db)
-        .await?;
+        let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM articles WHERE id=$1 AND portal_id=$2)")
+            .bind(root)
+            .bind(id(p))
+            .fetch_one(db)
+            .await?;
         if !exists {
             return Err(ApiError::bad("Invalid associated article"));
         }
@@ -1114,12 +987,7 @@ async fn validate_article(
     }
     Ok(value)
 }
-async fn article_webhook_data(
-    db: &PgPool,
-    account_id: i64,
-    p: &Value,
-    a: &Value,
-) -> Result<Value, ApiError> {
+async fn article_webhook_data(db: &PgPool, account_id: i64, p: &Value, a: &Value) -> Result<Value, ApiError> {
     let acc_name: String = sqlx::query_scalar("SELECT name FROM accounts WHERE id = $1")
         .bind(account_id)
         .fetch_optional(db)
@@ -1177,18 +1045,14 @@ async fn article_create(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let b = validate_article(&st.db, &p, data(&body, "article")?, None, account).await?;
     let a:Value=sqlx::query_scalar("INSERT INTO articles (account_id,portal_id,title,slug,content,description,status,category_id,author_id,locale,position,views,meta,draft_title,draft_content,associated_article_id,created_at,updated_at) SELECT $2,$3,x.title,x.slug,x.content,x.description,x.status,x.category_id,x.author_id,x.locale,COALESCE(x.position,(SELECT COALESCE(max(position),0)+10 FROM articles WHERE account_id=$2 AND category_id IS NOT DISTINCT FROM x.category_id)),0,COALESCE(x.meta,'{}'::jsonb),x.draft_title,x.draft_content,x.associated_article_id,now(),now() FROM jsonb_populate_record(NULL::articles,$1) x RETURNING to_jsonb(articles.*)").bind(&b).bind(account).bind(id(&p)).fetch_one(&st.db).await?;
     if let Ok(wh) = article_webhook_data(&st.db, account, &p, &a).await {
         crate::events::publish("article.created", account, wh, None);
     }
-    Ok(Json(
-        json!({"payload":article_json(&st.db,&a,false).await?}),
-    ))
+    Ok(Json(json!({"payload":article_json(&st.db,&a,false).await?})))
 }
 async fn article_row(db: &PgPool, pid: i64, aid: i64) -> Result<Value, ApiError> {
     Ok(
@@ -1204,14 +1068,10 @@ async fn article_show(
     u: CurrentUser,
     Path((account, slug, aid)): Path<(i64, String, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let a = article_row(&st.db, id(&p), aid).await?;
-    Ok(Json(
-        json!({"payload":article_json(&st.db,&a,false).await?}),
-    ))
+    Ok(Json(json!({"payload":article_json(&st.db,&a,false).await?})))
 }
 async fn article_preview_token(
     State(st): State<AppState>,
@@ -1235,20 +1095,17 @@ async fn article_update(
     Path((account, slug, aid)): Path<(i64, String, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let old = article_row(&st.db, id(&p), aid).await?;
     let mut input = data(&body, "article")?.clone();
     if let Some(author) = input["author_id"].as_i64() {
-        let ok: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)",
-        )
-        .bind(account)
-        .bind(author)
-        .fetch_one(&st.db)
-        .await?;
+        let ok: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM account_users WHERE account_id=$1 AND user_id=$2)")
+                .bind(account)
+                .bind(author)
+                .fetch_one(&st.db)
+                .await?;
         if !ok {
             input.as_object_mut().unwrap().remove("author_id");
         }
@@ -1282,22 +1139,22 @@ async fn article_update(
     {
         crate::events::publish("article.updated", account, wh, Some(Value::Object(changed)));
     }
-    Ok(Json(
-        json!({"payload":article_json(&st.db,&a,false).await?}),
-    ))
+    Ok(Json(json!({"payload":article_json(&st.db,&a,false).await?})))
 }
 async fn article_delete(
     State(st): State<AppState>,
     u: CurrentUser,
     Path((account, slug, aid)): Path<(i64, String, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let old = article_row(&st.db, id(&p), aid).await.ok();
     let mut tx = st.db.begin().await?;
-    sqlx::query("UPDATE articles SET associated_article_id=NULL WHERE associated_article_id=$1 AND portal_id=$2").bind(aid).bind(id(&p)).execute(&mut *tx).await?;
+    sqlx::query("UPDATE articles SET associated_article_id=NULL WHERE associated_article_id=$1 AND portal_id=$2")
+        .bind(aid)
+        .bind(id(&p))
+        .execute(&mut *tx)
+        .await?;
     let n = sqlx::query("DELETE FROM articles WHERE id=$1 AND portal_id=$2")
         .bind(aid)
         .bind(id(&p))
@@ -1320,10 +1177,7 @@ fn article_ids(body: &Value) -> Vec<i64> {
         .and_then(Value::as_array)
         .map(|arr| {
             arr.iter()
-                .filter_map(|v| {
-                    v.as_i64()
-                        .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-                })
+                .filter_map(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
                 .collect()
         })
         .unwrap_or_default()
@@ -1337,11 +1191,7 @@ fn is_select_all(body: &Value) -> bool {
     }
 }
 
-async fn resolve_bulk_article_ids(
-    db: &PgPool,
-    portal_id: i64,
-    body: &Value,
-) -> Result<(bool, Vec<i64>), ApiError> {
+async fn resolve_bulk_article_ids(db: &PgPool, portal_id: i64, body: &Value) -> Result<(bool, Vec<i64>), ApiError> {
     if !is_select_all(body) {
         let ids = article_ids(body);
         let matched: Vec<i64> = if ids.is_empty() {
@@ -1420,18 +1270,16 @@ async fn run_article_bulk_action(
     let mut tx = db.begin().await?;
     match action {
         ArticleBulkAction::UpdateStatus(status_num) => {
-            let rows: Vec<(i64, i32, Option<String>, Option<String>, Option<String>, Option<String>)> =
-                sqlx::query_as(
-                    "SELECT id, status, title, content, draft_title, draft_content
+            let rows: Vec<(i64, i32, Option<String>, Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+                "SELECT id, status, title, content, draft_title, draft_content
                      FROM articles WHERE portal_id=$1 AND id = ANY($2)",
-                )
-                .bind(portal_id)
-                .bind(matched_ids)
-                .fetch_all(&mut *tx)
-                .await?;
+            )
+            .bind(portal_id)
+            .bind(matched_ids)
+            .fetch_all(&mut *tx)
+            .await?;
             for (aid, cur_status, title, content, draft_title, draft_content) in rows {
-                let has_unpublished =
-                    cur_status == 1 && (draft_title.is_some() || draft_content.is_some());
+                let has_unpublished = cur_status == 1 && (draft_title.is_some() || draft_content.is_some());
                 if has_unpublished {
                     if status_num == 1 {
                         let next_title = draft_title.or(title);
@@ -1461,25 +1309,21 @@ async fn run_article_bulk_action(
                     }
                     return Err(ApiError::bad("Content can't be blank"));
                 }
-                sqlx::query(
-                    "UPDATE articles SET status=$1, updated_at=now() WHERE portal_id=$2 AND id=$3",
-                )
-                .bind(status_num)
-                .bind(portal_id)
-                .bind(aid)
-                .execute(&mut *tx)
-                .await?;
+                sqlx::query("UPDATE articles SET status=$1, updated_at=now() WHERE portal_id=$2 AND id=$3")
+                    .bind(status_num)
+                    .bind(portal_id)
+                    .bind(aid)
+                    .execute(&mut *tx)
+                    .await?;
             }
         }
         ArticleBulkAction::UpdateCategory(cid) => {
-            sqlx::query(
-                "UPDATE articles SET category_id=$1, updated_at=now() WHERE portal_id=$2 AND id = ANY($3)",
-            )
-            .bind(cid)
-            .bind(portal_id)
-            .bind(matched_ids)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("UPDATE articles SET category_id=$1, updated_at=now() WHERE portal_id=$2 AND id = ANY($3)")
+                .bind(cid)
+                .bind(portal_id)
+                .bind(matched_ids)
+                .execute(&mut *tx)
+                .await?;
         }
         ArticleBulkAction::Delete => {
             sqlx::query(
@@ -1506,9 +1350,7 @@ async fn articles_bulk_update_status(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let pid = id(&p);
     let (select_all, matched_ids) = resolve_bulk_article_ids(&st.db, pid, &body).await?;
@@ -1519,8 +1361,7 @@ async fn articles_bulk_update_status(
         .get("status")
         .and_then(Value::as_str)
         .ok_or_else(|| ApiError::bad("Invalid status value"))?;
-    let status_num =
-        status_number(status_str).map_err(|_| ApiError::bad("Invalid status value"))?;
+    let status_num = status_number(status_str).map_err(|_| ApiError::bad("Invalid status value"))?;
     if select_all {
         let st_bg = st.clone();
         tokio::spawn(async move {
@@ -1556,9 +1397,7 @@ async fn articles_bulk_update_category(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let pid = id(&p);
     let (select_all, matched_ids) = resolve_bulk_article_ids(&st.db, pid, &body).await?;
@@ -1567,17 +1406,13 @@ async fn articles_bulk_update_category(
     }
     let cid = body
         .get("category_id")
-        .and_then(|v| {
-            v.as_i64()
-                .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-        })
+        .and_then(|v| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok())))
         .ok_or_else(|| ApiError::bad("Category not found in this portal"))?;
-    let cat_ok: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
-            .bind(cid)
-            .bind(pid)
-            .fetch_one(&st.db)
-            .await?;
+    let cat_ok: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
+        .bind(cid)
+        .bind(pid)
+        .fetch_one(&st.db)
+        .await?;
     if !cat_ok {
         return Err(ApiError::bad("Category not found in this portal"));
     }
@@ -1600,14 +1435,7 @@ async fn articles_bulk_update_category(
         });
         return Ok((StatusCode::ACCEPTED, Json(json!({}))));
     }
-    run_article_bulk_action(
-        &st.db,
-        pid,
-        &matched_ids,
-        ArticleBulkAction::UpdateCategory(cid),
-        false,
-    )
-    .await?;
+    run_article_bulk_action(&st.db, pid, &matched_ids, ArticleBulkAction::UpdateCategory(cid), false).await?;
     Ok((StatusCode::OK, Json(json!({}))))
 }
 async fn articles_bulk_delete(
@@ -1616,9 +1444,7 @@ async fn articles_bulk_delete(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let pid = id(&p);
     let (select_all, matched_ids) = resolve_bulk_article_ids(&st.db, pid, &body).await?;
@@ -1628,14 +1454,7 @@ async fn articles_bulk_delete(
     if select_all {
         let st_bg = st.clone();
         tokio::spawn(async move {
-            let _ = run_article_bulk_action(
-                &st_bg.db,
-                pid,
-                &matched_ids,
-                ArticleBulkAction::Delete,
-                true,
-            )
-            .await;
+            let _ = run_article_bulk_action(&st_bg.db, pid, &matched_ids, ArticleBulkAction::Delete, true).await;
             st_bg.hub.to_account(
                 account,
                 "article.bulk_action_completed",
@@ -1653,9 +1472,7 @@ async fn articles_bulk_translate(
     Path((account, slug)): Path<(i64, String)>,
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
-    require_account(&st.db, &u, account)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &u, account).await?.require_admin()?;
     let p = portal(&st.db, account, &slug).await?;
     let pid = id(&p);
     let locale = body["locale"]
@@ -1671,14 +1488,13 @@ async fn articles_bulk_translate(
     }
     let category_id = body["category_id"].as_i64();
     if let Some(cid) = category_id {
-        let cat_ok: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM categories WHERE portal_id=$1 AND id=$2 AND locale=$3)",
-        )
-        .bind(pid)
-        .bind(cid)
-        .bind(locale)
-        .fetch_one(&st.db)
-        .await?;
+        let cat_ok: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE portal_id=$1 AND id=$2 AND locale=$3)")
+                .bind(pid)
+                .bind(cid)
+                .bind(locale)
+                .fetch_one(&st.db)
+                .await?;
         if !cat_ok {
             return Err(ApiError::bad("Category not found for target locale"));
         }
@@ -1710,10 +1526,7 @@ async fn articles_bulk_translate(
     .bind(&root_ids)
     .fetch_all(&st.db)
     .await?;
-    if existing
-        .iter()
-        .any(|a| a["associated_article_id"].is_null())
-    {
+    if existing.iter().any(|a| a["associated_article_id"].is_null()) {
         return Err(ApiError::bad("Cannot overwrite original article"));
     }
     let force = body["force"].as_bool().unwrap_or(false);
@@ -1722,17 +1535,12 @@ async fn articles_bulk_translate(
             .iter()
             .map(|a| json!({ "id": a["id"], "title": a["title"] }))
             .collect();
-        return Ok((
-            StatusCode::CONFLICT,
-            Json(json!({ "duplicate_articles": dups })),
-        ));
+        return Ok((StatusCode::CONFLICT, Json(json!({ "duplicate_articles": dups }))));
     }
 
     let mut tx = st.db.begin().await?;
     for src in &sources {
-        let root_id = src["associated_article_id"]
-            .as_i64()
-            .unwrap_or_else(|| id(src));
+        let root_id = src["associated_article_id"].as_i64().unwrap_or_else(|| id(src));
         let title = src["title"].as_str().unwrap_or("Untitled");
         let content = src["content"].as_str().unwrap_or("");
         let description = src["description"].as_str().unwrap_or("");
@@ -1852,25 +1660,14 @@ async fn search_articles(
         .collect();
     Ok(Json(json!({ "payload": { "articles": articles } })))
 }
-async fn public_redirect(
-    State(st): State<AppState>,
-    Path(slug): Path<String>,
-) -> ApiResult<Redirect> {
+async fn public_redirect(State(st): State<AppState>, Path(slug): Path<String>) -> ApiResult<Redirect> {
     let p = public_portal_row(&st.db, &slug).await?;
-    Ok(Redirect::temporary(&format!(
-        "/hc/{}/{}",
-        slug,
-        default_locale(&p)
-    )))
+    Ok(Redirect::temporary(&format!("/hc/{}/{}", slug, default_locale(&p))))
 }
 fn public_locale_codes(portal: &Value) -> Vec<String> {
     let allowed: Vec<String> = portal["config"]["allowed_locales"]
         .as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| v.as_str().map(str::to_string))
-                .collect()
-        })
+        .map(|arr| arr.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
         .filter(|v: &Vec<String>| !v.is_empty())
         .unwrap_or_else(|| vec!["en".into()]);
     let draft: Vec<&str> = portal["config"]["draft_locales"]
@@ -1917,9 +1714,7 @@ fn canonical_url_for(
     if is_plain
         || is_preview
         || article_noindex
-        || portal["config"]["disable_search_indexing"]
-            .as_bool()
-            .unwrap_or(false)
+        || portal["config"]["disable_search_indexing"].as_bool().unwrap_or(false)
     {
         return None;
     }
@@ -1953,32 +1748,20 @@ async fn public_portal(
     let p = public_portal_row(&st.db, &slug).await?;
     let locale = locale.strip_suffix(".json").unwrap_or(&locale);
     let is_plain = q.get("plain").is_some_and(|v| v == "true");
-    let canonical = canonical_url_for(
-        &p,
-        &st.frontend_url,
-        Some(locale),
-        locale,
-        is_plain,
-        false,
-        false,
-    );
+    let canonical = canonical_url_for(&p, &st.frontend_url, Some(locale), locale, is_plain, false, false);
     let mut body = public_portal_json(&st.db, &p).await?;
     body["canonical_url"] = json!(canonical);
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
     Ok(resp)
 }
-async fn public_categories(
-    State(st): State<AppState>,
-    Path((slug, _locale)): Path<(String, String)>,
-) -> ApiResult {
+async fn public_categories(State(st): State<AppState>, Path((slug, _locale)): Path<(String, String)>) -> ApiResult {
     let p = public_portal_row(&st.db, &slug).await?;
-    let rows: Vec<Value> = sqlx::query_scalar(
-        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position",
-    )
-    .bind(id(&p))
-    .fetch_all(&st.db)
-    .await?;
+    let rows: Vec<Value> =
+        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position")
+            .bind(id(&p))
+            .fetch_all(&st.db)
+            .await?;
     let mut out = Vec::new();
     for c in rows {
         out.push(category_json(&st.db, &c, None, true).await?);
@@ -1994,23 +1777,17 @@ async fn public_articles_impl(
     category: Option<&str>,
 ) -> Result<(Value, Option<String>), ApiError> {
     let p = public_portal_row(db, slug).await?;
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1",
-    )
-    .bind(id(&p))
-    .bind(locale)
-    .fetch_one(db)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1")
+        .bind(id(&p))
+        .bind(locale)
+        .fetch_one(db)
+        .await?;
     let query = q.get("query").filter(|s| !s.trim().is_empty());
     let limit = q
         .get("per_page")
         .map(|s| s.parse::<i64>().unwrap_or(25).clamp(1, 100))
         .unwrap_or(i64::MAX);
-    let offset = if limit == i64::MAX {
-        0
-    } else {
-        (page(q) - 1) * limit
-    };
+    let offset = if limit == i64::MAX { 0 } else { (page(q) - 1) * limit };
     let rows:Vec<Value>=sqlx::query_scalar("SELECT to_jsonb(a) FROM articles a LEFT JOIN categories c ON c.id=a.category_id WHERE a.portal_id=$1 AND a.status=1 AND a.locale=$2 AND ($3::text IS NULL OR a.title ILIKE '%'||$3||'%' OR a.content ILIKE '%'||$3||'%' OR a.description ILIKE '%'||$3||'%') AND ($4::text IS NULL OR c.slug=$4) ORDER BY CASE WHEN $5 THEN a.views END DESC, a.position ASC LIMIT $6 OFFSET $7").bind(id(&p)).bind(locale).bind(query).bind(category).bind(q.get("sort").is_some_and(|s|s=="views")).bind(limit).bind(offset).fetch_all(db).await?;
     let mut out = Vec::new();
     for a in rows {
@@ -2021,15 +1798,7 @@ async fn public_articles_impl(
         Some(cat) => format!("{locale}/categories/{cat}"),
         None => format!("{locale}/articles"),
     };
-    let canonical = canonical_url_for(
-        &p,
-        frontend_url,
-        Some(locale),
-        &suffix,
-        is_plain,
-        false,
-        false,
-    );
+    let canonical = canonical_url_for(&p, frontend_url, Some(locale), &suffix, is_plain, false, false);
     Ok((
         json!({"payload":out,"meta":{"articles_count":count},"canonical_url":canonical}),
         canonical,
@@ -2040,8 +1809,7 @@ async fn public_articles(
     Path((slug, locale)): Path<(String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
-    let (body, canonical) =
-        public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
+    let (body, canonical) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
     Ok(resp)
@@ -2051,15 +1819,7 @@ async fn public_category_articles(
     Path((slug, locale, category)): Path<(String, String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
-    let (body, canonical) = public_articles_impl(
-        &st.db,
-        &st.frontend_url,
-        &slug,
-        &locale,
-        &q,
-        Some(&category),
-    )
-    .await?;
+    let (body, canonical) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, Some(&category)).await?;
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
     Ok(resp)
@@ -2072,22 +1832,19 @@ async fn public_article(
     let p = public_portal_row(&st.db, &slug).await?;
     let preview_aid = q.get("preview_token").and_then(|tok| {
         let claims = crate::common::verify_oauth_claims(tok)?;
-        if claims["purpose"].as_str() == Some("article_preview")
-            && claims["portal_id"].as_i64() == Some(id(&p))
-        {
+        if claims["purpose"].as_str() == Some("article_preview") && claims["portal_id"].as_i64() == Some(id(&p)) {
             claims["article_id"].as_i64()
         } else {
             None
         }
     });
     if let Some(stem) = article.strip_suffix(".png") {
-        let aid: Option<(i64, i32)> = sqlx::query_as(
-            "SELECT id::bigint, status FROM articles WHERE portal_id=$1 AND slug=$2 LIMIT 1",
-        )
-        .bind(id(&p))
-        .bind(stem)
-        .fetch_optional(&st.db)
-        .await?;
+        let aid: Option<(i64, i32)> =
+            sqlx::query_as("SELECT id::bigint, status FROM articles WHERE portal_id=$1 AND slug=$2 LIMIT 1")
+                .bind(id(&p))
+                .bind(stem)
+                .fetch_optional(&st.db)
+                .await?;
         let Some((aid, status)) = aid else {
             return Err(ApiError::not_found());
         };
@@ -2099,11 +1856,10 @@ async fn public_article(
         }
         // 1x1 transparent PNG
         const PIXEL: &[u8] = &[
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48,
-            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
-            0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78,
-            0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00,
-            0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00,
+            0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+            0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D,
+            0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
         ];
         return Ok((
             StatusCode::OK,
@@ -2139,15 +1895,14 @@ async fn public_article(
         return Ok(resp);
     }
     let article = article.strip_suffix(".json").unwrap_or(&article);
-    let a: Value = sqlx::query_scalar(
-        "SELECT to_jsonb(a) FROM articles a WHERE portal_id=$1 AND slug=$2 AND (status=1 OR id=$3)",
-    )
-    .bind(id(&p))
-    .bind(article)
-    .bind(preview_aid.unwrap_or(-1))
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let a: Value =
+        sqlx::query_scalar("SELECT to_jsonb(a) FROM articles a WHERE portal_id=$1 AND slug=$2 AND (status=1 OR id=$3)")
+            .bind(id(&p))
+            .bind(article)
+            .bind(preview_aid.unwrap_or(-1))
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let is_preview = preview_aid.is_some() && a["status"].as_i64() != Some(1);
     let is_plain = q.get("plain").is_some_and(|v| v == "true");
     let article_noindex = a["meta"]["noindex"].as_bool().unwrap_or(false);
@@ -2172,14 +1927,9 @@ async fn public_article(
     Ok(resp)
 }
 
-async fn public_sitemap(
-    State(st): State<AppState>,
-    Path(slug): Path<String>,
-) -> Result<Response, ApiError> {
+async fn public_sitemap(State(st): State<AppState>, Path(slug): Path<String>) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    let disable_index = p["config"]["disable_search_indexing"]
-        .as_bool()
-        .unwrap_or(false);
+    let disable_index = p["config"]["disable_search_indexing"].as_bool().unwrap_or(false);
     let public_locales = public_locale_codes(&p);
     let base_url = portal_help_center_url(&p, &st.frontend_url);
     let rows: Vec<(String, String)> = if disable_index || public_locales.is_empty() {
@@ -2226,8 +1976,7 @@ async fn public_search(
         Json(json!({ "payload": [], "meta": { "articles_count": 0 } })).into_response()
     } else {
         q.entry("per_page".into()).or_insert_with(|| "10".into());
-        let (body, _) =
-            public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
+        let (body, _) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
         Json(body).into_response()
     };
     resp.headers_mut()
@@ -2242,15 +1991,14 @@ async fn public_category_show(
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
     let category = category.strip_suffix(".json").unwrap_or(&category);
-    let c: Value = sqlx::query_scalar(
-        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1",
-    )
-    .bind(id(&p))
-    .bind(&locale)
-    .bind(category)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let c: Value =
+        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1")
+            .bind(id(&p))
+            .bind(&locale)
+            .bind(category)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let mut cat = category_json(&st.db, &c, Some(&locale), true).await?;
     let rows: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(a) FROM articles a WHERE a.portal_id=$1 AND a.category_id=$2 AND a.status=1 ORDER BY a.position ASC",
@@ -2303,8 +2051,7 @@ fn is_valid_footer_url(url: &str) -> bool {
         return false;
     }
     url::Url::parse(url).ok().is_some_and(|parsed| {
-        matches!(parsed.scheme(), "http" | "https")
-            && parsed.host_str().is_some_and(|h| !h.is_empty())
+        matches!(parsed.scheme(), "http" | "https") && parsed.host_str().is_some_and(|h| !h.is_empty())
     })
 }
 
@@ -2351,10 +2098,7 @@ fn validate_portal_footer_config(cfg: &Value) -> Result<(), ApiError> {
             let Some(link_obj) = link.as_object() else {
                 return Err(ApiError::bad("Invalid footer link"));
             };
-            if link_obj.len() != 2
-                || !link_obj.contains_key("label")
-                || !link_obj.contains_key("url")
-            {
+            if link_obj.len() != 2 || !link_obj.contains_key("label") || !link_obj.contains_key("url") {
                 return Err(ApiError::bad("Footer link requires only label and url"));
             }
             let Some(label) = link_obj.get("label").and_then(Value::as_str) else {

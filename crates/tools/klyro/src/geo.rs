@@ -11,11 +11,7 @@ use std::{
 
 type HmacSha256 = Hmac<Sha256>;
 
-pub fn extract_client_ip(
-    headers: &HeaderMap,
-    connect_ip: Option<IpAddr>,
-    trust_proxy: bool,
-) -> Option<String> {
+pub fn extract_client_ip(headers: &HeaderMap, connect_ip: Option<IpAddr>, trust_proxy: bool) -> Option<String> {
     if trust_proxy {
         if let Some(cf) = header_str(headers, "cf-connecting-ip")
             && let Ok(ip) = cf.parse::<IpAddr>()
@@ -54,17 +50,12 @@ pub fn connect_ip_from_extensions(ext: &axum::http::Extensions) -> Option<IpAddr
 pub fn hash_visitor_ip(secret: &str, ip: Option<&str>) -> String {
     let month_bucket = Utc::now().format("%Y-%m").to_string();
     let payload = format!("{month_bucket}|{}", ip.unwrap_or("unknown"));
-    let mut mac =
-        HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts arbitrary key length");
+    let mut mac = HmacSha256::new_from_slice(secret.as_bytes()).expect("HMAC accepts arbitrary key length");
     mac.update(payload.as_bytes());
     hex::encode(&mac.finalize().into_bytes()[..16])
 }
 
-pub async fn lookup_geo(
-    veyra: &Arc<VeyraConfig>,
-    ip: Option<&str>,
-    timeout_ms: u64,
-) -> Option<VeyraIpIntel> {
+pub async fn lookup_geo(veyra: &Arc<VeyraConfig>, ip: Option<&str>, timeout_ms: u64) -> Option<VeyraIpIntel> {
     let raw = ip?.trim();
     if raw.is_empty() || !veyra.is_configured() {
         return None;

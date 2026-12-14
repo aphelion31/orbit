@@ -70,13 +70,12 @@ pub async fn load_smtp_config(db: &PgPool) -> Option<SmtpConfig> {
         "MAILER_SENDER_EMAIL",
         "MAILER_SENDER_NAME",
     ];
-    let rows: Vec<(String, Value)> = sqlx::query_as(
-        "SELECT name, serialized_value FROM installation_configs WHERE name = ANY($1)",
-    )
-    .bind(&keys[..])
-    .fetch_all(db)
-    .await
-    .unwrap_or_default();
+    let rows: Vec<(String, Value)> =
+        sqlx::query_as("SELECT name, serialized_value FROM installation_configs WHERE name = ANY($1)")
+            .bind(&keys[..])
+            .fetch_all(db)
+            .await
+            .unwrap_or_default();
 
     let mut map = std::collections::HashMap::new();
     for (k, v) in rows {
@@ -87,9 +86,7 @@ pub async fn load_smtp_config(db: &PgPool) -> Option<SmtpConfig> {
 
     let get = |k: &str| -> Option<String> { map.get(k).cloned().or_else(|| env_opt(k)) };
     let host = get("SMTP_ADDRESS")?;
-    let port = get("SMTP_PORT")
-        .and_then(|s| s.parse::<u16>().ok())
-        .unwrap_or(587);
+    let port = get("SMTP_PORT").and_then(|s| s.parse::<u16>().ok()).unwrap_or(587);
     let username = get("SMTP_USERNAME").unwrap_or_default();
     let password = get("SMTP_PASSWORD")
         .map(|s| crate::ar_encryption::decrypt(&s))
@@ -158,25 +155,18 @@ fn build_transport(cfg: &SmtpConfig) -> anyhow::Result<AsyncSmtpTransport<Tokio1
     };
     builder = builder.port(cfg.port);
     if !cfg.username.is_empty() {
-        builder = builder.credentials(Credentials::new(
-            cfg.username.clone(),
-            cfg.password.clone(),
-        ));
+        builder = builder.credentials(Credentials::new(cfg.username.clone(), cfg.password.clone()));
     }
     Ok(builder.build())
 }
 
 /// Send an HTML email through the global SMTP settings. No-op with a warning when SMTP is unset.
 pub async fn send_html(to: &str, subject: &str, html: String) -> anyhow::Result<()> {
-    let Some(host) = std::env::var("SMTP_ADDRESS")
-        .ok()
-        .filter(|h| !h.trim().is_empty())
-    else {
+    let Some(host) = std::env::var("SMTP_ADDRESS").ok().filter(|h| !h.trim().is_empty()) else {
         tracing::warn!(to, subject, "SMTP_ADDRESS not set; email not sent");
         return Ok(());
     };
-    let sender =
-        std::env::var("MAILER_SENDER_EMAIL").unwrap_or_else(|_| "noreply@localhost".into());
+    let sender = std::env::var("MAILER_SENDER_EMAIL").unwrap_or_else(|_| "noreply@localhost".into());
     let message = Message::builder()
         .from(sender.parse()?)
         .to(to.parse()?)
@@ -187,12 +177,7 @@ pub async fn send_html(to: &str, subject: &str, html: String) -> anyhow::Result<
     Ok(())
 }
 
-pub async fn send_html_db(
-    db: &PgPool,
-    to: &str,
-    subject: &str,
-    html: String,
-) -> anyhow::Result<bool> {
+pub async fn send_html_db(db: &PgPool, to: &str, subject: &str, html: String) -> anyhow::Result<bool> {
     let Some(cfg) = load_smtp_config(db).await else {
         return Ok(false);
     };
@@ -207,12 +192,7 @@ pub async fn send_html_db(
     Ok(true)
 }
 
-pub async fn send_otp(
-    db: &PgPool,
-    to: &str,
-    name: &str,
-    otp_code: &str,
-) -> anyhow::Result<bool> {
+pub async fn send_otp(db: &PgPool, to: &str, name: &str, otp_code: &str) -> anyhow::Result<bool> {
     let display = if name.trim().is_empty() { to } else { name.trim() };
     let subject = format!("Orbit Verification Code: {otp_code}");
     let html = format!(
@@ -277,8 +257,7 @@ fn transport(host: &str) -> anyhow::Result<AsyncSmtpTransport<Tokio1Executor>> {
     let implicit = ["SMTP_TLS", "SMTP_SSL"]
         .iter()
         .any(|k| std::env::var(k).is_ok_and(|v| v.eq_ignore_ascii_case("true")));
-    let starttls =
-        !std::env::var("SMTP_ENABLE_STARTTLS_AUTO").is_ok_and(|v| v.eq_ignore_ascii_case("false"));
+    let starttls = !std::env::var("SMTP_ENABLE_STARTTLS_AUTO").is_ok_and(|v| v.eq_ignore_ascii_case("false"));
     let mut builder = if implicit {
         AsyncSmtpTransport::<Tokio1Executor>::relay(host)?
     } else if starttls {
@@ -291,10 +270,7 @@ fn transport(host: &str) -> anyhow::Result<AsyncSmtpTransport<Tokio1Executor>> {
             .unwrap_or_else(|_| "587".into())
             .parse::<u16>()?,
     );
-    if let Some(username) = std::env::var("SMTP_USERNAME")
-        .ok()
-        .filter(|u| !u.is_empty())
-    {
+    if let Some(username) = std::env::var("SMTP_USERNAME").ok().filter(|u| !u.is_empty()) {
         builder = builder.credentials(Credentials::new(
             username,
             std::env::var("SMTP_PASSWORD").unwrap_or_default(),
@@ -320,10 +296,7 @@ pub async fn invite(email: &str, link: &str) -> anyhow::Result<()> {
 }
 
 async fn send_plain(email: &str, subject: &str, body: String, kind: &str) -> anyhow::Result<()> {
-    let Some(host) = std::env::var("SMTP_ADDRESS")
-        .ok()
-        .filter(|h| !h.trim().is_empty())
-    else {
+    let Some(host) = std::env::var("SMTP_ADDRESS").ok().filter(|h| !h.trim().is_empty()) else {
         // Body can carry a live reset token: only log it when explicitly asked (local dev/tests).
         if std::env::var("PULSAR_LOG_MAIL").as_deref() == Ok("1") {
             tracing::info!(to = email, subject, body, "{kind} email");
@@ -332,8 +305,7 @@ async fn send_plain(email: &str, subject: &str, body: String, kind: &str) -> any
         }
         return Ok(());
     };
-    let sender =
-        std::env::var("MAILER_SENDER_EMAIL").unwrap_or_else(|_| "noreply@localhost".into());
+    let sender = std::env::var("MAILER_SENDER_EMAIL").unwrap_or_else(|_| "noreply@localhost".into());
     let message = Message::builder()
         .from(sender.parse()?)
         .to(email.parse()?)

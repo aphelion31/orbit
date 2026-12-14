@@ -47,9 +47,7 @@ pub struct KlyroState {
 
 impl KlyroState {
     pub fn new(db: PgPool, cfg: KlyroConfig, veyra: Arc<VeyraConfig>) -> Self {
-        let cache = Arc::new(KlyroCache::with_configured_domains(
-            cfg.short_domains.clone(),
-        ));
+        let cache = Arc::new(KlyroCache::with_configured_domains(cfg.short_domains.clone()));
         let http = reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10))
@@ -123,24 +121,17 @@ pub async fn refresh_domain_cache(st: &KlyroState) -> anyhow::Result<()> {
     let list = rows
         .into_iter()
         .map(
-            |(
-                id,
-                slug,
-                is_primary,
-                verified,
-                placeholder_url,
-                expired_url,
-                not_found_url,
-                case_sensitive,
-            )| cache::CachedDomain {
-                id,
-                slug,
-                is_primary,
-                verified,
-                placeholder_url,
-                expired_url,
-                not_found_url,
-                case_sensitive,
+            |(id, slug, is_primary, verified, placeholder_url, expired_url, not_found_url, case_sensitive)| {
+                cache::CachedDomain {
+                    id,
+                    slug,
+                    is_primary,
+                    verified,
+                    placeholder_url,
+                    expired_url,
+                    not_found_url,
+                    case_sensitive,
+                }
             },
         )
         .collect();

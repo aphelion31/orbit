@@ -14,10 +14,7 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 use crate::{
-    common::{
-        ApiError, ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims,
-        verify_oauth_claims,
-    },
+    common::{ApiError, ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims, verify_oauth_claims},
     conversations::{insert_message, reload},
     integrations::{delete_hook, load_hook, post_form_json, upsert_hook},
 };
@@ -93,14 +90,13 @@ async fn conversation_link(
     account_id: i64,
     display_id: i64,
 ) -> Result<(crate::conversations::Conv, String), ApiError> {
-    let conv_id: i64 = sqlx::query_scalar(
-        "SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2",
-    )
-    .bind(account_id as i32)
-    .bind(display_id as i32)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let conv_id: i64 =
+        sqlx::query_scalar("SELECT id::bigint FROM conversations WHERE account_id = $1 AND display_id = $2")
+            .bind(account_id as i32)
+            .bind(display_id as i32)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let conv = reload(&st.db, conv_id).await?;
     let link = format!(
         "{}/app/accounts/{}/conversations/{}",
@@ -111,14 +107,8 @@ async fn conversation_link(
     Ok((conv, link))
 }
 
-async fn auth(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn auth(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_id = std::env::var("LINEAR_CLIENT_ID").unwrap_or_default();
     let state = sign_oauth_claims(&json!({
         "account_id": account_id,
@@ -144,17 +134,12 @@ async fn destroy(
     user: CurrentUser,
     Path(account_id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     delete_hook(&st.db, account_id, "linear").await?;
     Ok(StatusCode::OK)
 }
 
-async fn callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some(account_id) = q
         .get("state")
@@ -198,11 +183,7 @@ async fn callback(
     Redirect::temporary(&dest).into_response()
 }
 
-async fn teams(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn teams(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let token = require_linear_token(&st, account_id).await?;
     let data = linear_graphql(&token, "{ teams { nodes { id name } } }", json!({})).await?;
@@ -242,11 +223,7 @@ async fn create_issue(
     require_account(&st.db, &user, account_id).await?;
     let conv_disp_id = body["conversation_id"]
         .as_i64()
-        .or_else(|| {
-            body["conversation_id"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-        })
+        .or_else(|| body["conversation_id"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
     let team_id = body["team_id"]
         .as_str()
@@ -322,11 +299,7 @@ async fn link_issue(
     require_account(&st.db, &user, account_id).await?;
     let conv_disp_id = body["conversation_id"]
         .as_i64()
-        .or_else(|| {
-            body["conversation_id"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-        })
+        .or_else(|| body["conversation_id"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
     let issue_id = body["issue_id"]
         .as_str()
@@ -337,12 +310,7 @@ async fn link_issue(
     let token = require_linear_token(&st, account_id).await?;
 
     let q = "mutation($issueId: String!, $url: String!, $title: String!) { attachmentCreate(input: { issueId: $issueId, url: $url, title: $title }) { success attachment { id url title issue { id identifier title } } } }";
-    let data = linear_graphql(
-        &token,
-        q,
-        json!({ "issueId": issue_id, "url": link, "title": title }),
-    )
-    .await?;
+    let data = linear_graphql(&token, q, json!({ "issueId": issue_id, "url": link, "title": title })).await?;
     let _ = insert_message(
         &st,
         &conv,
@@ -367,11 +335,7 @@ async fn unlink_issue(
     require_account(&st.db, &user, account_id).await?;
     let conv_disp_id = body["conversation_id"]
         .as_i64()
-        .or_else(|| {
-            body["conversation_id"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-        })
+        .or_else(|| body["conversation_id"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
     let link_id = body["link_id"]
         .as_str()

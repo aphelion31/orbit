@@ -38,10 +38,7 @@ pub fn routes() -> Router<AppState> {
             "/companies/{id}/contacts",
             get(company_contacts_index).post(company_contacts_create),
         )
-        .route(
-            "/companies/{id}/contacts/search",
-            get(company_contacts_search),
-        )
+        .route("/companies/{id}/contacts/search", get(company_contacts_search))
         .route(
             "/companies/{id}/contacts/{contact_id}",
             delete(company_contacts_destroy),
@@ -50,10 +47,7 @@ pub fn routes() -> Router<AppState> {
         // Audit Logs (admin only)
         .route("/audit_logs", get(audit_logs_index))
         // Custom Roles (admin only for mutations)
-        .route(
-            "/custom_roles",
-            get(custom_roles_index).post(custom_roles_create),
-        )
+        .route("/custom_roles", get(custom_roles_index).post(custom_roles_create))
         .route(
             "/custom_roles/{id}",
             get(custom_roles_show)
@@ -96,12 +90,11 @@ async fn company_conversations(
     Query(params): Query<CompaniesQuery>,
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE account_id=$1 AND id=$2)")
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_one(&st.db)
-            .await?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE account_id=$1 AND id=$2)")
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_one(&st.db)
+        .await?;
     if !exists {
         return Err(ApiError::not_found());
     }
@@ -109,15 +102,14 @@ async fn company_conversations(
     let base = format!(
         "FROM conversations c JOIN contacts ct ON ct.id=c.contact_id WHERE c.account_id=$1 AND ct.account_id=$1 AND ct.company_id=$2 AND ($4 OR c.inbox_id IN (SELECT inbox_id FROM inbox_members WHERE user_id=$3)) AND ({scope})"
     );
-    let (all_count, open_count): (i64, i64) = sqlx::query_as(&format!(
-        "SELECT count(*), count(*) FILTER (WHERE c.status=0) {base}"
-    ))
-    .bind(account_id)
-    .bind(company_id)
-    .bind(user.id)
-    .bind(au.is_admin())
-    .fetch_one(&st.db)
-    .await?;
+    let (all_count, open_count): (i64, i64) =
+        sqlx::query_as(&format!("SELECT count(*), count(*) FILTER (WHERE c.status=0) {base}"))
+            .bind(account_id)
+            .bind(company_id)
+            .bind(user.id)
+            .bind(au.is_admin())
+            .fetch_one(&st.db)
+            .await?;
     let page = params.page.unwrap_or(1).max(1);
     let rows: Vec<crate::conversations::Conv> = sqlx::query_as(&format!(
         "SELECT {} {base} ORDER BY c.last_activity_at DESC, c.id DESC LIMIT 25 OFFSET $5",
@@ -143,12 +135,11 @@ async fn company_notes(
     Query(params): Query<CompaniesQuery>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let exists: bool =
-        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE account_id=$1 AND id=$2)")
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_one(&st.db)
-            .await?;
+    let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM companies WHERE account_id=$1 AND id=$2)")
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_one(&st.db)
+        .await?;
     if !exists {
         return Err(ApiError::not_found());
     }
@@ -254,11 +245,10 @@ async fn companies_index(
     let (rows, total): (Vec<CompanyRow>, i64) = if let Some(ref q) = params.q {
         let q_trimmed = q.trim();
         if q_trimmed.is_empty() {
-            let total: (i64,) =
-                sqlx::query_as("SELECT COUNT(*) FROM companies WHERE account_id = $1")
-                    .bind(account_id)
-                    .fetch_one(&st.db)
-                    .await?;
+            let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM companies WHERE account_id = $1")
+                .bind(account_id)
+                .fetch_one(&st.db)
+                .await?;
 
             let sql = format!(
                 "SELECT id, name, domain, description, account_id, created_at, updated_at,
@@ -354,13 +344,12 @@ async fn companies_search(
     let order_by = parse_company_sort(params.sort.as_deref());
     let search = format!("%{}%", q_trimmed);
 
-    let total: (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM companies WHERE account_id = $1 AND (name ILIKE $2 OR domain ILIKE $2)",
-    )
-    .bind(account_id)
-    .bind(&search)
-    .fetch_one(&st.db)
-    .await?;
+    let total: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM companies WHERE account_id = $1 AND (name ILIKE $2 OR domain ILIKE $2)")
+            .bind(account_id)
+            .bind(&search)
+            .fetch_one(&st.db)
+            .await?;
 
     let sql = format!(
         "SELECT id, name, domain, description, account_id, created_at, updated_at,
@@ -459,21 +448,17 @@ async fn companies_create(
         return Err(ApiError::bad("Name is required"));
     }
 
-    let domain = input
-        .domain
-        .map(|s| s.trim().to_lowercase())
-        .filter(|s| !s.is_empty());
+    let domain = input.domain.map(|s| s.trim().to_lowercase()).filter(|s| !s.is_empty());
 
     if let Some(ref d) = domain {
         if !is_valid_company_domain(d) {
             return Err(ApiError::bad("Domain is invalid"));
         }
-        let exists: Option<(i64,)> =
-            sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND domain = $2")
-                .bind(account_id)
-                .bind(d)
-                .fetch_optional(&st.db)
-                .await?;
+        let exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND domain = $2")
+            .bind(account_id)
+            .bind(d)
+            .fetch_optional(&st.db)
+            .await?;
         if exists.is_some() {
             return Err(ApiError::bad("Domain has already been taken"));
         }
@@ -542,14 +527,13 @@ async fn companies_update(
             if !is_valid_company_domain(&trimmed) {
                 return Err(ApiError::bad("Domain is invalid"));
             }
-            let exists: Option<(i64,)> = sqlx::query_as(
-                "SELECT id FROM companies WHERE account_id = $1 AND domain = $2 AND id <> $3",
-            )
-            .bind(account_id)
-            .bind(&trimmed)
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?;
+            let exists: Option<(i64,)> =
+                sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND domain = $2 AND id <> $3")
+                    .bind(account_id)
+                    .bind(&trimmed)
+                    .bind(id)
+                    .fetch_optional(&st.db)
+                    .await?;
             if exists.is_some() {
                 return Err(ApiError::bad("Domain has already been taken"));
             }
@@ -615,12 +599,11 @@ async fn companies_destroy(
     let au = require_account(&st.db, &user, account_id).await?;
     au.require_admin()?;
 
-    let existing: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
-            .bind(account_id)
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?;
+    let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
+        .bind(account_id)
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?;
     if existing.is_none() {
         return Err(ApiError::not_found());
     }
@@ -648,12 +631,11 @@ async fn companies_avatar_destroy(
     State(st): State<AppState>,
 ) -> ApiResult {
     let _au = require_account(&st.db, &user, account_id).await?;
-    let existing: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
-            .bind(account_id)
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?;
+    let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
+        .bind(account_id)
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?;
     if existing.is_none() {
         return Err(ApiError::not_found());
     }
@@ -733,11 +715,7 @@ struct ContactItemRow {
     company_id: Option<i64>,
 }
 
-fn contact_item_to_json(
-    c: &ContactItemRow,
-    current_company_id: i64,
-    company: Option<&CompanyRow>,
-) -> Value {
+fn contact_item_to_json(c: &ContactItemRow, current_company_id: i64, company: Option<&CompanyRow>) -> Value {
     let mut obj = json!({
         "id": c.id,
         "name": c.name.clone().unwrap_or_default(),
@@ -800,13 +778,12 @@ async fn company_contacts_index(
     let (rows, total): (Vec<ContactItemRow>, i64) = if let Some(ref q) = params.q {
         let q_trimmed = q.trim();
         if q_trimmed.is_empty() {
-            let total: (i64,) = sqlx::query_as(
-                "SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2",
-            )
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_one(&st.db)
-            .await?;
+            let total: (i64,) =
+                sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
+                    .bind(account_id)
+                    .bind(company_id)
+                    .fetch_one(&st.db)
+                    .await?;
 
             let rows: Vec<ContactItemRow> = sqlx::query_as(
                 "SELECT id, name, email, phone_number, account_id, created_at, updated_at,
@@ -857,13 +834,11 @@ async fn company_contacts_index(
             (rows, total.0)
         }
     } else {
-        let total: (i64,) = sqlx::query_as(
-            "SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2",
-        )
-        .bind(account_id)
-        .bind(company_id)
-        .fetch_one(&st.db)
-        .await?;
+        let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
+            .bind(account_id)
+            .bind(company_id)
+            .fetch_one(&st.db)
+            .await?;
 
         let rows: Vec<ContactItemRow> = sqlx::query_as(
             "SELECT id, name, email, phone_number, account_id, created_at, updated_at,
@@ -1036,25 +1011,22 @@ async fn company_contacts_create(
             None => true,
         };
         if should_update {
-            sqlx::query(
-                "UPDATE companies SET last_activity_at = $1 WHERE account_id = $2 AND id = $3",
-            )
-            .bind(la)
-            .bind(account_id)
-            .bind(company_id)
-            .execute(&st.db)
-            .await?;
+            sqlx::query("UPDATE companies SET last_activity_at = $1 WHERE account_id = $2 AND id = $3")
+                .bind(la)
+                .bind(account_id)
+                .bind(company_id)
+                .execute(&st.db)
+                .await?;
             company.last_activity_at = Some(la);
         }
     }
 
     // refresh contacts_count on new company
-    let count: (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_one(&st.db)
-            .await?;
+    let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_one(&st.db)
+        .await?;
     sqlx::query("UPDATE companies SET contacts_count = $1 WHERE account_id = $2 AND id = $3")
         .bind(count.0 as i32)
         .bind(account_id)
@@ -1066,21 +1038,18 @@ async fn company_contacts_create(
     // refresh contacts_count on old company if any
     if let Some(old_cid) = old_company_id {
         if old_cid != company_id {
-            let old_count: (i64,) = sqlx::query_as(
-                "SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2",
-            )
-            .bind(account_id)
-            .bind(old_cid)
-            .fetch_one(&st.db)
-            .await?;
-            let _ = sqlx::query(
-                "UPDATE companies SET contacts_count = $1 WHERE account_id = $2 AND id = $3",
-            )
-            .bind(old_count.0 as i32)
-            .bind(account_id)
-            .bind(old_cid)
-            .execute(&st.db)
-            .await;
+            let old_count: (i64,) =
+                sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
+                    .bind(account_id)
+                    .bind(old_cid)
+                    .fetch_one(&st.db)
+                    .await?;
+            let _ = sqlx::query("UPDATE companies SET contacts_count = $1 WHERE account_id = $2 AND id = $3")
+                .bind(old_count.0 as i32)
+                .bind(account_id)
+                .bind(old_cid)
+                .execute(&st.db)
+                .await;
         }
     }
 
@@ -1097,24 +1066,22 @@ async fn company_contacts_destroy(
 ) -> ApiResult {
     let _au = require_account(&st.db, &user, account_id).await?;
 
-    let company_exists: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_optional(&st.db)
-            .await?;
+    let company_exists: Option<(i64,)> = sqlx::query_as("SELECT id FROM companies WHERE account_id = $1 AND id = $2")
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_optional(&st.db)
+        .await?;
     if company_exists.is_none() {
         return Err(ApiError::not_found());
     }
 
-    let contact: Option<(i64,)> = sqlx::query_as(
-        "SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2 AND company_id = $3",
-    )
-    .bind(account_id)
-    .bind(contact_id)
-    .bind(company_id)
-    .fetch_optional(&st.db)
-    .await?;
+    let contact: Option<(i64,)> =
+        sqlx::query_as("SELECT id::bigint FROM contacts WHERE account_id = $1 AND id = $2 AND company_id = $3")
+            .bind(account_id)
+            .bind(contact_id)
+            .bind(company_id)
+            .fetch_optional(&st.db)
+            .await?;
     if contact.is_none() {
         return Err(ApiError::not_found());
     }
@@ -1126,12 +1093,11 @@ async fn company_contacts_destroy(
         .await?;
 
     // recalculate contacts_count
-    let count: (i64,) =
-        sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
-            .bind(account_id)
-            .bind(company_id)
-            .fetch_one(&st.db)
-            .await?;
+    let count: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM contacts WHERE account_id = $1 AND company_id = $2")
+        .bind(account_id)
+        .bind(company_id)
+        .fetch_one(&st.db)
+        .await?;
     sqlx::query("UPDATE companies SET contacts_count = $1 WHERE account_id = $2 AND id = $3")
         .bind(count.0 as i32)
         .bind(account_id)
@@ -1177,10 +1143,7 @@ fn mask_remote_address(ip_str: Option<&str>) -> Option<String> {
         Some(format!("{}.{}.{}.x", oct[0], oct[1], oct[2]))
     } else if let Ok(ipv6) = ip.parse::<std::net::Ipv6Addr>() {
         let seg = ipv6.segments();
-        Some(format!(
-            "{:x}:{:x}:{:x}:{:x}::",
-            seg[0], seg[1], seg[2], seg[3]
-        ))
+        Some(format!("{:x}:{:x}:{:x}:{:x}::", seg[0], seg[1], seg[2], seg[3]))
     } else {
         None
     }
@@ -1317,11 +1280,7 @@ fn custom_role_to_json(r: &CustomRoleRow) -> Value {
 }
 
 // GET /custom_roles
-async fn custom_roles_index(
-    Path(account_id): Path<i64>,
-    user: CurrentUser,
-    State(st): State<AppState>,
-) -> ApiResult {
+async fn custom_roles_index(Path(account_id): Path<i64>, user: CurrentUser, State(st): State<AppState>) -> ApiResult {
     let _au = require_account(&st.db, &user, account_id).await?;
 
     let rows: Vec<CustomRoleRow> = sqlx::query_as(
@@ -1483,12 +1442,11 @@ async fn custom_roles_destroy(
     let au = require_account(&st.db, &user, account_id).await?;
     au.require_admin()?;
 
-    let existing: Option<(i64,)> =
-        sqlx::query_as("SELECT id FROM custom_roles WHERE account_id = $1 AND id = $2")
-            .bind(account_id)
-            .bind(id)
-            .fetch_optional(&st.db)
-            .await?;
+    let existing: Option<(i64,)> = sqlx::query_as("SELECT id FROM custom_roles WHERE account_id = $1 AND id = $2")
+        .bind(account_id)
+        .bind(id)
+        .fetch_optional(&st.db)
+        .await?;
     if existing.is_none() {
         return Err(ApiError::not_found());
     }
@@ -1535,10 +1493,7 @@ async fn company_enrichment(
         .ok_or_else(|| ApiError::bad("Company domain is required for enrichment"))?
         .to_string();
 
-    let mut attrs = row
-        .additional_attributes
-        .clone()
-        .unwrap_or_else(|| json!({}));
+    let mut attrs = row.additional_attributes.clone().unwrap_or_else(|| json!({}));
     if let Ok(base) = std::env::var("COMPANY_ENRICHMENT_API_URL")
         && !base.trim().is_empty()
         && let Ok(client) = reqwest::Client::builder()

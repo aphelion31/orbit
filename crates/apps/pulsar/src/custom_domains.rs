@@ -57,14 +57,8 @@ fn row_json(r: &sqlx::postgres::PgRow) -> Value {
     })
 }
 
-async fn index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let rows = sqlx::query(
         "SELECT id, account_id, domain, status, verification_token,
                 EXTRACT(EPOCH FROM created_at)::bigint AS created_at,
@@ -87,9 +81,7 @@ async fn create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let raw = body["domain"]
         .as_str()
         .or_else(|| body["custom_domain"]["domain"].as_str())
@@ -143,16 +135,12 @@ async fn verify_dns_txt(domain: &str, expected_token: &str) -> Result<bool, Stri
             .await
             .map_err(|e| e.to_string())?;
         if resp.status().is_success() {
-            let v: Value =
-                serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
-            let verified = v["result"]
-                .as_array()
-                .is_some_and(|arr| {
-                    arr.iter().any(|item| {
-                        item["status"].as_str() == Some("active")
-                            || item["ssl"]["status"].as_str() == Some("active")
-                    })
-                });
+            let v: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+            let verified = v["result"].as_array().is_some_and(|arr| {
+                arr.iter().any(|item| {
+                    item["status"].as_str() == Some("active") || item["ssl"]["status"].as_str() == Some("active")
+                })
+            });
             if verified {
                 return Ok(true);
             }
@@ -183,17 +171,14 @@ async fn verify_dns_txt(domain: &str, expected_token: &str) -> Result<bool, Stri
         if !resp.status().is_success() {
             continue;
         }
-        let body: Value =
-            serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
-        let matched = body["Answer"]
-            .as_array()
-            .is_some_and(|ans| {
-                ans.iter().any(|rec| {
-                    rec["data"]
-                        .as_str()
-                        .is_some_and(|d| d.trim_matches('"').contains(expected_token))
-                })
-            });
+        let body: Value = serde_json::from_slice(&resp.bytes().await.unwrap_or_default()).unwrap_or(Value::Null);
+        let matched = body["Answer"].as_array().is_some_and(|ans| {
+            ans.iter().any(|rec| {
+                rec["data"]
+                    .as_str()
+                    .is_some_and(|d| d.trim_matches('"').contains(expected_token))
+            })
+        });
         if matched {
             return Ok(true);
         }
@@ -201,14 +186,8 @@ async fn verify_dns_txt(domain: &str, expected_token: &str) -> Result<bool, Stri
     Ok(false)
 }
 
-async fn verify(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn verify(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let existing = sqlx::query(
         "SELECT id, account_id, domain, status, verification_token,
                 EXTRACT(EPOCH FROM created_at)::bigint AS created_at,
@@ -244,9 +223,7 @@ async fn destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM pulsar_custom_domains WHERE account_id = $1 AND id = $2")
         .bind(account_id)
         .bind(id)

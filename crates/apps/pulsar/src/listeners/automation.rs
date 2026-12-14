@@ -97,19 +97,10 @@ fn performed_by_automation(ev: &Event) -> bool {
             return true;
         }
     }
-    if ev
-        .data
-        .get("performed_by_automation")
-        .and_then(Value::as_bool)
-        == Some(true)
-    {
+    if ev.data.get("performed_by_automation").and_then(Value::as_bool) == Some(true) {
         return true;
     }
-    if ev
-        .data
-        .pointer("/content_attributes/automation_rule_id")
-        .is_some()
-    {
+    if ev.data.pointer("/content_attributes/automation_rule_id").is_some() {
         return true;
     }
     if ev.data.get("automation_rule_id").is_some() {
@@ -132,16 +123,9 @@ fn performed_by_automation(ev: &Event) -> bool {
         }
     }
 
-    if matches!(
-        event.as_str(),
-        "conversation_created" | "conversation_opened"
-    ) {
+    if matches!(event.as_str(), "conversation_created" | "conversation_opened") {
         // Chatwoot: auto_reply_skip_events.include?(event_name) && ignore_auto_reply_event?(event)
-        if ev
-            .data
-            .pointer("/additional_attributes/auto_reply")
-            .is_some()
-        {
+        if ev.data.pointer("/additional_attributes/auto_reply").is_some() {
             return true;
         }
     }
@@ -256,18 +240,8 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .await?;
 
         for rule in rules {
-            let conds = rule
-                .conditions
-                .as_array()
-                .map(|a| a.as_slice())
-                .unwrap_or(&[]);
-            if matches_conditions(
-                conds,
-                &conv,
-                contact.as_ref(),
-                Some(&msg),
-                ev.changed.as_ref(),
-            ) {
+            let conds = rule.conditions.as_array().map(|a| a.as_slice()).unwrap_or(&[]);
+            if matches_conditions(conds, &conv, contact.as_ref(), Some(&msg), ev.changed.as_ref()) {
                 execute_rule(st, &rule, &mut conv, Some(&msg)).await?;
             }
         }
@@ -329,11 +303,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .await?;
 
         for rule in rules {
-            let conds = rule
-                .conditions
-                .as_array()
-                .map(|a| a.as_slice())
-                .unwrap_or(&[]);
+            let conds = rule.conditions.as_array().map(|a| a.as_slice()).unwrap_or(&[]);
             if matches_conditions(conds, &conv, contact.as_ref(), None, ev.changed.as_ref()) {
                 execute_rule(st, &rule, &mut conv, None).await?;
             }
@@ -450,8 +420,7 @@ fn evaluate_condition(
             }
             _ => return false,
         };
-        let from_ok =
-            from_list.is_empty() || from_list.iter().any(|s| s.eq_ignore_ascii_case(&ch_from));
+        let from_ok = from_list.is_empty() || from_list.iter().any(|s| s.eq_ignore_ascii_case(&ch_from));
         let to_ok = to_list.is_empty() || to_list.iter().any(|s| s.eq_ignore_ascii_case(&ch_to));
         return from_ok && to_ok;
     }
@@ -478,9 +447,7 @@ fn evaluate_condition(
         if key == "message_type" {
             let mname = message_type_name(m.message_type);
             let mtype_str = m.message_type.to_string();
-            let matches = values
-                .iter()
-                .any(|v| v.eq_ignore_ascii_case(mname) || *v == mtype_str);
+            let matches = values.iter().any(|v| v.eq_ignore_ascii_case(mname) || *v == mtype_str);
             return match op {
                 "equal_to" => matches,
                 "not_equal_to" => !matches,
@@ -488,12 +455,8 @@ fn evaluate_condition(
             };
         }
         if key == "private_note" {
-            let is_true = values
-                .iter()
-                .any(|v| v.eq_ignore_ascii_case("true") || v == "1");
-            let is_false = values
-                .iter()
-                .any(|v| v.eq_ignore_ascii_case("false") || v == "0");
+            let is_true = values.iter().any(|v| v.eq_ignore_ascii_case("true") || v == "1");
+            let is_false = values.iter().any(|v| v.eq_ignore_ascii_case("false") || v == "0");
             let matches = (m.private && is_true) || (!m.private && is_false);
             return match op {
                 "equal_to" => matches,
@@ -507,12 +470,8 @@ fn evaluate_condition(
     if key == "labels" {
         let labels = conv.labels();
         return match op {
-            "equal_to" => values
-                .iter()
-                .any(|v| labels.iter().any(|l| l.eq_ignore_ascii_case(v))),
-            "not_equal_to" => !values
-                .iter()
-                .any(|v| labels.iter().any(|l| l.eq_ignore_ascii_case(v))),
+            "equal_to" => values.iter().any(|v| labels.iter().any(|l| l.eq_ignore_ascii_case(v))),
+            "not_equal_to" => !values.iter().any(|v| labels.iter().any(|l| l.eq_ignore_ascii_case(v))),
             "is_present" => !labels.is_empty(),
             "is_not_present" => labels.is_empty(),
             _ => false,
@@ -547,15 +506,11 @@ fn evaluate_condition(
             "is_not_present" => conv.assignee_id.is_none(),
             "equal_to" => match conv.assignee_id {
                 Some(aid) => values.iter().any(|v| v == &aid.to_string()),
-                None => values
-                    .iter()
-                    .any(|v| v == "nil" || v == "0" || v.is_empty()),
+                None => values.iter().any(|v| v == "nil" || v == "0" || v.is_empty()),
             },
             "not_equal_to" => match conv.assignee_id {
                 Some(aid) => !values.iter().any(|v| v == &aid.to_string()),
-                None => !values
-                    .iter()
-                    .any(|v| v == "nil" || v == "0" || v.is_empty()),
+                None => !values.iter().any(|v| v == "nil" || v == "0" || v.is_empty()),
             },
             _ => false,
         };
@@ -566,15 +521,11 @@ fn evaluate_condition(
             "is_not_present" => conv.team_id.is_none(),
             "equal_to" => match conv.team_id {
                 Some(tid) => values.iter().any(|v| v == &tid.to_string()),
-                None => values
-                    .iter()
-                    .any(|v| v == "nil" || v == "0" || v.is_empty()),
+                None => values.iter().any(|v| v == "nil" || v == "0" || v.is_empty()),
             },
             "not_equal_to" => match conv.team_id {
                 Some(tid) => !values.iter().any(|v| v == &tid.to_string()),
-                None => !values
-                    .iter()
-                    .any(|v| v == "nil" || v == "0" || v.is_empty()),
+                None => !values.iter().any(|v| v == "nil" || v == "0" || v.is_empty()),
             },
             _ => false,
         };
@@ -685,9 +636,7 @@ fn evaluate_condition(
         }
         if key == "blocked" {
             let is_blocked = ct.blocked.unwrap_or(false);
-            let target = values
-                .iter()
-                .any(|v| v.eq_ignore_ascii_case("true") || v == "1");
+            let target = values.iter().any(|v| v.eq_ignore_ascii_case("true") || v == "1");
             return match op {
                 "equal_to" => is_blocked == target,
                 "not_equal_to" => is_blocked != target,
@@ -713,8 +662,7 @@ fn evaluate_condition(
     }
 
     // 6. Custom attributes (conversation or contact)
-    let is_contact_custom =
-        cond.get("custom_attribute_type").and_then(Value::as_str) == Some("contact_attribute");
+    let is_contact_custom = cond.get("custom_attribute_type").and_then(Value::as_str) == Some("contact_attribute");
     let custom_attrs = if is_contact_custom {
         contact.and_then(|c| c.custom_attributes.as_ref())
     } else {
@@ -750,9 +698,7 @@ fn evaluate_condition(
                 }
             }
             if let Some(val_bool) = val.as_bool() {
-                let target = values
-                    .iter()
-                    .any(|v| v.eq_ignore_ascii_case("true") || v == "1");
+                let target = values.iter().any(|v| v.eq_ignore_ascii_case("true") || v == "1");
                 return match op {
                     "equal_to" => val_bool == target,
                     "not_equal_to" => val_bool != target,
@@ -796,8 +742,7 @@ fn matches_conditions(
             .and_then(Value::as_str)
             .unwrap_or("AND")
             .to_uppercase();
-        let next_result =
-            evaluate_condition(&conditions[i + 1], conv, contact, msg, changed_attributes);
+        let next_result = evaluate_condition(&conditions[i + 1], conv, contact, msg, changed_attributes);
         if op == "OR" {
             result = result || next_result;
         } else {
@@ -813,14 +758,10 @@ fn matches_conditions(
 pub(crate) async fn send_webhook(url_str: &str, payload: &Value) -> anyhow::Result<()> {
     let url = url::Url::parse(url_str)?;
     anyhow::ensure!(
-        matches!(url.scheme(), "http" | "https")
-            && url.username().is_empty()
-            && url.password().is_none(),
+        matches!(url.scheme(), "http" | "https") && url.username().is_empty() && url.password().is_none(),
         "invalid webhook URL"
     );
-    let host = url
-        .host_str()
-        .ok_or_else(|| anyhow::anyhow!("missing host"))?;
+    let host = url.host_str().ok_or_else(|| anyhow::anyhow!("missing host"))?;
     let port = url
         .port_or_known_default()
         .ok_or_else(|| anyhow::anyhow!("missing port"))?;
@@ -875,26 +816,15 @@ fn extract_text_param(params: &Value) -> Option<String> {
     None
 }
 
-async fn execute_rule(
-    st: &AppState,
-    rule: &RuleRow,
-    conv: &mut Conv,
-    _msg: Option<&MsgRow>,
-) -> anyhow::Result<()> {
+async fn execute_rule(st: &AppState, rule: &RuleRow, conv: &mut Conv, _msg: Option<&MsgRow>) -> anyhow::Result<()> {
     let empty_actions = vec![];
     let actions = rule.actions.as_array().unwrap_or(&empty_actions);
 
     for action in actions {
-        let name = action
-            .get("action_name")
-            .and_then(Value::as_str)
-            .unwrap_or("");
+        let name = action.get("action_name").and_then(Value::as_str).unwrap_or("");
         let empty_params = json!([]);
         let params = action.get("action_params").unwrap_or(&empty_params);
-        let first_param = params
-            .as_array()
-            .and_then(|a| a.first())
-            .unwrap_or(&Value::Null);
+        let first_param = params.as_array().and_then(|a| a.first()).unwrap_or(&Value::Null);
 
         match name {
             "add_label" | "remove_label" => {
@@ -905,12 +835,10 @@ async fn execute_rule(
                         continue;
                     }
                     if name == "add_label" {
-                        sqlx::query(
-                            "INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO NOTHING",
-                        )
-                        .bind(label)
-                        .execute(&st.db)
-                        .await?;
+                        sqlx::query("INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO NOTHING")
+                            .bind(label)
+                            .execute(&st.db)
+                            .await?;
 
                         sqlx::query(
                             "INSERT INTO taggings (tag_id, taggable_type, taggable_id, context, created_at)
@@ -956,27 +884,24 @@ async fn execute_rule(
             }
 
             "assign_agent" => {
-                let target_agent: Option<i64> = if first_param.is_null()
-                    || first_param == "nil"
-                    || first_param == "0"
-                    || first_param == 0
-                {
-                    None
-                } else if first_param == "last_responding_agent" {
-                    sqlx::query_scalar::<_, Option<i64>>(
-                        "SELECT sender_id FROM messages
+                let target_agent: Option<i64> =
+                    if first_param.is_null() || first_param == "nil" || first_param == "0" || first_param == 0 {
+                        None
+                    } else if first_param == "last_responding_agent" {
+                        sqlx::query_scalar::<_, Option<i64>>(
+                            "SELECT sender_id FROM messages
                          WHERE conversation_id = $1 AND message_type = 1 AND NOT private AND sender_type = 'User'
                          ORDER BY id DESC LIMIT 1",
-                    )
-                    .bind(conv.id)
-                    .fetch_optional(&st.db)
-                    .await?
-                    .flatten()
-                } else {
-                    first_param
-                        .as_i64()
-                        .or_else(|| first_param.as_str().and_then(|s| s.parse().ok()))
-                };
+                        )
+                        .bind(conv.id)
+                        .fetch_optional(&st.db)
+                        .await?
+                        .flatten()
+                    } else {
+                        first_param
+                            .as_i64()
+                            .or_else(|| first_param.as_str().and_then(|s| s.parse().ok()))
+                    };
 
                 if let Some(agent_id) = target_agent {
                     // Check if user belongs to account and either admin or member of inbox
@@ -1013,17 +938,14 @@ async fn execute_rule(
             }
 
             "assign_team" => {
-                let target_team: Option<i64> = if first_param.is_null()
-                    || first_param == "nil"
-                    || first_param == "0"
-                    || first_param == 0
-                {
-                    None
-                } else {
-                    first_param
-                        .as_i64()
-                        .or_else(|| first_param.as_str().and_then(|s| s.parse().ok()))
-                };
+                let target_team: Option<i64> =
+                    if first_param.is_null() || first_param == "nil" || first_param == "0" || first_param == 0 {
+                        None
+                    } else {
+                        first_param
+                            .as_i64()
+                            .or_else(|| first_param.as_str().and_then(|s| s.parse().ok()))
+                    };
 
                 if let Some(team_id) = target_team {
                     let valid: Option<i32> =
@@ -1095,12 +1017,10 @@ async fn execute_rule(
 
             "mute_conversation" => {
                 if let Some(cid) = conv.contact_id {
-                    sqlx::query(
-                        "UPDATE contacts SET blocked = true, updated_at = now() WHERE id = $1",
-                    )
-                    .bind(cid)
-                    .execute(&st.db)
-                    .await?;
+                    sqlx::query("UPDATE contacts SET blocked = true, updated_at = now() WHERE id = $1")
+                        .bind(cid)
+                        .execute(&st.db)
+                        .await?;
                 }
                 sqlx::query(
                     "UPDATE conversations SET status = 1, status_changed_at = now(), updated_at = now(), waiting_since = NULL WHERE id = $1",
@@ -1146,13 +1066,11 @@ async fn execute_rule(
                     "urgent" => Some(3),
                     _ => None,
                 };
-                sqlx::query(
-                    "UPDATE conversations SET priority = $1, updated_at = now() WHERE id = $2",
-                )
-                .bind(prio_val)
-                .bind(conv.id)
-                .execute(&st.db)
-                .await?;
+                sqlx::query("UPDATE conversations SET priority = $1, updated_at = now() WHERE id = $2")
+                    .bind(prio_val)
+                    .bind(conv.id)
+                    .execute(&st.db)
+                    .await?;
             }
 
             "change_status" => {
@@ -1260,21 +1178,18 @@ async fn execute_rule(
                     .as_i64()
                     .or_else(|| first_param.as_str().and_then(|s| s.trim().parse().ok()))
                 {
-                    let exists: Option<i64> = sqlx::query_scalar(
-                        "SELECT id::bigint FROM sla_policies WHERE id = $1 AND account_id = $2",
-                    )
-                    .bind(sla_id)
-                    .bind(conv.account_id)
-                    .fetch_optional(&st.db)
-                    .await?;
+                    let exists: Option<i64> =
+                        sqlx::query_scalar("SELECT id::bigint FROM sla_policies WHERE id = $1 AND account_id = $2")
+                            .bind(sla_id)
+                            .bind(conv.account_id)
+                            .fetch_optional(&st.db)
+                            .await?;
                     if exists.is_some() && conv.sla_policy_id.is_none() {
-                        sqlx::query(
-                            "UPDATE conversations SET sla_policy_id = $1, updated_at = now() WHERE id = $2",
-                        )
-                        .bind(sla_id)
-                        .bind(conv.id)
-                        .execute(&st.db)
-                        .await?;
+                        sqlx::query("UPDATE conversations SET sla_policy_id = $1, updated_at = now() WHERE id = $2")
+                            .bind(sla_id)
+                            .bind(conv.id)
+                            .execute(&st.db)
+                            .await?;
                         sqlx::query(
                             "INSERT INTO applied_slas (account_id, sla_policy_id, conversation_id, sla_status, created_at, updated_at)
                              VALUES ($1, $2, $3, 0, now(), now())
@@ -1304,13 +1219,8 @@ async fn execute_rule(
                     continue;
                 };
                 let drops = load_template_drops(&st.db, conv).await;
-                let processed_in = tp_map
-                    .get("processed_params")
-                    .cloned()
-                    .unwrap_or_else(|| json!({}));
-                let Some(rendered_processed) =
-                    render_template_value_checked(&processed_in, &drops)
-                else {
+                let processed_in = tp_map.get("processed_params").cloned().unwrap_or_else(|| json!({}));
+                let Some(rendered_processed) = render_template_value_checked(&processed_in, &drops) else {
                     continue;
                 };
                 let raw_content = tpl_obj.get("content").and_then(Value::as_str).unwrap_or("");
@@ -1338,11 +1248,7 @@ async fn execute_rule(
             }
 
             _ => {
-                tracing::warn!(
-                    action_name = name,
-                    rule_id = rule.id,
-                    "unsupported automation action"
-                );
+                tracing::warn!(action_name = name, rule_id = rule.id, "unsupported automation action");
             }
         }
     }
@@ -1371,15 +1277,41 @@ async fn load_template_drops(db: &PgPool, conv: &Conv) -> std::collections::Hash
         .fetch_optional(db)
         .await
     {
-        let name: String = row.try_get::<Option<String>, _>("name").ok().flatten().unwrap_or_default();
-        let last_name: String = row.try_get::<Option<String>, _>("last_name").ok().flatten().unwrap_or_default();
+        let name: String = row
+            .try_get::<Option<String>, _>("name")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let last_name: String = row
+            .try_get::<Option<String>, _>("last_name")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
         let first_name = name.split_whitespace().next().unwrap_or("").to_string();
         drops.insert("contact.name".into(), name);
         drops.insert("contact.first_name".into(), first_name);
         drops.insert("contact.last_name".into(), last_name);
-        drops.insert("contact.email".into(), row.try_get::<Option<String>, _>("email").ok().flatten().unwrap_or_default());
-        drops.insert("contact.phone_number".into(), row.try_get::<Option<String>, _>("phone_number").ok().flatten().unwrap_or_default());
-        drops.insert("contact.identifier".into(), row.try_get::<Option<String>, _>("identifier").ok().flatten().unwrap_or_default());
+        drops.insert(
+            "contact.email".into(),
+            row.try_get::<Option<String>, _>("email")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
+        drops.insert(
+            "contact.phone_number".into(),
+            row.try_get::<Option<String>, _>("phone_number")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
+        drops.insert(
+            "contact.identifier".into(),
+            row.try_get::<Option<String>, _>("identifier")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
     }
 
     if let Some(aid) = conv.assignee_id
@@ -1388,11 +1320,25 @@ async fn load_template_drops(db: &PgPool, conv: &Conv) -> std::collections::Hash
             .fetch_optional(db)
             .await
     {
-        let name: String = row.try_get::<Option<String>, _>("name").ok().flatten().unwrap_or_default();
-        let avail: String = row.try_get::<Option<String>, _>("display_name").ok().flatten().unwrap_or_else(|| name.clone());
+        let name: String = row
+            .try_get::<Option<String>, _>("name")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let avail: String = row
+            .try_get::<Option<String>, _>("display_name")
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| name.clone());
         drops.insert("agent.name".into(), name);
         drops.insert("agent.available_name".into(), avail);
-        drops.insert("agent.email".into(), row.try_get::<Option<String>, _>("email").ok().flatten().unwrap_or_default());
+        drops.insert(
+            "agent.email".into(),
+            row.try_get::<Option<String>, _>("email")
+                .ok()
+                .flatten()
+                .unwrap_or_default(),
+        );
     }
 
     if let Ok(Some(iname)) = sqlx::query_scalar::<_, Option<String>>("SELECT name FROM inboxes WHERE id = $1")
@@ -1416,10 +1362,7 @@ async fn load_template_drops(db: &PgPool, conv: &Conv) -> std::collections::Hash
     drops
 }
 
-pub(crate) fn render_liquid_str(
-    raw: &str,
-    drops: &std::collections::HashMap<String, String>,
-) -> String {
+pub(crate) fn render_liquid_str(raw: &str, drops: &std::collections::HashMap<String, String>) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some(start) = rest.find("{{") {
@@ -1566,13 +1509,7 @@ mod tests {
             { "attribute_key": "labels", "filter_operator": "equal_to", "values": ["billing"], "query_operator": "AND" },
             { "attribute_key": "status", "filter_operator": "equal_to", "values": ["open"] }
         ]);
-        assert!(matches_conditions(
-            cond.as_array().unwrap(),
-            &conv,
-            None,
-            None,
-            None
-        ));
+        assert!(matches_conditions(cond.as_array().unwrap(), &conv, None, None, None));
 
         let cond_fail = json!([
             { "attribute_key": "labels", "filter_operator": "equal_to", "values": ["missing_tag"], "query_operator": "AND" },
@@ -1590,13 +1527,7 @@ mod tests {
             { "attribute_key": "labels", "filter_operator": "equal_to", "values": ["missing_tag"], "query_operator": "OR" },
             { "attribute_key": "status", "filter_operator": "equal_to", "values": ["open"] }
         ]);
-        assert!(matches_conditions(
-            cond_or.as_array().unwrap(),
-            &conv,
-            None,
-            None,
-            None
-        ));
+        assert!(matches_conditions(cond_or.as_array().unwrap(), &conv, None, None, None));
     }
 
     #[test]
@@ -1674,16 +1605,10 @@ mod tests {
         drops.insert("contact.name".into(), "Priya".into());
         drops.insert("contact.email".into(), "".into());
 
-        let ok = render_template_value_checked(
-            &json!({ "body": { "1": "{{contact.name}}" } }),
-            &drops,
-        );
+        let ok = render_template_value_checked(&json!({ "body": { "1": "{{contact.name}}" } }), &drops);
         assert_eq!(ok, Some(json!({ "body": { "1": "Priya" } })));
 
-        let skipped = render_template_value_checked(
-            &json!({ "body": { "1": "{{contact.email}}" } }),
-            &drops,
-        );
+        let skipped = render_template_value_checked(&json!({ "body": { "1": "{{contact.email}}" } }), &drops);
         assert_eq!(skipped, None);
     }
 }

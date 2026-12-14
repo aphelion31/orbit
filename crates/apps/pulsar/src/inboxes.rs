@@ -22,25 +22,19 @@ const FEATURE_BITS: [(&str, i64); 4] = [
 pub const DEFAULT_CSAT_RESPONSE_WINDOW_DAYS: i64 = 14;
 
 pub async fn csat_response_window_days(db: &PgPool, inbox_id: i64) -> i64 {
-    let raw: Option<Value> = sqlx::query_scalar(
-        "SELECT csat_config->'response_window_days' FROM inboxes WHERE id = $1",
-    )
-    .bind(inbox_id)
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten();
+    let raw: Option<Value> =
+        sqlx::query_scalar("SELECT csat_config->'response_window_days' FROM inboxes WHERE id = $1")
+            .bind(inbox_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten();
     raw.and_then(|v| v.as_i64())
         .filter(|&d| d >= 1)
         .unwrap_or(DEFAULT_CSAT_RESPONSE_WINDOW_DAYS)
 }
 
-pub fn csat_survey_expired(
-    content_type: i32,
-    created_at_epoch: i64,
-    now_epoch: i64,
-    window_days: i64,
-) -> bool {
+pub fn csat_survey_expired(content_type: i32, created_at_epoch: i64, now_epoch: i64, window_days: i64) -> bool {
     let days = window_days.max(1);
     content_type == 9 && (now_epoch - created_at_epoch) >= days * 86_400
 }
@@ -53,13 +47,9 @@ fn validate_and_normalize_csat_config(raw: &Value) -> Result<Value, ApiError> {
     if let Some(v) = out.get("response_window_days")
         && !v.is_null()
     {
-        let valid_int = v
-            .as_i64()
-            .filter(|&n| n >= 1 && (v.is_i64() || v.is_u64()));
+        let valid_int = v.as_i64().filter(|&n| n >= 1 && (v.is_i64() || v.is_u64()));
         let Some(n) = valid_int else {
-            return Err(ApiError::bad(
-                "response_window_days must be a positive integer",
-            ));
+            return Err(ApiError::bad("response_window_days must be a positive integer"));
         };
         out.insert("response_window_days".into(), json!(n));
     }
@@ -82,9 +72,7 @@ pub fn routes() -> Router<AppState> {
         .route("/assignable_agents", get(assignable_index))
         .route(
             "/inbox_members",
-            post(members_replace)
-                .patch(members_replace)
-                .delete(members_remove),
+            post(members_replace).patch(members_replace).delete(members_remove),
         )
         .route("/inbox_members/destroy", delete(members_remove))
         .route("/inbox_members/{inbox_id}", get(members_show))
@@ -97,10 +85,7 @@ pub fn routes() -> Router<AppState> {
         .route("/teams", get(teams_index).post(team_create))
         .route(
             "/teams/{id}",
-            get(team_show)
-                .patch(team_update)
-                .put(team_update)
-                .delete(team_destroy),
+            get(team_show).patch(team_update).put(team_update).delete(team_destroy),
         )
         .route(
             "/teams/{id}/team_members",
@@ -180,9 +165,7 @@ fn widget_script(base: &str, token: &str) -> String {
 
 /// Rails `ids` array param: `user_ids` in body must be an array of integers.
 fn user_ids_of(b: &Value, key: &str) -> Result<Vec<i64>, ApiError> {
-    let arr = b[key]
-        .as_array()
-        .ok_or_else(|| ApiError::bad("Invalid User IDs"))?;
+    let arr = b[key].as_array().ok_or_else(|| ApiError::bad("Invalid User IDs"))?;
     let ids: Vec<i64> = arr
         .iter()
         .map(|v| v.as_i64().ok_or_else(|| ApiError::bad("Invalid User IDs")))
@@ -209,11 +192,7 @@ async fn check_users(db: &PgPool, account_id: i64, ids: &[i64]) -> Result<(), Ap
 }
 
 /// Mirrors api/v1/models/_agent.json.jbuilder. `ids = None` lists all account agents.
-async fn agents_for(
-    db: &PgPool,
-    account_id: i64,
-    ids: Option<Vec<i64>>,
-) -> Result<Vec<Value>, ApiError> {
+async fn agents_for(db: &PgPool, account_id: i64, ids: Option<Vec<i64>>) -> Result<Vec<Value>, ApiError> {
     let rows = sqlx::query(
         "SELECT u.id::bigint AS id, u.email, u.name, u.display_name,
                 u.confirmed_at IS NOT NULL AS confirmed, COALESCE(au.role, 0)::int AS role, au.auto_offline
@@ -226,10 +205,7 @@ async fn agents_for(
     .fetch_all(db)
     .await?;
     let snap = cable::presence_snapshot();
-    let user_ids: Vec<i64> = rows
-        .iter()
-        .filter_map(|r| r.try_get::<i64, _>("id").ok())
-        .collect();
+    let user_ids: Vec<i64> = rows.iter().filter_map(|r| r.try_get::<i64, _>("id").ok()).collect();
     let avatars = crate::storage::avatar_urls_batch(db, "User", &user_ids).await;
     let mut out = Vec::with_capacity(rows.len());
     for r in &rows {
@@ -258,13 +234,12 @@ async fn agents_for(
 }
 
 async fn inbox_in_account(db: &PgPool, account_id: i64, inbox_id: i64) -> Result<(), ApiError> {
-    let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM inboxes WHERE id::bigint = $1 AND account_id::bigint = $2",
-    )
-    .bind(inbox_id)
-    .bind(account_id)
-    .fetch_optional(db)
-    .await?;
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM inboxes WHERE id::bigint = $1 AND account_id::bigint = $2")
+            .bind(inbox_id)
+            .bind(account_id)
+            .fetch_optional(db)
+            .await?;
     found.map(|_| ()).ok_or_else(ApiError::not_found)
 }
 
@@ -281,11 +256,7 @@ async fn can_see_inbox(db: &PgPool, au: &AccountUser, inbox_id: i64) -> Result<(
     .bind(inbox_id)
     .fetch_one(db)
     .await?;
-    if member {
-        Ok(())
-    } else {
-        Err(ApiError::forbidden())
-    }
+    if member { Ok(()) } else { Err(ApiError::forbidden()) }
 }
 
 async fn member_ids(db: &PgPool, inbox_id: i64) -> Result<Vec<i64>, ApiError> {
@@ -298,11 +269,7 @@ async fn member_ids(db: &PgPool, inbox_id: i64) -> Result<Vec<i64>, ApiError> {
 }
 
 /// Mirrors Inbox#assignable_agents: intersection of member sets, plus account administrators.
-async fn assignable(
-    db: &PgPool,
-    account_id: i64,
-    inbox_ids: &[i64],
-) -> Result<Vec<Value>, ApiError> {
+async fn assignable(db: &PgPool, account_id: i64, inbox_ids: &[i64]) -> Result<Vec<Value>, ApiError> {
     let mut uniq = inbox_ids.to_vec();
     uniq.sort_unstable();
     uniq.dedup();
@@ -340,18 +307,14 @@ fn parse_inbox_ids(raw: Option<String>) -> Vec<i64> {
 // ---------- inboxes ----------
 
 async fn validate_portal_id(db: &PgPool, account_id: i64, portal_id: i64) -> Result<(), ApiError> {
-    let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM portals WHERE id = $1::bigint AND account_id = $2::bigint)",
-    )
-    .bind(portal_id)
-    .bind(account_id)
-    .fetch_one(db)
-    .await?;
+    let ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM portals WHERE id = $1::bigint AND account_id = $2::bigint)")
+            .bind(portal_id)
+            .bind(account_id)
+            .fetch_one(db)
+            .await?;
     if !ok {
-        return Err(ApiError(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Portal is invalid".into(),
-        ));
+        return Err(ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Portal is invalid".into()));
     }
     Ok(())
 }
@@ -363,10 +326,7 @@ async fn update_email_channel(
     ch: &Value,
 ) -> Result<(), ApiError> {
     if let Some(email) = ch.get("email") {
-        if !email
-            .as_str()
-            .is_some_and(|v| v.parse::<lettre::Address>().is_ok())
-        {
+        if !email.as_str().is_some_and(|v| v.parse::<lettre::Address>().is_ok()) {
             return Err(ApiError::bad("Email is invalid"));
         }
     }
@@ -378,10 +338,7 @@ async fn update_email_channel(
                 .as_i64()
                 .and_then(|p| u16::try_from(p).ok())
                 .unwrap_or(993);
-            if crate::email_inbound::resolve_mail_host(addr, port)
-                .await
-                .is_err()
-            {
+            if crate::email_inbound::resolve_mail_host(addr, port).await.is_err() {
                 return Err(ApiError::bad("Invalid IMAP server address"));
             }
         }
@@ -392,10 +349,7 @@ async fn update_email_channel(
                 .as_i64()
                 .and_then(|p| u16::try_from(p).ok())
                 .unwrap_or(587);
-            if crate::email_inbound::resolve_mail_host(addr, port)
-                .await
-                .is_err()
-            {
+            if crate::email_inbound::resolve_mail_host(addr, port).await.is_err() {
                 return Err(ApiError::bad("Invalid SMTP server address"));
             }
         }
@@ -446,12 +400,7 @@ async fn update_email_channel(
 }
 
 /// Mirrors api/v1/models/_inbox.json.jbuilder (+ channel-specific attrs).
-pub(crate) async fn inbox_json(
-    db: &PgPool,
-    account_id: i64,
-    inbox_id: i64,
-    admin: bool,
-) -> Result<Value, ApiError> {
+pub(crate) async fn inbox_json(db: &PgPool, account_id: i64, inbox_id: i64, admin: bool) -> Result<Value, ApiError> {
     let r = sqlx::query(
         "SELECT channel_id::bigint AS channel_id, name, channel_type, greeting_enabled, greeting_message,
                 working_hours_enabled, enable_email_collect, csat_survey_enabled, csat_config,
@@ -472,38 +421,28 @@ pub(crate) async fn inbox_json(
     let sender: i32 = r.try_get("sender_name_type")?;
     let sender_name = if sender == 1 { "external" } else { "friendly" };
 
-    let mut working_hours: Vec<Value> = sqlx::query_as::<
-        _,
-        (
-            i32,
-            bool,
-            bool,
-            Option<i32>,
-            Option<i32>,
-            Option<i32>,
-            Option<i32>,
-        ),
-    >(
-        "SELECT day_of_week, COALESCE(closed_all_day, false), COALESCE(open_all_day, false),
+    let mut working_hours: Vec<Value> =
+        sqlx::query_as::<_, (i32, bool, bool, Option<i32>, Option<i32>, Option<i32>, Option<i32>)>(
+            "SELECT day_of_week, COALESCE(closed_all_day, false), COALESCE(open_all_day, false),
                 open_hour, open_minutes, close_hour, close_minutes
          FROM working_hours WHERE inbox_id::bigint = $1 ORDER BY day_of_week",
-    )
-    .bind(inbox_id)
-    .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|wh| {
-        json!({
-            "day_of_week": wh.0,
-            "closed_all_day": wh.1,
-            "open_all_day": wh.2,
-            "open_hour": wh.3,
-            "open_minutes": wh.4,
-            "close_hour": wh.5,
-            "close_minutes": wh.6,
+        )
+        .bind(inbox_id)
+        .fetch_all(db)
+        .await?
+        .into_iter()
+        .map(|wh| {
+            json!({
+                "day_of_week": wh.0,
+                "closed_all_day": wh.1,
+                "open_all_day": wh.2,
+                "open_hour": wh.3,
+                "open_minutes": wh.4,
+                "close_hour": wh.5,
+                "close_minutes": wh.6,
+            })
         })
-    })
-    .collect();
+        .collect();
     if working_hours.is_empty() {
         working_hours = Vec::new();
     }
@@ -565,9 +504,7 @@ pub(crate) async fn inbox_json(
                 }
                 obj.insert(
                     "forwarding_enabled".into(),
-                    json!(
-                        std::env::var("MAILER_INBOUND_EMAIL_DOMAIN").is_ok_and(|v| !v.is_empty())
-                    ),
+                    json!(std::env::var("MAILER_INBOUND_EMAIL_DOMAIN").is_ok_and(|v| !v.is_empty())),
                 );
             }
         }
@@ -594,8 +531,7 @@ pub(crate) async fn inbox_json(
                 );
                 obj.insert(
                     "messaging_service_sid".into(),
-                    c.try_get::<Option<String>, _>("messaging_service_sid")?
-                        .into(),
+                    c.try_get::<Option<String>, _>("messaging_service_sid")?.into(),
                 );
                 obj.insert(
                     "content_templates".into(),
@@ -655,8 +591,7 @@ pub(crate) async fn inbox_json(
                 );
                 obj.insert(
                     "additional_attributes".into(),
-                    c.try_get::<Option<Value>, _>("additional_attributes")?
-                        .into(),
+                    c.try_get::<Option<Value>, _>("additional_attributes")?.into(),
                 );
                 if admin {
                     obj.insert(
@@ -689,9 +624,7 @@ pub(crate) async fn inbox_json(
                 );
                 obj.insert("messaging_service_sid".into(), Value::Null);
                 if admin {
-                    let cfg: Value = c
-                        .try_get::<Option<Value>, _>("provider_config")?
-                        .unwrap_or(json!({}));
+                    let cfg: Value = c.try_get::<Option<Value>, _>("provider_config")?.unwrap_or(json!({}));
                     let sliced: Map<String, Value> = ["account_id", "application_id", "client_id"]
                         .iter()
                         .filter_map(|k| cfg.get(*k).map(|v| (k.to_string(), v.clone())))
@@ -739,30 +672,21 @@ pub(crate) async fn inbox_json(
                     "welcome_tagline".into(),
                     c.try_get::<Option<String>, _>("welcome_tagline")?.into(),
                 );
-                let base = std::env::var("FRONTEND_URL")
-                    .unwrap_or_else(|_| "http://localhost:3000".into());
+                let base = std::env::var("FRONTEND_URL").unwrap_or_else(|_| "http://localhost:3000".into());
                 obj.insert(
                     "web_widget_script".into(),
                     json!(widget_script(&base, &token.clone().unwrap_or_default())),
                 );
                 obj.insert(
                     "pre_chat_form_enabled".into(),
-                    c.try_get::<Option<bool>, _>("pre_chat_form_enabled")?
-                        .into(),
+                    c.try_get::<Option<bool>, _>("pre_chat_form_enabled")?.into(),
                 );
                 obj.insert(
                     "pre_chat_form_options".into(),
-                    c.try_get::<Option<Value>, _>("pre_chat_form_options")?
-                        .into(),
+                    c.try_get::<Option<Value>, _>("pre_chat_form_options")?.into(),
                 );
-                obj.insert(
-                    "reply_time".into(),
-                    json!(reply_time_name(rt.unwrap_or(0) as i64)),
-                );
-                obj.insert(
-                    "selected_feature_flags".into(),
-                    json!(flags_to_names(flags)),
-                );
+                obj.insert("reply_time".into(), json!(reply_time_name(rt.unwrap_or(0) as i64)));
+                obj.insert("selected_feature_flags".into(), json!(flags_to_names(flags)));
                 obj.insert(
                     "continuity_via_email".into(),
                     c.try_get::<Option<bool>, _>("continuity_via_email")?.into(),
@@ -793,10 +717,7 @@ pub(crate) async fn inbox_json(
             .fetch_optional(db)
             .await?;
             if let Some(c) = c {
-                obj.insert(
-                    "page_id".into(),
-                    c.try_get::<Option<String>, _>("page_id")?.into(),
-                );
+                obj.insert("page_id".into(), c.try_get::<Option<String>, _>("page_id")?.into());
                 obj.insert(
                     "provider_name".into(),
                     c.try_get::<Option<String>, _>("provider_name")?.into(),
@@ -826,10 +747,7 @@ pub(crate) async fn inbox_json(
                     "provider_name".into(),
                     c.try_get::<Option<String>, _>("provider_name")?.into(),
                 );
-                obj.insert(
-                    "auth_type".into(),
-                    c.try_get::<Option<String>, _>("auth_type")?.into(),
-                );
+                obj.insert("auth_type".into(), c.try_get::<Option<String>, _>("auth_type")?.into());
                 obj.insert(
                     "configuration_id".into(),
                     c.try_get::<Option<String>, _>("configuration_id")?.into(),
@@ -928,10 +846,7 @@ pub(crate) async fn inbox_json(
                         .as_ref()
                         .and_then(|v| v["api_key"].as_str())
                         .is_some_and(|s| !s.is_empty());
-                    obj.insert(
-                        "reauthorization_required".into(),
-                        json!(is_embedded && !has_key),
-                    );
+                    obj.insert("reauthorization_required".into(), json!(is_embedded && !has_key));
                 }
             }
         }
@@ -962,11 +877,7 @@ pub(crate) async fn inbox_json(
     Ok(out)
 }
 
-async fn inbox_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn inbox_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     let ids: Vec<i64> = sqlx::query_scalar(
         "SELECT id::bigint FROM inboxes WHERE account_id::bigint = $1
@@ -992,9 +903,7 @@ async fn inbox_show(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     can_see_inbox(&st.db, &au, id).await?;
-    Ok(Json(
-        inbox_json(&st.db, account_id, id, au.is_admin()).await?,
-    ))
+    Ok(Json(inbox_json(&st.db, account_id, id, au.is_admin()).await?))
 }
 
 /// DELETE /inboxes/{id}/avatar (inboxes_controller#avatar). Admin only, like Chatwoot check_authorization.
@@ -1023,13 +932,11 @@ async fn inbox_campaigns(
     let au = require_account(&st.db, &user, account_id).await?;
     au.require_admin()?;
     inbox_in_account(&st.db, account_id, id).await?;
-    let rows: Vec<Value> = sqlx::query_scalar(&format!(
-        "{INBOX_CAMPAIGN_SELECT} AND c.inbox_id=$2 ORDER BY c.id"
-    ))
-    .bind(account_id)
-    .bind(id)
-    .fetch_all(&st.db)
-    .await?;
+    let rows: Vec<Value> = sqlx::query_scalar(&format!("{INBOX_CAMPAIGN_SELECT} AND c.inbox_id=$2 ORDER BY c.id"))
+        .bind(account_id)
+        .bind(id)
+        .fetch_all(&st.db)
+        .await?;
     Ok(Json(json!(rows)))
 }
 
@@ -1095,9 +1002,7 @@ async fn inbox_create(
             let pid = v
                 .as_i64()
                 .or_else(|| v.as_str()?.parse::<i64>().ok())
-                .ok_or_else(|| {
-                    ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Portal is invalid".into())
-                })?;
+                .ok_or_else(|| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Portal is invalid".into()))?;
             validate_portal_id(&st.db, account_id, pid).await?;
             Some(pid)
         }
@@ -1155,8 +1060,7 @@ async fn inbox_create(
             (id, "Channel::WebWidget")
         }
         Some("telegram") => {
-            crate::channels::telegram::create_channel(&mut tx, account_id, ch, &st.frontend_url)
-                .await?
+            crate::channels::telegram::create_channel(&mut tx, account_id, ch, &st.frontend_url).await?
         }
         Some("line") => crate::channels::line::create_channel(&mut tx, account_id, ch).await?,
         Some("twilio") | Some("twilio_sms") | Some("voice") => {
@@ -1239,9 +1143,7 @@ async fn inbox_update(
             let pid = v
                 .as_i64()
                 .or_else(|| v.as_str()?.parse::<i64>().ok())
-                .ok_or_else(|| {
-                    ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Portal is invalid".into())
-                })?;
+                .ok_or_else(|| ApiError(StatusCode::UNPROCESSABLE_ENTITY, "Portal is invalid".into()))?;
             let current_portal_id: Option<i64> = sqlx::query_scalar(
                 "SELECT portal_id::bigint FROM inboxes WHERE id::bigint = $1 AND account_id::bigint = $2",
             )
@@ -1306,9 +1208,7 @@ async fn inbox_update(
         .await?;
         if let Some((channel_id, Some(ct))) = row {
             match ct.as_str() {
-                "Channel::Email" => {
-                    update_email_channel(&mut tx, account_id, channel_id, ch).await?
-                }
+                "Channel::Email" => update_email_channel(&mut tx, account_id, channel_id, ch).await?,
                 "Channel::Api" => {
                     sqlx::query(
                         "UPDATE channel_api SET webhook_url = COALESCE($3, webhook_url),
@@ -1327,10 +1227,7 @@ async fn inbox_update(
                         .is_array()
                         .then(|| names_to_flags(&ch["selected_feature_flags"]));
                     let reply: Option<i64> = reply_time_to_int(&ch["reply_time"]);
-                    let pre_chat: Option<Value> = ch
-                        .get("pre_chat_form_options")
-                        .filter(|v| v.is_object())
-                        .cloned();
+                    let pre_chat: Option<Value> = ch.get("pre_chat_form_options").filter(|v| v.is_object()).cloned();
                     sqlx::query(
                         "UPDATE channel_web_widgets SET
                             website_url = COALESCE($3, website_url),
@@ -1451,9 +1348,7 @@ async fn inbox_update(
             Value::String(s) if s == "null" || s.trim().is_empty() => None,
             Value::String(s) => Some(s.clone()),
             _ => {
-                return Err(ApiError::bad(
-                    "branded_email_layout must be a string or null",
-                ));
+                return Err(ApiError::bad("branded_email_layout must be a string or null"));
             }
         };
         if let Some(ref html) = layout_val {
@@ -1467,13 +1362,11 @@ async fn inbox_update(
             .fetch_optional(&mut *tx)
             .await?;
             if let Some(eid) = existing {
-                sqlx::query(
-                    "UPDATE email_templates SET body = $2, updated_at = now() WHERE id = $1",
-                )
-                .bind(eid)
-                .bind(html)
-                .execute(&mut *tx)
-                .await?;
+                sqlx::query("UPDATE email_templates SET body = $2, updated_at = now() WHERE id = $1")
+                    .bind(eid)
+                    .bind(html)
+                    .execute(&mut *tx)
+                    .await?;
             } else {
                 sqlx::query(
                     "INSERT INTO email_templates (account_id, inbox_id, name, body, template_type, locale, created_at, updated_at)
@@ -1542,41 +1435,33 @@ async fn inbox_destroy(
         .bind(id)
         .execute(&mut *tx)
         .await?;
-    sqlx::query(
-        "DELETE FROM working_hours WHERE inbox_id::bigint = $1 AND account_id::bigint = $2",
-    )
-    .bind(id)
-    .bind(account_id)
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query("DELETE FROM working_hours WHERE inbox_id::bigint = $1 AND account_id::bigint = $2")
+        .bind(id)
+        .bind(account_id)
+        .execute(&mut *tx)
+        .await?;
     match channel_type.as_deref() {
         Some("Channel::Api") => {
-            sqlx::query(
-                "DELETE FROM channel_api WHERE id::bigint = $1 AND account_id::bigint = $2",
-            )
-            .bind(channel_id)
-            .bind(account_id)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("DELETE FROM channel_api WHERE id::bigint = $1 AND account_id::bigint = $2")
+                .bind(channel_id)
+                .bind(account_id)
+                .execute(&mut *tx)
+                .await?;
         }
         Some("Channel::WebWidget") => {
-            sqlx::query(
-                "DELETE FROM channel_web_widgets WHERE id::bigint = $1 AND account_id::bigint = $2",
-            )
-            .bind(channel_id)
-            .bind(account_id)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("DELETE FROM channel_web_widgets WHERE id::bigint = $1 AND account_id::bigint = $2")
+                .bind(channel_id)
+                .bind(account_id)
+                .execute(&mut *tx)
+                .await?;
         }
         Some("Channel::Whatsapp") => {
             crate::channels::whatsapp_web::disconnect_session(&st.db, channel_id, true, true).await;
-            sqlx::query(
-                "DELETE FROM channel_whatsapp WHERE id::bigint = $1 AND account_id::bigint = $2",
-            )
-            .bind(channel_id)
-            .bind(account_id)
-            .execute(&mut *tx)
-            .await?;
+            sqlx::query("DELETE FROM channel_whatsapp WHERE id::bigint = $1 AND account_id::bigint = $2")
+                .bind(channel_id)
+                .bind(account_id)
+                .execute(&mut *tx)
+                .await?;
         }
         _ => {}
     }
@@ -1667,12 +1552,7 @@ async fn members_replace(
     tx.commit().await?;
     st.hub.invalidate_cache(account_id, "inbox");
 
-    let agents = agents_for(
-        &st.db,
-        account_id,
-        Some(member_ids(&st.db, inbox_id).await?),
-    )
-    .await?;
+    let agents = agents_for(&st.db, account_id, Some(member_ids(&st.db, inbox_id).await?)).await?;
     Ok(Json(json!({ "payload": agents })))
 }
 
@@ -1698,22 +1578,13 @@ async fn members_remove(
         .await?;
     st.hub.invalidate_cache(account_id, "inbox");
 
-    let agents = agents_for(
-        &st.db,
-        account_id,
-        Some(member_ids(&st.db, inbox_id).await?),
-    )
-    .await?;
+    let agents = agents_for(&st.db, account_id, Some(member_ids(&st.db, inbox_id).await?)).await?;
     Ok(Json(json!({ "payload": agents })))
 }
 
 // ---------- agents ----------
 
-async fn agents_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn agents_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     Ok(Json(json!(agents_for(&st.db, account_id, None).await?)))
 }
@@ -1783,16 +1654,12 @@ async fn agents_bulk_create(
         .bind(account_id)
         .execute(&mut *tx)
         .await?;
-    let current: i64 =
-        sqlx::query_scalar("SELECT COUNT(*) FROM account_users WHERE account_id::bigint = $1")
-            .bind(account_id)
-            .fetch_one(&mut *tx)
-            .await?;
+    let current: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM account_users WHERE account_id::bigint = $1")
+        .bind(account_id)
+        .fetch_one(&mut *tx)
+        .await?;
     if emails.len() as i64 > AGENT_LIMIT - current {
-        return Err(ApiError(
-            StatusCode::PAYMENT_REQUIRED,
-            AGENT_LIMIT_MESSAGE.into(),
-        ));
+        return Err(ApiError(StatusCode::PAYMENT_REQUIRED, AGENT_LIMIT_MESSAGE.into()));
     }
     let mut invites = Vec::new();
     for email in emails.iter().filter(|e| e.contains('@')) {
@@ -1841,12 +1708,11 @@ async fn validate_saml_invitation(
     inviter_id: i64,
     email: &str,
 ) -> Result<(), ApiError> {
-    let existing: Option<(i64, String)> = sqlx::query_as(
-        "SELECT id::bigint, COALESCE(provider, 'email') FROM users WHERE lower(email) = $1 LIMIT 1",
-    )
-    .bind(email)
-    .fetch_optional(&mut **tx)
-    .await?;
+    let existing: Option<(i64, String)> =
+        sqlx::query_as("SELECT id::bigint, COALESCE(provider, 'email') FROM users WHERE lower(email) = $1 LIMIT 1")
+            .bind(email)
+            .fetch_optional(&mut **tx)
+            .await?;
     let Some((uid, provider)) = existing else {
         return Ok(());
     };
@@ -1862,21 +1728,19 @@ async fn validate_saml_invitation(
     if target_saml.is_none() && provider != "saml" {
         return Ok(());
     }
-    let other_accounts: Vec<i64> = sqlx::query_scalar(
-        "SELECT account_id::bigint FROM account_users WHERE user_id = $1 AND account_id <> $2",
-    )
-    .bind(uid)
-    .bind(account_id)
-    .fetch_all(&mut **tx)
-    .await?;
+    let other_accounts: Vec<i64> =
+        sqlx::query_scalar("SELECT account_id::bigint FROM account_users WHERE user_id = $1 AND account_id <> $2")
+            .bind(uid)
+            .bind(account_id)
+            .fetch_all(&mut **tx)
+            .await?;
     if other_accounts.is_empty() {
         return Ok(());
     }
     let Some((t_idp, t_sso, t_cert)) = target_saml else {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "Users signing in with SAML for another account cannot be added to a non-SAML account"
-                .into(),
+            "Users signing in with SAML for another account cannot be added to a non-SAML account".into(),
         ));
     };
     let admin_count: i64 = sqlx::query_scalar(
@@ -1890,8 +1754,7 @@ async fn validate_saml_invitation(
     if admin_count as usize != other_accounts.len() {
         return Err(ApiError(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "Multi-account SAML invitations require administrator access in all user accounts"
-                .into(),
+            "Multi-account SAML invitations require administrator access in all user accounts".into(),
         ));
     }
     let matching_saml_count: i64 = sqlx::query_scalar(
@@ -1919,11 +1782,10 @@ async fn find_or_create_user(
     email: &str,
     name: &str,
 ) -> Result<(i64, Option<String>), ApiError> {
-    let existing: Option<i64> =
-        sqlx::query_scalar("SELECT id::bigint FROM users WHERE lower(email) = $1 LIMIT 1")
-            .bind(email)
-            .fetch_optional(&mut **tx)
-            .await?;
+    let existing: Option<i64> = sqlx::query_scalar("SELECT id::bigint FROM users WHERE lower(email) = $1 LIMIT 1")
+        .bind(email)
+        .fetch_optional(&mut **tx)
+        .await?;
     if let Some(u) = existing {
         return Ok((u, None));
     }
@@ -1950,13 +1812,12 @@ async fn account_user_exists(
     account_id: i64,
     uid: i64,
 ) -> Result<bool, ApiError> {
-    let found: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM account_users WHERE account_id::bigint = $1 AND user_id::bigint = $2",
-    )
-    .bind(account_id)
-    .bind(uid)
-    .fetch_optional(&mut **tx)
-    .await?;
+    let found: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM account_users WHERE account_id::bigint = $1 AND user_id::bigint = $2")
+            .bind(account_id)
+            .bind(uid)
+            .fetch_optional(&mut **tx)
+            .await?;
     Ok(found.is_some())
 }
 
@@ -2053,14 +1914,12 @@ async fn agent_destroy(
         return Err(ApiError::bad("You cannot remove yourself from the account"));
     }
     let mut tx = st.db.begin().await?;
-    let n = sqlx::query(
-        "DELETE FROM account_users WHERE account_id::bigint = $1 AND user_id::bigint = $2",
-    )
-    .bind(account_id)
-    .bind(id)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
+    let n = sqlx::query("DELETE FROM account_users WHERE account_id::bigint = $1 AND user_id::bigint = $2")
+        .bind(account_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
@@ -2088,6 +1947,7 @@ async fn agent_destroy(
     .bind(id)
     .execute(&mut *tx)
     .await?;
+    crate::settings::remove_personal_canned_responses(&mut tx, account_id, id).await?;
     sqlx::query(
         "UPDATE conversations SET assignee_id = NULL, updated_at = now()
          WHERE account_id::bigint = $1 AND assignee_id::bigint = $2",
@@ -2104,12 +1964,7 @@ async fn agent_destroy(
 
 // ---------- teams ----------
 
-async fn teams_json(
-    db: &PgPool,
-    account_id: i64,
-    user_id: i64,
-    team_id: Option<i64>,
-) -> Result<Vec<Value>, ApiError> {
+async fn teams_json(db: &PgPool, account_id: i64, user_id: i64, team_id: Option<i64>) -> Result<Vec<Value>, ApiError> {
     let rows = sqlx::query(
         "SELECT t.id::bigint AS id, t.name, t.description, t.allow_auto_assign, t.icon, t.icon_color,
                 t.account_id::bigint AS account_id,
@@ -2140,29 +1995,18 @@ async fn teams_json(
 }
 
 async fn team_exists(db: &PgPool, account_id: i64, team_id: i64) -> Result<(), ApiError> {
-    let ok: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM teams WHERE id::bigint = $1 AND account_id::bigint = $2)",
-    )
-    .bind(team_id)
-    .bind(account_id)
-    .fetch_one(db)
-    .await?;
-    if ok {
-        Ok(())
-    } else {
-        Err(ApiError::not_found())
-    }
+    let ok: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM teams WHERE id::bigint = $1 AND account_id::bigint = $2)")
+            .bind(team_id)
+            .bind(account_id)
+            .fetch_one(db)
+            .await?;
+    if ok { Ok(()) } else { Err(ApiError::not_found()) }
 }
 
-async fn teams_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn teams_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    Ok(Json(json!(
-        teams_json(&st.db, account_id, user.id, None).await?
-    )))
+    Ok(Json(json!(teams_json(&st.db, account_id, user.id, None).await?)))
 }
 
 async fn team_show(
@@ -2283,11 +2127,10 @@ async fn team_destroy(
 }
 
 async fn team_member_list(db: &PgPool, account_id: i64, team_id: i64) -> Result<Value, ApiError> {
-    let ids: Vec<i64> =
-        sqlx::query_scalar("SELECT user_id::bigint FROM team_members WHERE team_id::bigint = $1")
-            .bind(team_id)
-            .fetch_all(db)
-            .await?;
+    let ids: Vec<i64> = sqlx::query_scalar("SELECT user_id::bigint FROM team_members WHERE team_id::bigint = $1")
+        .bind(team_id)
+        .fetch_all(db)
+        .await?;
     Ok(json!(agents_for(db, account_id, Some(ids)).await?))
 }
 

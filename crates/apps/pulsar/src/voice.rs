@@ -30,34 +30,16 @@ pub fn account_routes() -> Router<AppState> {
         .route("/whatsapp_calls/{id}/accept", post(wa_call_accept))
         .route("/whatsapp_calls/{id}/reject", post(wa_call_reject))
         .route("/whatsapp_calls/{id}/terminate", post(wa_call_terminate))
-        .route(
-            "/whatsapp_calls/{id}/upload_recording",
-            post(wa_call_upload_recording),
-        )
+        .route("/whatsapp_calls/{id}/upload_recording", post(wa_call_upload_recording))
         .route(
             "/inboxes/{inbox_id}/conference",
             post(conference_create).delete(conference_destroy),
         )
-        .route(
-            "/inboxes/{inbox_id}/conference/token",
-            get(conference_token),
-        )
-        .route(
-            "/inboxes/{inbox_id}/conference/dismiss",
-            post(conference_dismiss),
-        )
-        .route(
-            "/inboxes/{inbox_id}/conference/hold",
-            patch(conference_hold),
-        )
-        .route(
-            "/inboxes/{id}/enable_whatsapp_calling",
-            post(enable_whatsapp_calling),
-        )
-        .route(
-            "/inboxes/{id}/disable_whatsapp_calling",
-            post(disable_whatsapp_calling),
-        )
+        .route("/inboxes/{inbox_id}/conference/token", get(conference_token))
+        .route("/inboxes/{inbox_id}/conference/dismiss", post(conference_dismiss))
+        .route("/inboxes/{inbox_id}/conference/hold", patch(conference_hold))
+        .route("/inboxes/{id}/enable_whatsapp_calling", post(enable_whatsapp_calling))
+        .route("/inboxes/{id}/disable_whatsapp_calling", post(disable_whatsapp_calling))
         .route("/inboxes/{id}/set_inbound_calls", post(set_inbound_calls))
         .route("/inboxes/{id}/set_call_recording", post(set_call_recording))
         .route(
@@ -90,10 +72,7 @@ pub fn public_routes() -> Router<AppState> {
             "/twilio/voice/conference_status/{phone}",
             post(twilio_conference_status),
         )
-        .route(
-            "/twilio/voice/recording_status/{phone}",
-            post(twilio_recording_status),
-        )
+        .route("/twilio/voice/recording_status/{phone}", post(twilio_recording_status))
 }
 
 fn sopt(v: &Value, k: &str) -> Option<String> {
@@ -105,10 +84,8 @@ fn sopt(v: &Value, k: &str) -> Option<String> {
 }
 
 fn i64_param(v: &Value, k: &str) -> Option<i64> {
-    v.get(k).and_then(|x| {
-        x.as_i64()
-            .or_else(|| x.as_str().and_then(|s| s.trim().parse().ok()))
-    })
+    v.get(k)
+        .and_then(|x| x.as_i64().or_else(|| x.as_str().and_then(|s| s.trim().parse().ok())))
 }
 
 async fn call_json(db: &PgPool, account_id: i64, id: i64) -> Result<Value, ApiError> {
@@ -261,13 +238,12 @@ async fn ensure_call_conversation(
     contact_id: i64,
     source_id: &str,
 ) -> Result<(i64, i64, i64), ApiError> {
-    let ci_id: i64 = if let Some(id) = sqlx::query_scalar::<_, i64>(
-        "SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 LIMIT 1",
-    )
-    .bind(contact_id)
-    .bind(inbox_id)
-    .fetch_optional(db)
-    .await?
+    let ci_id: i64 = if let Some(id) =
+        sqlx::query_scalar::<_, i64>("SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 LIMIT 1")
+            .bind(contact_id)
+            .bind(inbox_id)
+            .fetch_optional(db)
+            .await?
     {
         id
     } else {
@@ -296,12 +272,11 @@ async fn ensure_call_conversation(
         return Ok((ci_id, cid, did));
     }
 
-    let next_did: i64 = sqlx::query_scalar(
-        "SELECT COALESCE(MAX(display_id), 0)::bigint + 1 FROM conversations WHERE account_id = $1",
-    )
-    .bind(account_id)
-    .fetch_one(db)
-    .await?;
+    let next_did: i64 =
+        sqlx::query_scalar("SELECT COALESCE(MAX(display_id), 0)::bigint + 1 FROM conversations WHERE account_id = $1")
+            .bind(account_id)
+            .fetch_one(db)
+            .await?;
 
     let (cid, did): (i64, i64) = sqlx::query_as(
         "INSERT INTO conversations
@@ -327,8 +302,7 @@ async fn contact_call(
     Json(body): Json<Value>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let inbox_id =
-        i64_param(&body, "inbox_id").ok_or_else(|| ApiError::bad("inbox_id is required"))?;
+    let inbox_id = i64_param(&body, "inbox_id").ok_or_else(|| ApiError::bad("inbox_id is required"))?;
 
     let contact_phone: Option<String> =
         sqlx::query_scalar("SELECT phone_number FROM contacts WHERE id = $1 AND account_id = $2")
@@ -359,13 +333,10 @@ async fn contact_call(
 
     let account_sid: String = row.try_get("account_sid")?;
     let auth_token = crate::ar_encryption::decrypt(&row.try_get::<String, _>("auth_token")?);
-    let from_number: String = row
-        .try_get::<Option<String>, _>("phone_number")?
-        .unwrap_or_default();
+    let from_number: String = row.try_get::<Option<String>, _>("phone_number")?.unwrap_or_default();
 
     let mut provider_call_id = format!("CA{}", uuid::Uuid::new_v4().simple());
-    if std::env::var("TWILIO_API_URL").is_ok_and(|s| !s.trim().is_empty()) || !auth_token.is_empty()
-    {
+    if std::env::var("TWILIO_API_URL").is_ok_and(|s| !s.trim().is_empty()) || !auth_token.is_empty() {
         let api_base = crate::channels::twilio::api_base();
         let url = format!("{api_base}/2010-04-01/Accounts/{account_sid}/Calls.json");
         let status_cb = format!(
@@ -426,8 +397,7 @@ async fn contact_call(
     .await?;
 
     let call_val = call_json(&st.db, account_id, call_id).await?;
-    st.hub
-        .to_account(account_id, "voice_call.created", call_val.clone());
+    st.hub.to_account(account_id, "voice_call.created", call_val.clone());
 
     Ok(Json(json!({
         "call": call_val,
@@ -463,33 +433,29 @@ async fn wa_call_initiate(
         .or_else(|| sopt(&body, "sdp_offer"))
         .ok_or_else(|| ApiError::bad("sdp is required"))?;
 
-    let (inbox_id, contact_id, conv_id, _display_id) =
-        if let Some(conv_did) = i64_param(&body, "conversation_id") {
-            let r = sqlx::query(
-                "SELECT id::bigint AS conv_id, inbox_id::bigint AS inbox_id, contact_id
+    let (inbox_id, contact_id, conv_id, _display_id) = if let Some(conv_did) = i64_param(&body, "conversation_id") {
+        let r = sqlx::query(
+            "SELECT id::bigint AS conv_id, inbox_id::bigint AS inbox_id, contact_id
                  FROM conversations WHERE account_id = $1 AND display_id = $2",
-            )
-            .bind(account_id)
-            .bind(conv_did)
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or_else(ApiError::not_found)?;
-            (
-                r.try_get::<i64, _>("inbox_id")?,
-                r.try_get::<i64, _>("contact_id")?,
-                r.try_get::<i64, _>("conv_id")?,
-                conv_did,
-            )
-        } else {
-            let iid = i64_param(&body, "inbox_id")
-                .ok_or_else(|| ApiError::bad("inbox_id is required"))?;
-            let cid = i64_param(&body, "contact_id")
-                .ok_or_else(|| ApiError::bad("contact_id is required"))?;
-            let src = format!("wa_call_{cid}");
-            let (_, conv_id, display_id) =
-                ensure_call_conversation(&st.db, account_id, iid, cid, &src).await?;
-            (iid, cid, conv_id, display_id)
-        };
+        )
+        .bind(account_id)
+        .bind(conv_did)
+        .fetch_optional(&st.db)
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+        (
+            r.try_get::<i64, _>("inbox_id")?,
+            r.try_get::<i64, _>("contact_id")?,
+            r.try_get::<i64, _>("conv_id")?,
+            conv_did,
+        )
+    } else {
+        let iid = i64_param(&body, "inbox_id").ok_or_else(|| ApiError::bad("inbox_id is required"))?;
+        let cid = i64_param(&body, "contact_id").ok_or_else(|| ApiError::bad("contact_id is required"))?;
+        let src = format!("wa_call_{cid}");
+        let (_, conv_id, display_id) = ensure_call_conversation(&st.db, account_id, iid, cid, &src).await?;
+        (iid, cid, conv_id, display_id)
+    };
 
     let ch_row = sqlx::query(
         "SELECT w.phone_number, w.provider_config
@@ -504,23 +470,18 @@ async fn wa_call_initiate(
     .ok_or_else(|| ApiError::bad("WhatsApp inbox not found"))?;
     let cfg: Value = ch_row.try_get("provider_config")?;
     if !cfg["voice_enabled"].as_bool().unwrap_or(false) {
-        return Err(ApiError::bad(
-            "WhatsApp calling is not enabled on this inbox",
-        ));
+        return Err(ApiError::bad("WhatsApp calling is not enabled on this inbox"));
     }
 
-    let contact_phone: String = sqlx::query_scalar(
-        "SELECT COALESCE(phone_number, '') FROM contacts WHERE id = $1 AND account_id = $2",
-    )
-    .bind(contact_id)
-    .bind(account_id)
-    .fetch_one(&st.db)
-    .await?;
+    let contact_phone: String =
+        sqlx::query_scalar("SELECT COALESCE(phone_number, '') FROM contacts WHERE id = $1 AND account_id = $2")
+            .bind(contact_id)
+            .bind(account_id)
+            .fetch_one(&st.db)
+            .await?;
 
     let mut provider_call_id = format!("wacid.{}", uuid::Uuid::new_v4().simple());
-    if let (Some(phone_id), Some(api_key)) =
-        (cfg["phone_number_id"].as_str(), cfg["api_key"].as_str())
-    {
+    if let (Some(phone_id), Some(api_key)) = (cfg["phone_number_id"].as_str(), cfg["api_key"].as_str()) {
         let base = std::env::var("WHATSAPP_CLOUD_BASE_URL")
             .ok()
             .filter(|s| !s.trim().is_empty())
@@ -570,8 +531,7 @@ async fn wa_call_initiate(
     .await?;
 
     let val = call_json(&st.db, account_id, call_id).await?;
-    st.hub
-        .to_account(account_id, "voice_call.created", val.clone());
+    st.hub.to_account(account_id, "voice_call.created", val.clone());
     Ok(Json(val))
 }
 
@@ -622,8 +582,7 @@ async fn wa_call_transition(
     .await?;
 
     let val = call_json(&st.db, account_id, id).await?;
-    st.hub
-        .to_account(account_id, "voice_call.updated", val.clone());
+    st.hub.to_account(account_id, "voice_call.updated", val.clone());
     Ok(Json(val))
 }
 
@@ -720,14 +679,12 @@ async fn conference_token(
         .map(|s| crate::ar_encryption::decrypt(&s))
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "pulsar-voice-secret".into());
-    let twiml_app_sid = row
-        .try_get::<Option<String>, _>("twiml_app_sid")?
-        .unwrap_or_default();
+    let twiml_app_sid = row.try_get::<Option<String>, _>("twiml_app_sid")?.unwrap_or_default();
 
     let now_ts = chrono::Utc::now().timestamp();
     let identity = format!("agent_{account_id}_{}", user.id);
-    let header_json = URL_SAFE_NO_PAD
-        .encode(json!({ "typ": "JWT", "alg": "HS256", "cty": "twilio-fpa;v=1" }).to_string());
+    let header_json =
+        URL_SAFE_NO_PAD.encode(json!({ "typ": "JWT", "alg": "HS256", "cty": "twilio-fpa;v=1" }).to_string());
     let payload_json = URL_SAFE_NO_PAD.encode(
         json!({
             "jti": format!("{api_key_sid}-{now_ts}"),
@@ -746,8 +703,8 @@ async fn conference_token(
         .to_string(),
     );
     let signing_input = format!("{header_json}.{payload_json}");
-    let mut mac = Hmac::<Sha256>::new_from_slice(raw_secret.as_bytes())
-        .map_err(|_| ApiError::bad("Token key error"))?;
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(raw_secret.as_bytes()).map_err(|_| ApiError::bad("Token key error"))?;
     mac.update(signing_input.as_bytes());
     let sig = URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes());
 
@@ -765,8 +722,7 @@ async fn conference_create(
     Json(body): Json<Value>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let conv_did = i64_param(&body, "conversation_id")
-        .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
+    let conv_did = i64_param(&body, "conversation_id").ok_or_else(|| ApiError::bad("conversation_id is required"))?;
     let call_row = sqlx::query(
         "SELECT ca.id, ca.provider_call_id FROM calls ca
          JOIN conversations c ON c.id = ca.conversation_id
@@ -834,8 +790,7 @@ async fn conference_destroy(
     Json(body): Json<Value>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let conv_did = i64_param(&body, "conversation_id")
-        .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
+    let conv_did = i64_param(&body, "conversation_id").ok_or_else(|| ApiError::bad("conversation_id is required"))?;
     let call_id: Option<i64> = sqlx::query_scalar(
         "SELECT ca.id FROM calls ca JOIN conversations c ON c.id = ca.conversation_id
          WHERE ca.account_id = $1 AND ca.inbox_id = $2 AND c.display_id = $3 ORDER BY ca.id DESC LIMIT 1",
@@ -871,8 +826,7 @@ async fn conference_hold(
         .get("hold")
         .and_then(Value::as_bool)
         .ok_or_else(|| ApiError::bad("hold boolean is required"))?;
-    let conv_did = i64_param(&body, "conversation_id")
-        .ok_or_else(|| ApiError::bad("conversation_id is required"))?;
+    let conv_did = i64_param(&body, "conversation_id").ok_or_else(|| ApiError::bad("conversation_id is required"))?;
 
     let n = sqlx::query(
         "UPDATE calls SET meta = COALESCE(meta, '{}'::jsonb) || $1, updated_at = now()
@@ -904,9 +858,7 @@ async fn set_whatsapp_voice_flag(
     inbox_id: i64,
     enabled: bool,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, user, account_id).await?.require_admin()?;
     let n = sqlx::query(
         "UPDATE channel_whatsapp w
          SET provider_config = COALESCE(w.provider_config, '{}'::jsonb) || $1, updated_at = now()
@@ -941,19 +893,13 @@ async fn disable_whatsapp_calling(
     set_whatsapp_voice_flag(&st, &user, account_id, id, false).await
 }
 
-async fn merge_inbox_voice_config(
-    db: &PgPool,
-    account_id: i64,
-    inbox_id: i64,
-    patch: Value,
-) -> Result<(), ApiError> {
-    let ch_type: Option<(String, i64)> = sqlx::query_as(
-        "SELECT channel_type, channel_id::bigint FROM inboxes WHERE id = $1 AND account_id = $2",
-    )
-    .bind(inbox_id)
-    .bind(account_id)
-    .fetch_optional(db)
-    .await?;
+async fn merge_inbox_voice_config(db: &PgPool, account_id: i64, inbox_id: i64, patch: Value) -> Result<(), ApiError> {
+    let ch_type: Option<(String, i64)> =
+        sqlx::query_as("SELECT channel_type, channel_id::bigint FROM inboxes WHERE id = $1 AND account_id = $2")
+            .bind(inbox_id)
+            .bind(account_id)
+            .fetch_optional(db)
+            .await?;
     let (ctype, cid) = ch_type.ok_or_else(ApiError::not_found)?;
 
     match ctype.as_str() {
@@ -994,17 +940,9 @@ async fn set_inbound_calls(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let enabled = body["inbound_calls_enabled"].as_bool().unwrap_or(false);
-    merge_inbox_voice_config(
-        &st.db,
-        account_id,
-        id,
-        json!({ "inbound_calls_enabled": enabled }),
-    )
-    .await?;
+    merge_inbox_voice_config(&st.db, account_id, id, json!({ "inbound_calls_enabled": enabled })).await?;
     Ok(StatusCode::OK)
 }
 
@@ -1014,9 +952,7 @@ async fn set_call_recording(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let rec = body["recording_enabled"].as_bool().unwrap_or(false);
     let trans = body["transcription_enabled"].as_bool().unwrap_or(false);
     merge_inbox_voice_config(
@@ -1138,10 +1074,7 @@ async fn twilio_call_twiml(
         .get("CallSid")
         .cloned()
         .unwrap_or_else(|| format!("CA{}", uuid::Uuid::new_v4().simple()));
-    let from = params
-        .get("From")
-        .cloned()
-        .unwrap_or_else(|| "unknown".into());
+    let from = params.get("From").cloned().unwrap_or_else(|| "unknown".into());
     let to = params.get("To").cloned().unwrap_or_else(|| phone.clone());
 
     let contact_id: i64 = if let Some(cid) = sqlx::query_scalar::<_, i64>(
@@ -1164,8 +1097,7 @@ async fn twilio_call_twiml(
         .await?
     };
 
-    let (_, conv_id, _) =
-        ensure_call_conversation(&st.db, account_id, inbox_id, contact_id, &from).await?;
+    let (_, conv_id, _) = ensure_call_conversation(&st.db, account_id, inbox_id, contact_id, &from).await?;
 
     let call_id: i64 = sqlx::query_scalar(
         "INSERT INTO calls
@@ -1217,13 +1149,8 @@ async fn twilio_status(
     let Some(call_sid) = params.get("CallSid") else {
         return Ok(StatusCode::NO_CONTENT);
     };
-    let status = params
-        .get("CallStatus")
-        .map(String::as_str)
-        .unwrap_or("completed");
-    let dur: Option<i32> = params
-        .get("CallDuration")
-        .and_then(|s| s.parse::<i32>().ok());
+    let status = params.get("CallStatus").map(String::as_str).unwrap_or("completed");
+    let dur: Option<i32> = params.get("CallDuration").and_then(|s| s.parse::<i32>().ok());
 
     if let Some(id) = sqlx::query_scalar::<_, i64>(
         "UPDATE calls SET status = $1, duration_seconds = COALESCE($2, duration_seconds), updated_at = now()
@@ -1288,9 +1215,7 @@ async fn whatsapp_call_hours_show(
     user: CurrentUser,
     Path((account_id, inbox_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let cfg: Option<Value> = sqlx::query_scalar(
         "SELECT w.provider_config
          FROM inboxes i
@@ -1317,9 +1242,7 @@ async fn whatsapp_call_hours_update(
     Path((account_id, inbox_id)): Path<(i64, i64)>,
     body: Option<Json<Value>>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let hours = body
         .map(|j| j.0.get("call_hours").cloned().unwrap_or(j.0))
         .unwrap_or_else(|| json!({ "synced": true }));
@@ -1347,12 +1270,8 @@ async fn set_whatsapp_callback_permission(
     Path((account_id, inbox_id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
-    let enabled = body["callback_permission_enabled"]
-        .as_bool()
-        .unwrap_or(true);
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let enabled = body["callback_permission_enabled"].as_bool().unwrap_or(true);
     merge_inbox_voice_config(
         &st.db,
         account_id,
@@ -1430,20 +1349,14 @@ async fn call_whisper_transcribe(
         .map_err(|_| ApiError::bad("Failed to initialize transcription client"))?;
     let mut req = client
         .post(format!("{base_url}/audio/transcriptions"))
-        .header(
-            "content-type",
-            format!("multipart/form-data; boundary={boundary}"),
-        )
+        .header("content-type", format!("multipart/form-data; boundary={boundary}"))
         .body(body);
     if !api_key.is_empty() {
         req = req.bearer_auth(api_key);
     }
     let resp = req.send().await.map_err(|e| {
         tracing::warn!(error = %e, "whisper request failed");
-        ApiError(
-            StatusCode::BAD_GATEWAY,
-            "Transcription provider request failed".into(),
-        )
+        ApiError(StatusCode::BAD_GATEWAY, "Transcription provider request failed".into())
     })?;
     let status = resp.status();
     let raw = resp.bytes().await.unwrap_or_default();
@@ -1530,13 +1443,12 @@ async fn transcribe_call(
     body: Option<Json<Value>>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let row: Option<(Option<Value>, Option<String>)> = sqlx::query_as(
-        "SELECT meta, transcript FROM calls WHERE account_id = $1 AND id = $2",
-    )
-    .bind(account_id)
-    .bind(id)
-    .fetch_optional(&st.db)
-    .await?;
+    let row: Option<(Option<Value>, Option<String>)> =
+        sqlx::query_as("SELECT meta, transcript FROM calls WHERE account_id = $1 AND id = $2")
+            .bind(account_id)
+            .bind(id)
+            .fetch_optional(&st.db)
+            .await?;
     let (meta, existing_transcript) = row.ok_or_else(ApiError::not_found)?;
     if let Some(t) = existing_transcript.filter(|s| !s.trim().is_empty()) {
         let mut call = call_json(&st.db, account_id, id).await?;

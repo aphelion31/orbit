@@ -44,13 +44,9 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
     }
     let content: Option<String> = r.try_get("content")?;
     let conv_id: i64 = r.try_get("conv_id")?;
-    let settings: Value = r
-        .try_get::<Option<Value>, _>("settings")?
-        .unwrap_or(json!({}));
+    let settings: Value = r.try_get::<Option<Value>, _>("settings")?.unwrap_or(json!({}));
 
-    let conv = reload(&st.db, conv_id)
-        .await
-        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    let conv = reload(&st.db, conv_id).await.map_err(|e| anyhow::anyhow!("{e:?}"))?;
     // Do not intercept conversations already assigned to an agent/team and open without bot status
     if conv.assignee_id.is_some() && conv.status == 0 {
         return Ok(());
@@ -68,8 +64,7 @@ async fn process(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .unwrap_or_else(|| {
             let pid = settings["project_id"].as_str().unwrap_or("default");
             let region = settings["region"].as_str().unwrap_or("global");
-            let base = crate::account_more::dialogflow_endpoint(region)
-                .unwrap_or("https://dialogflow.googleapis.com");
+            let base = crate::account_more::dialogflow_endpoint(region).unwrap_or("https://dialogflow.googleapis.com");
             format!("{base}/v2/projects/{pid}/agent/sessions/{}:detectIntent", conv.uuid)
         });
 

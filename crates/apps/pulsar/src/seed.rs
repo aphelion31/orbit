@@ -6,13 +6,10 @@ pub async fn run(db: &PgPool, args: &[String]) -> anyhow::Result<()> {
         .first()
         .map(|s| s.to_lowercase())
         .ok_or_else(|| anyhow::anyhow!("usage: seed <email> <password> [account]"))?;
-    let password = args
-        .get(1)
-        .ok_or_else(|| anyhow::anyhow!("password required"))?;
+    let password = args.get(1).ok_or_else(|| anyhow::anyhow!("password required"))?;
     anyhow::ensure!(password.len() >= 6, "password must be >= 6 chars");
     let account_name = args.get(2).cloned().unwrap_or_else(|| "Acme".into());
-    let hash = crate::auth::hash_password(password)
-        .map_err(|_| anyhow::anyhow!("password hash failed"))?;
+    let hash = crate::auth::hash_password(password).map_err(|_| anyhow::anyhow!("password hash failed"))?;
     let (ff, ff1) = crate::auth::default_feature_flags();
     let mut tx = db.begin().await?;
     let uid: i64 = sqlx::query_scalar(
@@ -26,11 +23,10 @@ pub async fn run(db: &PgPool, args: &[String]) -> anyhow::Result<()> {
     .bind(uuid::Uuid::new_v4().simple().to_string())
     .fetch_one(&mut *tx)
     .await?;
-    let existing: Option<i64> =
-        sqlx::query_scalar("SELECT account_id FROM account_users WHERE user_id=$1 LIMIT 1")
-            .bind(uid)
-            .fetch_optional(&mut *tx)
-            .await?;
+    let existing: Option<i64> = sqlx::query_scalar("SELECT account_id FROM account_users WHERE user_id=$1 LIMIT 1")
+        .bind(uid)
+        .fetch_optional(&mut *tx)
+        .await?;
     let aid = match existing {
         Some(a) => a,
         None => {
@@ -63,11 +59,13 @@ pub async fn run(db: &PgPool, args: &[String]) -> anyhow::Result<()> {
             .bind(aid as i32)
             .fetch_one(&mut *tx)
             .await?;
-            sqlx::query("INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1,$2,now(),now())")
-                .bind(uid as i32)
-                .bind(inbox as i32)
-                .execute(&mut *tx)
-                .await?;
+            sqlx::query(
+                "INSERT INTO inbox_members (user_id, inbox_id, created_at, updated_at) VALUES ($1,$2,now(),now())",
+            )
+            .bind(uid as i32)
+            .bind(inbox as i32)
+            .execute(&mut *tx)
+            .await?;
             sqlx::query("INSERT INTO access_tokens (owner_type, owner_id, token, created_at, updated_at) VALUES ('User',$1,$2,now(),now()) ON CONFLICT DO NOTHING")
                 .bind(uid)
                 .bind(uuid::Uuid::new_v4().simple().to_string())

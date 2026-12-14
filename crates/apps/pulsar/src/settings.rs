@@ -38,28 +38,17 @@ pub fn routes() -> Router<AppState> {
         .route("/canned_responses", get(canned_index).post(canned_create))
         .route(
             "/canned_responses/{id}",
-            patch(canned_update)
-                .put(canned_update)
-                .delete(canned_destroy),
+            patch(canned_update).put(canned_update).delete(canned_destroy),
         )
-        .route(
-            "/custom_attribute_definitions",
-            get(cad_index).post(cad_create),
-        )
+        .route("/custom_attribute_definitions", get(cad_index).post(cad_create))
         .route(
             "/custom_attribute_definitions/{id}",
-            get(cad_show)
-                .patch(cad_update)
-                .put(cad_update)
-                .delete(cad_destroy),
+            get(cad_show).patch(cad_update).put(cad_update).delete(cad_destroy),
         )
         .route("/custom_filters", get(cf_index).post(cf_create))
         .route(
             "/custom_filters/{id}",
-            get(cf_show)
-                .patch(cf_update)
-                .put(cf_update)
-                .delete(cf_destroy),
+            get(cf_show).patch(cf_update).put(cf_update).delete(cf_destroy),
         )
         .route("/notifications", get(notif_index))
         .route("/notifications/unread_count", get(notif_unread))
@@ -71,10 +60,7 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/notifications/{id}/snooze", post(notif_snooze))
         .route("/notifications/{id}/unread", post(notif_unread_one))
-        .route(
-            "/notification_settings",
-            get(ns_show).patch(ns_update).put(ns_update),
-        )
+        .route("/notification_settings", get(ns_show).patch(ns_update).put(ns_update))
         .route("/cache_keys", get(cache_keys))
         .route("/search", get(search_all))
         .route("/search/contacts", get(search_all))
@@ -113,11 +99,7 @@ impl Label {
 }
 const LABEL_COLS: &str = "id, title, description, color, show_on_sidebar";
 
-async fn labels_index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn labels_index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let rows: Vec<Label> = sqlx::query_as(&format!(
         "SELECT {LABEL_COLS} FROM labels WHERE account_id = $1 ORDER BY title"
@@ -152,30 +134,19 @@ fn label_title(b: &Value) -> Result<Option<String>, ApiError> {
         return Ok(None);
     };
     let t = t.trim().to_lowercase();
-    if t.is_empty()
-        || !t
-            .chars()
-            .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
-    {
+    if t.is_empty() || !t.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
         return Err(ApiError::bad("Title is invalid"));
     }
     Ok(Some(t))
 }
 
-async fn title_taken(
-    st: &AppState,
-    account_id: i64,
-    title: &str,
-    except: i64,
-) -> Result<bool, ApiError> {
-    let r: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM labels WHERE account_id = $1 AND title = $2 AND id <> $3",
-    )
-    .bind(account_id)
-    .bind(title)
-    .bind(except)
-    .fetch_optional(&st.db)
-    .await?;
+async fn title_taken(st: &AppState, account_id: i64, title: &str, except: i64) -> Result<bool, ApiError> {
+    let r: Option<i32> = sqlx::query_scalar("SELECT 1 FROM labels WHERE account_id = $1 AND title = $2 AND id <> $3")
+        .bind(account_id)
+        .bind(title)
+        .bind(except)
+        .fetch_optional(&st.db)
+        .await?;
     Ok(r.is_some())
 }
 
@@ -185,9 +156,7 @@ async fn labels_create(
     Path(account_id): Path<i64>,
     Json(b): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let title = label_title(&b)?.ok_or_else(|| ApiError::bad("Title can't be blank"))?;
     if title_taken(&st, account_id, &title, 0).await? {
         return Err(ApiError::bad("Title has already been taken"));
@@ -213,9 +182,7 @@ async fn labels_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(b): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let title = label_title(&b)?;
     if let Some(t) = &title {
         if title_taken(&st, account_id, t, id).await? {
@@ -390,9 +357,7 @@ async fn labels_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let n = sqlx::query("DELETE FROM labels WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
@@ -415,8 +380,13 @@ struct Canned {
     account_id: i64,
     short_code: Option<String>,
     content: Option<String>,
+    visibility: i32,
+    created_by_id: Option<i64>,
     created_at: NaiveDateTime,
     updated_at: NaiveDateTime,
+}
+fn canned_visibility_name(v: i32) -> &'static str {
+    if v == 1 { "personal" } else { "shared" }
 }
 impl Canned {
     fn json_with_files(&self, files: Vec<Value>) -> Value {
@@ -425,19 +395,16 @@ impl Canned {
             "account_id": self.account_id,
             "short_code": self.short_code,
             "content": self.content,
+            "visibility": canned_visibility_name(self.visibility),
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "files": files,
         })
     }
 }
-const CANNED_COLS: &str =
-    "id::bigint AS id, account_id::bigint AS account_id, short_code, content, created_at, updated_at";
+const CANNED_COLS: &str = "id::bigint AS id, account_id::bigint AS account_id, short_code, content, visibility, created_by_id, created_at, updated_at";
 
-async fn canned_files_batch(
-    db: &sqlx::PgPool,
-    ids: &[i64],
-) -> HashMap<i64, Vec<Value>> {
+async fn canned_files_batch(db: &sqlx::PgPool, ids: &[i64]) -> HashMap<i64, Vec<Value>> {
     let mut out: HashMap<i64, Vec<Value>> = HashMap::new();
     if ids.is_empty() {
         return out;
@@ -469,11 +436,7 @@ async fn canned_files_batch(
 }
 
 /// Parses and validates `files` signed IDs (#16840): absent -> `Ok(None)` (leave unchanged on update).
-async fn parse_canned_files(
-    db: &sqlx::PgPool,
-    account_id: i64,
-    body: &Value,
-) -> Result<Option<Vec<i64>>, ApiError> {
+async fn parse_canned_files(db: &sqlx::PgPool, account_id: i64, body: &Value) -> Result<Option<Vec<i64>>, ApiError> {
     let raw = body
         .get("files")
         .or_else(|| body.get("canned_response").and_then(|v| v.get("files")));
@@ -495,9 +458,7 @@ async fn parse_canned_files(
     }
     let mut blob_ids = Vec::with_capacity(signed_ids.len());
     for sid in signed_ids.iter().take(MAX_CANNED_FILES + 1) {
-        let Some((blob_id, _, _)) =
-            crate::storage::find_account_blob(db, account_id, sid).await?
-        else {
+        let Some((blob_id, _, _)) = crate::storage::find_account_blob(db, account_id, sid).await? else {
             return Err(ApiError::bad("Attachment is invalid"));
         };
         blob_ids.push(blob_id);
@@ -534,6 +495,53 @@ async fn sync_canned_files(
     Ok(())
 }
 
+pub(crate) fn parse_canned_visibility(body: &Value) -> Result<Option<i32>, ApiError> {
+    let b = if body["canned_response"].is_object() {
+        &body["canned_response"]
+    } else {
+        body
+    };
+    let Some(val) = b.get("visibility") else {
+        return Ok(None);
+    };
+    match val {
+        Value::Null => Ok(None),
+        Value::String(s) if s == "shared" => Ok(Some(0)),
+        Value::String(s) if s == "personal" => Ok(Some(1)),
+        Value::Number(n) if n.as_i64() == Some(0) => Ok(Some(0)),
+        Value::Number(n) if n.as_i64() == Some(1) => Ok(Some(1)),
+        _ => Err(ApiError::bad("Visibility is not included in the list")),
+    }
+}
+
+pub(crate) async fn remove_personal_canned_responses(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    account_id: i64,
+    user_id: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM active_storage_attachments
+         WHERE record_type = 'CannedResponse'
+           AND record_id IN (
+             SELECT id FROM canned_responses
+             WHERE account_id = $1 AND visibility = 1 AND created_by_id = $2
+           )",
+    )
+    .bind(account_id as i32)
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    sqlx::query(
+        "DELETE FROM canned_responses
+         WHERE account_id = $1 AND visibility = 1 AND created_by_id = $2",
+    )
+    .bind(account_id as i32)
+    .bind(user_id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
 async fn canned_index(
     State(st): State<AppState>,
     user: CurrentUser,
@@ -541,17 +549,26 @@ async fn canned_index(
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let pat = q
-        .get("search")
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("%{s}%"));
+    let clean = q.get("search").map(|s| s.replace('\0', "")).filter(|s| !s.is_empty());
+    let pat = clean.as_ref().map(|s| format!("%{s}%"));
+    let prefix = clean.as_ref().map(|s| format!("{s}%"));
     let rows: Vec<Canned> = sqlx::query_as(&format!(
-        "SELECT {CANNED_COLS} FROM canned_responses WHERE account_id = $1
-           AND ($2::text IS NULL OR short_code ILIKE $2 OR content ILIKE $2)
-         ORDER BY (short_code ILIKE $2) DESC NULLS LAST, short_code"
+        "SELECT {CANNED_COLS} FROM canned_responses
+         WHERE account_id = $1
+           AND (visibility = 0 OR (visibility = 1 AND created_by_id = $2))
+           AND ($3::text IS NULL OR short_code ILIKE $3 OR content ILIKE $3)
+         ORDER BY CASE
+             WHEN $3::text IS NULL THEN 0
+             WHEN short_code ILIKE $4 THEN 3
+             WHEN short_code ILIKE $3 THEN 2
+             WHEN content ILIKE $3 THEN 1
+             ELSE 0
+           END DESC, short_code"
     ))
     .bind(account_id)
+    .bind(user.id)
     .bind(pat)
+    .bind(prefix)
     .fetch_all(&st.db)
     .await?;
     let ids: Vec<i64> = rows.iter().map(|r| r.id).collect();
@@ -586,24 +603,27 @@ async fn canned_create(
     ) else {
         return Err(ApiError::bad("Short code and content can't be blank"));
     };
+    let visibility = parse_canned_visibility(&b)?.unwrap_or(0);
     let blob_ids = parse_canned_files(&st.db, account_id, &b).await?;
-    let taken: Option<i32> = sqlx::query_scalar(
-        "SELECT 1 FROM canned_responses WHERE account_id = $1 AND short_code = $2",
-    )
-    .bind(account_id as i32)
-    .bind(&code)
-    .fetch_optional(&st.db)
-    .await?;
+    let taken: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM canned_responses WHERE account_id = $1 AND short_code = $2")
+            .bind(account_id as i32)
+            .bind(&code)
+            .fetch_optional(&st.db)
+            .await?;
     if taken.is_some() {
         return Err(ApiError::bad("Short code has already been taken"));
     }
     let mut tx = st.db.begin().await?;
     let c: Canned = sqlx::query_as(&format!(
-        "INSERT INTO canned_responses (account_id, short_code, content, created_at, updated_at) VALUES ($1, $2, $3, now(), now()) RETURNING {CANNED_COLS}"
+        "INSERT INTO canned_responses (account_id, short_code, content, visibility, created_by_id, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, now(), now()) RETURNING {CANNED_COLS}"
     ))
     .bind(account_id as i32)
     .bind(code)
     .bind(content)
+    .bind(visibility)
+    .bind(user.id)
     .fetch_one(&mut *tx)
     .await?;
     if let Some(ref bids) = blob_ids {
@@ -625,32 +645,56 @@ async fn canned_update(
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let (code, content) = canned_fields(&b);
+    let next_vis = parse_canned_visibility(&b)?;
     let blob_ids = parse_canned_files(&st.db, account_id, &b).await?;
+    let mut tx = st.db.begin().await?;
+    let existing: Canned = sqlx::query_as(&format!(
+        "SELECT {CANNED_COLS} FROM canned_responses
+         WHERE id = $1 AND account_id = $2
+           AND (visibility = 0 OR (visibility = 1 AND created_by_id = $3))
+         FOR UPDATE"
+    ))
+    .bind(id as i32)
+    .bind(account_id as i32)
+    .bind(user.id)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
     if let Some(ref c_code) = code {
-        let taken: Option<i32> = sqlx::query_scalar(
-            "SELECT 1 FROM canned_responses WHERE account_id = $1 AND short_code = $2 AND id <> $3",
-        )
-        .bind(account_id as i32)
-        .bind(c_code)
-        .bind(id as i32)
-        .fetch_optional(&st.db)
-        .await?;
+        let taken: Option<i32> =
+            sqlx::query_scalar("SELECT 1 FROM canned_responses WHERE account_id = $1 AND short_code = $2 AND id <> $3")
+                .bind(account_id as i32)
+                .bind(c_code)
+                .bind(id as i32)
+                .fetch_optional(&mut *tx)
+                .await?;
         if taken.is_some() {
             return Err(ApiError::bad("Short code has already been taken"));
         }
     }
-    let mut tx = st.db.begin().await?;
+    let final_vis = next_vis.unwrap_or(existing.visibility);
+    let final_created_by = if final_vis != existing.visibility {
+        Some(user.id)
+    } else {
+        existing.created_by_id
+    };
     let c: Canned = sqlx::query_as(&format!(
-        "UPDATE canned_responses SET short_code = COALESCE($1, short_code), content = COALESCE($2, content), updated_at = now()
-         WHERE id = $3 AND account_id = $4 RETURNING {CANNED_COLS}"
+        "UPDATE canned_responses
+         SET short_code = COALESCE($1, short_code),
+             content = COALESCE($2, content),
+             visibility = $3,
+             created_by_id = $4,
+             updated_at = now()
+         WHERE id = $5 AND account_id = $6 RETURNING {CANNED_COLS}"
     ))
     .bind(code)
     .bind(content)
+    .bind(final_vis)
+    .bind(final_created_by)
     .bind(id as i32)
     .bind(account_id as i32)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    .fetch_one(&mut *tx)
+    .await?;
     if let Some(ref bids) = blob_ids {
         sync_canned_files(&mut tx, c.id, bids).await?;
     }
@@ -667,15 +711,18 @@ async fn canned_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?;
     let mut tx = st.db.begin().await?;
-    let n = sqlx::query("DELETE FROM canned_responses WHERE id = $1 AND account_id = $2")
-        .bind(id as i32)
-        .bind(account_id as i32)
-        .execute(&mut *tx)
-        .await?;
+    let n = sqlx::query(
+        "DELETE FROM canned_responses
+         WHERE id = $1 AND account_id = $2
+           AND (visibility = 0 OR (visibility = 1 AND created_by_id = $3))",
+    )
+    .bind(id as i32)
+    .bind(account_id as i32)
+    .bind(user.id)
+    .execute(&mut *tx)
+    .await?;
     if n.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
@@ -730,7 +777,8 @@ impl Cad {
         })
     }
 }
-const CAD_COLS: &str = "id, attribute_display_name, attribute_key, attribute_display_type, default_value, attribute_model,
+const CAD_COLS: &str =
+    "id, attribute_display_name, attribute_key, attribute_display_type, default_value, attribute_model,
   created_at, updated_at, attribute_description, attribute_values, regex_pattern, regex_cue";
 
 /// Accepts int or enum-name for display type / model.
@@ -751,9 +799,7 @@ async fn cad_index(
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let model = q
-        .get("attribute_model")
-        .and_then(|m| enum_val(&json!(m), &ATTR_MODELS));
+    let model = q.get("attribute_model").and_then(|m| enum_val(&json!(m), &ATTR_MODELS));
     let rows: Vec<Cad> = sqlx::query_as(&format!(
         "SELECT {CAD_COLS} FROM custom_attribute_definitions WHERE account_id = $1 AND ($2::int IS NULL OR attribute_model = $2) ORDER BY id"
     ))
@@ -794,9 +840,7 @@ async fn cad_create(
     Path(account_id): Path<i64>,
     Json(b): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = cad_body(&b);
     let key = s(b, "attribute_key")
         .filter(|k| !k.trim().is_empty())
@@ -837,9 +881,7 @@ async fn cad_update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(b): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let b = cad_body(&b);
     let c: Cad = sqlx::query_as(&format!(
         "UPDATE custom_attribute_definitions SET attribute_display_name = COALESCE($1, attribute_display_name),
@@ -864,15 +906,12 @@ async fn cad_destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
-    let n =
-        sqlx::query("DELETE FROM custom_attribute_definitions WHERE id = $1 AND account_id = $2")
-            .bind(id)
-            .bind(account_id)
-            .execute(&st.db)
-            .await?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let n = sqlx::query("DELETE FROM custom_attribute_definitions WHERE id = $1 AND account_id = $2")
+        .bind(id)
+        .bind(account_id)
+        .execute(&st.db)
+        .await?;
     if n.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
@@ -925,11 +964,7 @@ async fn cf_index(
     Ok(Json(json!(rows.iter().map(Cf::json).collect::<Vec<_>>())))
 }
 
-async fn cf_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn cf_show(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let c: Cf = sqlx::query_as(&format!(
         "SELECT {CF_COLS} FROM custom_filters WHERE id = $1 AND account_id = $2 AND user_id = $3"
@@ -1003,14 +1038,12 @@ async fn cf_destroy(
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    let n = sqlx::query(
-        "DELETE FROM custom_filters WHERE id = $1 AND account_id = $2 AND user_id = $3",
-    )
-    .bind(id)
-    .bind(account_id)
-    .bind(user.id)
-    .execute(&st.db)
-    .await?;
+    let n = sqlx::query("DELETE FROM custom_filters WHERE id = $1 AND account_id = $2 AND user_id = $3")
+        .bind(id)
+        .bind(account_id)
+        .bind(user.id)
+        .execute(&st.db)
+        .await?;
     if n.rows_affected() == 0 {
         return Err(ApiError::not_found());
     }
@@ -1051,7 +1084,10 @@ impl Notif {
             obj.insert("push_message_body".into(), json!(""));
             obj.insert("primary_actor".into(), json!({ "id": self.primary_actor_id }));
             obj.insert("secondary_actor".into(), Value::Null);
-            obj.insert("user".into(), json!({ "id": user.id, "name": user.name, "type": "user" }));
+            obj.insert(
+                "user".into(),
+                json!({ "id": user.id, "name": user.name, "type": "user" }),
+            );
             obj.insert("meta".into(), self.meta.clone().unwrap_or(json!({})));
         }
         out
@@ -1067,13 +1103,11 @@ async fn accessible_conversation_ids(
         return Ok(HashSet::new());
     }
     let rows: Vec<i64> = if au.is_admin() {
-        sqlx::query_scalar(
-            "SELECT id::bigint FROM conversations WHERE account_id = $1 AND id = ANY($2)",
-        )
-        .bind(au.account_id)
-        .bind(conv_ids)
-        .fetch_all(db)
-        .await?
+        sqlx::query_scalar("SELECT id::bigint FROM conversations WHERE account_id = $1 AND id = ANY($2)")
+            .bind(au.account_id)
+            .bind(conv_ids)
+            .fetch_all(db)
+            .await?
     } else {
         let sql = format!(
             "SELECT c.id::bigint FROM conversations c
@@ -1093,11 +1127,7 @@ async fn accessible_conversation_ids(
     Ok(rows.into_iter().collect())
 }
 
-async fn ensure_notif_accessible(
-    db: &sqlx::PgPool,
-    au: &AccountUser,
-    n: &Notif,
-) -> Result<(), ApiError> {
+async fn ensure_notif_accessible(db: &sqlx::PgPool, au: &AccountUser, n: &Notif) -> Result<(), ApiError> {
     if n.primary_actor_type != "Conversation" {
         return Ok(());
     }
@@ -1109,11 +1139,13 @@ async fn ensure_notif_accessible(
 }
 
 async fn unread(st: &AppState, account_id: i64, user_id: i64) -> Result<i64, ApiError> {
-    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE account_id = $1 AND user_id = $2 AND read_at IS NULL")
-        .bind(account_id)
-        .bind(user_id)
-        .fetch_one(&st.db)
-        .await?)
+    Ok(sqlx::query_scalar(
+        "SELECT COUNT(*) FROM notifications WHERE account_id = $1 AND user_id = $2 AND read_at IS NULL",
+    )
+    .bind(account_id)
+    .bind(user_id)
+    .fetch_one(&st.db)
+    .await?)
 }
 
 async fn notif_index(
@@ -1123,11 +1155,7 @@ async fn notif_index(
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
-    let page = q
-        .get("page")
-        .and_then(|p| p.parse::<i64>().ok())
-        .unwrap_or(1)
-        .max(1);
+    let page = q.get("page").and_then(|p| p.parse::<i64>().ok()).unwrap_or(1).max(1);
     let rows: Vec<Notif> = sqlx::query_as(
         "SELECT id, notification_type, primary_actor_type, primary_actor_id, read_at, created_at, last_activity_at, snoozed_until, meta
          FROM notifications WHERE account_id = $1 AND user_id = $2 ORDER BY last_activity_at DESC NULLS LAST, id DESC LIMIT 15 OFFSET $3",
@@ -1143,13 +1171,11 @@ async fn notif_index(
         .map(|n| n.primary_actor_id)
         .collect();
     let accessible = accessible_conversation_ids(&st.db, &au, &conv_ids).await?;
-    let count: i64 = sqlx::query_scalar(
-        "SELECT COUNT(*) FROM notifications WHERE account_id = $1 AND user_id = $2",
-    )
-    .bind(account_id)
-    .bind(user.id)
-    .fetch_one(&st.db)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notifications WHERE account_id = $1 AND user_id = $2")
+        .bind(account_id)
+        .bind(user.id)
+        .fetch_one(&st.db)
+        .await?;
     Ok(Json(json!({ "data": {
         "meta": { "unread_count": unread(&st, account_id, user.id).await?, "count": count, "current_page": page },
         "payload": rows.iter().map(|n| {
@@ -1159,11 +1185,7 @@ async fn notif_index(
     } })))
 }
 
-async fn notif_unread(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn notif_unread(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     Ok(Json(json!(unread(&st, account_id, user.id).await?)))
 }
@@ -1251,21 +1273,18 @@ async fn notif_destroy_all(
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let read_only = q.get("type").map(String::as_str) == Some("read");
-    sqlx::query("DELETE FROM notifications WHERE account_id = $1 AND user_id = $2 AND ($3 = false OR read_at IS NOT NULL)")
-        .bind(account_id)
-        .bind(user.id)
-        .bind(read_only)
-        .execute(&st.db)
-        .await?;
+    sqlx::query(
+        "DELETE FROM notifications WHERE account_id = $1 AND user_id = $2 AND ($3 = false OR read_at IS NOT NULL)",
+    )
+    .bind(account_id)
+    .bind(user.id)
+    .bind(read_only)
+    .execute(&st.db)
+    .await?;
     Ok(Json(json!({})))
 }
 
-async fn notif_one(
-    st: &AppState,
-    user: &CurrentUser,
-    account_id: i64,
-    id: i64,
-) -> Result<Notif, ApiError> {
+async fn notif_one(st: &AppState, user: &CurrentUser, account_id: i64, id: i64) -> Result<Notif, ApiError> {
     sqlx::query_as(
         "SELECT id, notification_type, primary_actor_type, primary_actor_id, read_at, created_at, last_activity_at, snoozed_until, meta
          FROM notifications WHERE id = $1 AND account_id = $2 AND user_id = $3",
@@ -1351,29 +1370,23 @@ fn flags_to_names(prefix: &str, flags: i32) -> Vec<String> {
 }
 fn names_to_flags(prefix: &str, v: &Value) -> Option<i32> {
     let arr = v.as_array()?;
-    Some(
-        NOTIFICATION_TYPES
-            .iter()
-            .enumerate()
-            .fold(0, |acc, (i, n)| {
-                if arr
-                    .iter()
-                    .any(|x| x.as_str() == Some(&format!("{prefix}_{n}")))
-                {
-                    acc | 1 << i
-                } else {
-                    acc
-                }
-            }),
-    )
+    Some(NOTIFICATION_TYPES.iter().enumerate().fold(0, |acc, (i, n)| {
+        if arr.iter().any(|x| x.as_str() == Some(&format!("{prefix}_{n}"))) {
+            acc | 1 << i
+        } else {
+            acc
+        }
+    }))
 }
 
 async fn ns_json(st: &AppState, account_id: i64, user_id: i64) -> Result<Value, ApiError> {
-    let r: Option<(i64, i32, i32)> = sqlx::query_as("SELECT id, email_flags, push_flags FROM notification_settings WHERE account_id = $1 AND user_id = $2")
-        .bind(account_id as i32)
-        .bind(user_id as i32)
-        .fetch_optional(&st.db)
-        .await?;
+    let r: Option<(i64, i32, i32)> = sqlx::query_as(
+        "SELECT id, email_flags, push_flags FROM notification_settings WHERE account_id = $1 AND user_id = $2",
+    )
+    .bind(account_id as i32)
+    .bind(user_id as i32)
+    .fetch_optional(&st.db)
+    .await?;
     let (id, e, p) = match r {
         Some(r) => r,
         None => sqlx::query_as(
@@ -1392,11 +1405,7 @@ async fn ns_json(st: &AppState, account_id: i64, user_id: i64) -> Result<Value, 
     }))
 }
 
-async fn ns_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn ns_show(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     Ok(Json(ns_json(&st, account_id, user.id).await?))
 }
@@ -1425,15 +1434,9 @@ async fn ns_update(
 
 // ---------- cache keys, search ----------
 
-async fn cache_keys(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
+async fn cache_keys(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
-    Ok(Json(
-        json!({ "cache_keys": crate::cable::cache_keys(account_id) }),
-    ))
+    Ok(Json(json!({ "cache_keys": crate::cable::cache_keys(account_id) })))
 }
 
 /// GET /search?q= (and /search/{contacts,conversations,messages}): ILIKE over contacts, messages. 15 per kind.
@@ -1451,7 +1454,14 @@ async fn search_all(
         ));
     };
     let pat = format!("%{term}%");
-    let contacts: Vec<(i64, Option<String>, Option<String>, Option<String>, Option<String>, Option<NaiveDateTime>)> = sqlx::query_as(
+    let contacts: Vec<(
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<NaiveDateTime>,
+    )> = sqlx::query_as(
         "SELECT id::bigint, name, email, phone_number, identifier, last_activity_at FROM contacts WHERE account_id = $1
            AND (name ILIKE $2 OR email ILIKE $2 OR phone_number ILIKE $2 OR identifier ILIKE $2)
          ORDER BY last_activity_at DESC NULLS LAST LIMIT 15",
@@ -1529,7 +1539,17 @@ async fn working_hours_index(
 ) -> ApiResult {
     require_account(&st.db, &user, account_id).await?;
     let inbox_id: Option<i64> = q.get("inbox_id").and_then(|v| v.parse().ok());
-    let rows: Vec<(i64, Option<i64>, i32, bool, bool, Option<i32>, Option<i32>, Option<i32>, Option<i32>)> = sqlx::query_as(
+    let rows: Vec<(
+        i64,
+        Option<i64>,
+        i32,
+        bool,
+        bool,
+        Option<i32>,
+        Option<i32>,
+        Option<i32>,
+        Option<i32>,
+    )> = sqlx::query_as(
         "SELECT id, inbox_id, day_of_week, COALESCE(closed_all_day, false), COALESCE(open_all_day, false),
                 open_hour, open_minutes, close_hour, close_minutes
          FROM working_hours
@@ -1743,20 +1763,16 @@ async fn app_json(st: &AppState, au: &AccountUser, def: &AppDef) -> Result<Value
 
     let enabled = match def.id {
         "webhook" => {
-            sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS(SELECT 1 FROM webhooks WHERE account_id = $1)",
-            )
-            .bind(au.account_id as i32)
-            .fetch_one(&st.db)
-            .await?
+            sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM webhooks WHERE account_id = $1)")
+                .bind(au.account_id as i32)
+                .fetch_one(&st.db)
+                .await?
         }
         "dashboard_apps" => {
-            sqlx::query_scalar::<_, bool>(
-                "SELECT EXISTS(SELECT 1 FROM dashboard_apps WHERE account_id = $1)",
-            )
-            .bind(au.account_id)
-            .fetch_one(&st.db)
-            .await?
+            sqlx::query_scalar::<_, bool>("SELECT EXISTS(SELECT 1 FROM dashboard_apps WHERE account_id = $1)")
+                .bind(au.account_id)
+                .fetch_one(&st.db)
+                .await?
         }
         "shopify" | "stripe" => hooks_rows.iter().any(|h| h.1 == 1),
         _ => !hooks_rows.is_empty(),
@@ -1777,9 +1793,7 @@ async fn app_json(st: &AppState, au: &AccountUser, def: &AppDef) -> Result<Value
                 let mut filtered = serde_json::Map::new();
                 if let Some(Value::Object(map)) = h.5 {
                     for (k, v) in map {
-                        if def.visible_properties.is_empty()
-                            || def.visible_properties.contains(&k.as_str())
-                        {
+                        if def.visible_properties.is_empty() || def.visible_properties.contains(&k.as_str()) {
                             filtered.insert(k, v);
                         }
                     }
@@ -1834,9 +1848,7 @@ async fn integration_apps_show(
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
     if id == "slack" {
-        return Ok(Json(
-            crate::slack::app(&st.db, au.account_id, au.is_admin()).await?,
-        ));
+        return Ok(Json(crate::slack::app(&st.db, au.account_id, au.is_admin()).await?));
     }
     let def = INTEGRATION_APPS
         .iter()
@@ -1852,9 +1864,7 @@ async fn branded_email_layout_show(
     user: CurrentUser,
     Path(account_id): Path<i64>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let body: Option<String> = sqlx::query_scalar(
         "SELECT body FROM email_templates
          WHERE account_id = $1 AND inbox_id IS NULL AND name = 'base' AND template_type = 0 AND locale = 0
@@ -1872,18 +1882,14 @@ async fn branded_email_layout_update(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     if body.get("branded_email_layout").is_some() {
         let raw = match &body["branded_email_layout"] {
             Value::Null => None,
             Value::String(s) if s == "null" || s.trim().is_empty() => None,
             Value::String(s) => Some(s.clone()),
             _ => {
-                return Err(ApiError::bad(
-                    "branded_email_layout must be a string or null",
-                ));
+                return Err(ApiError::bad("branded_email_layout must be a string or null"));
             }
         };
         if let Some(ref html) = raw {
@@ -1898,13 +1904,11 @@ async fn branded_email_layout_update(
             .fetch_optional(&st.db)
             .await?;
             if let Some(eid) = existing_id {
-                sqlx::query(
-                    "UPDATE email_templates SET body = $2, updated_at = now() WHERE id = $1",
-                )
-                .bind(eid)
-                .bind(html)
-                .execute(&st.db)
-                .await?;
+                sqlx::query("UPDATE email_templates SET body = $2, updated_at = now() WHERE id = $1")
+                    .bind(eid)
+                    .bind(html)
+                    .execute(&st.db)
+                    .await?;
             } else {
                 sqlx::query(
                     "INSERT INTO email_templates (account_id, inbox_id, name, body, template_type, locale, created_at, updated_at)
@@ -1979,14 +1983,8 @@ async fn reporting_events_index(
     Path(account_id): Path<i64>,
     Query(q): Query<HashMap<String, String>>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
-    let page = q
-        .get("page")
-        .and_then(|v| v.parse::<i64>().ok())
-        .unwrap_or(1)
-        .max(1);
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
+    let page = q.get("page").and_then(|v| v.parse::<i64>().ok()).unwrap_or(1).max(1);
     let offset = (page - 1) * 25;
     let since = q
         .get("since")
@@ -2055,13 +2053,33 @@ mod tests {
         let names = flags_to_names("email", 0b101);
         assert_eq!(
             names,
-            vec![
-                "email_conversation_creation",
-                "email_assigned_conversation_new_message"
-            ]
+            vec!["email_conversation_creation", "email_assigned_conversation_new_message"]
         );
         assert_eq!(names_to_flags("email", &json!(names)), Some(0b101));
         assert_eq!(enum_val(&json!("contact_attribute"), &ATTR_MODELS), Some(1));
         assert_eq!(enum_val(&json!("1"), &ATTR_MODELS), Some(1));
+    }
+
+    #[test]
+    fn canned_visibility_parsing() {
+        assert_eq!(parse_canned_visibility(&json!({})).unwrap(), None);
+        assert_eq!(parse_canned_visibility(&json!({ "visibility": null })).unwrap(), None);
+        assert_eq!(
+            parse_canned_visibility(&json!({ "visibility": "shared" })).unwrap(),
+            Some(0)
+        );
+        assert_eq!(
+            parse_canned_visibility(&json!({ "visibility": "personal" })).unwrap(),
+            Some(1)
+        );
+        assert_eq!(
+            parse_canned_visibility(&json!({ "canned_response": { "visibility": "personal" } })).unwrap(),
+            Some(1)
+        );
+        assert_eq!(parse_canned_visibility(&json!({ "visibility": 0 })).unwrap(), Some(0));
+        assert_eq!(parse_canned_visibility(&json!({ "visibility": 1 })).unwrap(), Some(1));
+        assert!(parse_canned_visibility(&json!({ "visibility": "team" })).is_err());
+        assert!(parse_canned_visibility(&json!({ "visibility": 2 })).is_err());
+        assert!(parse_canned_visibility(&json!({ "visibility": true })).is_err());
     }
 }

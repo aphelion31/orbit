@@ -50,7 +50,8 @@ const IMPORT_SELECT: &str = "SELECT d.id, d.name, d.data_type, d.source_type, d.
     d.abandoned_at, u.id::bigint AS initiator_id, u.name AS initiator_name, u.email AS initiator_email
     FROM data_imports d LEFT JOIN users u ON u.id = d.initiated_by_id";
 
-const LOG_SELECT: &str = "SELECT id, error_code, message, source_object_type, source_object_id, details, created_at FROM data_import_errors";
+const LOG_SELECT: &str =
+    "SELECT id, error_code, message, source_object_type, source_object_id, details, created_at FROM data_import_errors";
 
 #[derive(sqlx::FromRow)]
 struct ImportRow {
@@ -182,10 +183,7 @@ async fn log_counts(db: &PgPool, ids: &[i64]) -> Result<HashMap<i64, (i64, i64)>
     .bind(ids.to_vec())
     .fetch_all(db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, errs, skips)| (id, (errs, skips)))
-        .collect())
+    Ok(rows.into_iter().map(|(id, errs, skips)| (id, (errs, skips))).collect())
 }
 
 fn with_counts(mut v: Value, errs: i64, skips: i64) -> Value {
@@ -195,23 +193,17 @@ fn with_counts(mut v: Value, errs: i64, skips: i64) -> Value {
 }
 
 async fn find(db: &PgPool, account_id: i64, id: i64) -> Result<ImportRow, ApiError> {
-    sqlx::query_as(&format!(
-        "{IMPORT_SELECT} WHERE d.account_id = $1 AND d.id = $2"
-    ))
-    .bind(account_id)
-    .bind(id)
-    .fetch_optional(db)
-    .await?
-    .ok_or_else(ApiError::not_found)
+    sqlx::query_as(&format!("{IMPORT_SELECT} WHERE d.account_id = $1 AND d.id = $2"))
+        .bind(account_id)
+        .bind(id)
+        .fetch_optional(db)
+        .await?
+        .ok_or_else(ApiError::not_found)
 }
 
 /// Same payload as data_imports/show.json.jbuilder.
 async fn detail(db: &PgPool, row: &ImportRow, skip_type: Option<&str>) -> Result<Value, ApiError> {
-    let (errs, skips) = log_counts(db, &[row.id])
-        .await?
-        .get(&row.id)
-        .copied()
-        .unwrap_or((0, 0));
+    let (errs, skips) = log_counts(db, &[row.id]).await?.get(&row.id).copied().unwrap_or((0, 0));
     let errors: Vec<LogRow> = sqlx::query_as(&format!(
         "{LOG_SELECT} WHERE data_import_id = $1 AND {NON_SKIP} ORDER BY created_at DESC LIMIT 5"
     ))
@@ -238,28 +230,13 @@ async fn detail(db: &PgPool, row: &ImportRow, skip_type: Option<&str>) -> Result
         .collect();
 
     let mut v = with_counts(render(row), errs, skips);
-    v["import_errors"] = json!(
-        errors
-            .iter()
-            .map(|l| log_json(l, false))
-            .collect::<Vec<_>>()
-    );
-    v["skip_logs"] = json!(
-        skip_rows
-            .iter()
-            .map(|l| log_json(l, true))
-            .collect::<Vec<_>>()
-    );
-    v["skip_logs_filters"] =
-        json!({ "selected_source_object_type": selected, "counts_by_type": counts });
+    v["import_errors"] = json!(errors.iter().map(|l| log_json(l, false)).collect::<Vec<_>>());
+    v["skip_logs"] = json!(skip_rows.iter().map(|l| log_json(l, true)).collect::<Vec<_>>());
+    v["skip_logs_filters"] = json!({ "selected_source_object_type": selected, "counts_by_type": counts });
     Ok(v)
 }
 
-async fn index(
-    Path(account_id): Path<i64>,
-    user: CurrentUser,
-    State(st): State<AppState>,
-) -> ApiResult {
+async fn index(Path(account_id): Path<i64>, user: CurrentUser, State(st): State<AppState>) -> ApiResult {
     admin(&st.db, &user, account_id).await?;
     let rows: Vec<ImportRow> = sqlx::query_as(&format!(
         "{IMPORT_SELECT} WHERE d.account_id = $1 ORDER BY d.created_at DESC"
@@ -287,9 +264,7 @@ async fn show(
 ) -> ApiResult {
     admin(&st.db, &user, account_id).await?;
     let row = find(&st.db, account_id, id).await?;
-    Ok(Json(
-        detail(&st.db, &row, q.skip_logs_type.as_deref()).await?,
-    ))
+    Ok(Json(detail(&st.db, &row, q.skip_logs_type.as_deref()).await?))
 }
 
 async fn ensure_file_table(db: &PgPool) -> Result<(), ApiError> {
@@ -321,23 +296,8 @@ async fn create(
     {
         let key = field.name().unwrap_or_default().to_string();
         match key.as_str() {
-            "import_file" => {
-                file = Some(
-                    field
-                        .bytes()
-                        .await
-                        .map_err(|_| ApiError::bad("Invalid CSV"))?
-                        .to_vec(),
-                )
-            }
-            "name" => {
-                name = Some(
-                    field
-                        .text()
-                        .await
-                        .map_err(|_| ApiError::bad("Invalid name"))?,
-                )
-            }
+            "import_file" => file = Some(field.bytes().await.map_err(|_| ApiError::bad("Invalid CSV"))?.to_vec()),
+            "name" => name = Some(field.text().await.map_err(|_| ApiError::bad("Invalid name"))?),
             "source_provider" => {
                 if !field
                     .text()
@@ -350,10 +310,7 @@ async fn create(
                 }
             }
             "data_type" => {
-                let value = field
-                    .text()
-                    .await
-                    .map_err(|_| ApiError::bad("Invalid data type"))?;
+                let value = field.text().await.map_err(|_| ApiError::bad("Invalid data type"))?;
                 if !value.trim().is_empty() && value.trim() != "contacts" {
                     return Err(ApiError::bad("unsupported source"));
                 }
@@ -364,9 +321,7 @@ async fn create(
     let bytes = file.ok_or_else(|| ApiError::bad("import_file required"))?;
     let content = String::from_utf8(bytes).map_err(|_| ApiError::bad("Invalid CSV"))?;
     let rows = parse_csv(&content)?;
-    let (_, data) = rows
-        .split_first()
-        .ok_or_else(|| ApiError::bad("CSV header required"))?;
+    let (_, data) = rows.split_first().ok_or_else(|| ApiError::bad("CSV header required"))?;
     let total = data.len() as i32;
     let name = name
         .map(|n| n.trim().to_string())
@@ -403,11 +358,7 @@ async fn create(
     Ok(Json(detail(&st.db, &row, None).await?))
 }
 
-async fn start(
-    Path((account_id, id)): Path<(i64, i64)>,
-    user: CurrentUser,
-    State(st): State<AppState>,
-) -> ApiResult {
+async fn start(Path((account_id, id)): Path<(i64, i64)>, user: CurrentUser, State(st): State<AppState>) -> ApiResult {
     admin(&st.db, &user, account_id).await?;
     let row = find(&st.db, account_id, id).await?;
     // Only a pending import needs kicking. The claim in `process` stops a second worker from running it twice.
@@ -417,19 +368,14 @@ async fn start(
     Ok(Json(detail(&st.db, &row, None).await?))
 }
 
-async fn retry(
-    Path((account_id, id)): Path<(i64, i64)>,
-    user: CurrentUser,
-    State(st): State<AppState>,
-) -> ApiResult {
+async fn retry(Path((account_id, id)): Path<(i64, i64)>, user: CurrentUser, State(st): State<AppState>) -> ApiResult {
     admin(&st.db, &user, account_id).await?;
     let row = find(&st.db, account_id, id).await?;
-    let has_file: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM pulsar_data_import_files WHERE data_import_id = $1)",
-    )
-    .bind(id)
-    .fetch_one(&st.db)
-    .await?;
+    let has_file: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM pulsar_data_import_files WHERE data_import_id = $1)")
+            .bind(id)
+            .fetch_one(&st.db)
+            .await?;
     if !(row.status == FAILED || row.status == ABANDONED) || !has_file {
         return Err(ApiError::bad("This import cannot be retried."));
     }
@@ -454,11 +400,7 @@ async fn retry(
     Ok(Json(detail(&st.db, &row, None).await?))
 }
 
-async fn abandon(
-    Path((account_id, id)): Path<(i64, i64)>,
-    user: CurrentUser,
-    State(st): State<AppState>,
-) -> ApiResult {
+async fn abandon(Path((account_id, id)): Path<(i64, i64)>, user: CurrentUser, State(st): State<AppState>) -> ApiResult {
     admin(&st.db, &user, account_id).await?;
     sqlx::query("UPDATE data_imports SET status = $3, abandoned_at = $4, updated_at = $4 WHERE id = $1 AND account_id = $2 AND status IN ($5, $6)")
         .bind(id)
@@ -495,12 +437,7 @@ fn csv_response(body: String, filename: String) -> Response {
         .into_response()
 }
 
-async fn logs_csv(
-    db: &PgPool,
-    id: i64,
-    filter: &str,
-    filename: String,
-) -> Result<Response, ApiError> {
+async fn logs_csv(db: &PgPool, id: i64, filter: &str, filename: String) -> Result<Response, ApiError> {
     let logs: Vec<(i64, String, Option<String>, Option<String>, Option<String>, Value, NaiveDateTime)> = sqlx::query_as(&format!(
         "SELECT id, error_code, message, source_object_type, source_object_id, details, created_at FROM data_import_errors
          WHERE data_import_id = $1 AND {filter} ORDER BY created_at ASC"
@@ -508,18 +445,11 @@ async fn logs_csv(
     .bind(id)
     .fetch_all(db)
     .await?;
-    let mut out = String::from(
-        "created_at,kind,source_object_type,source_object_id,error_code,message,details\r\n",
-    );
+    let mut out = String::from("created_at,kind,source_object_type,source_object_id,error_code,message,details\r\n");
     for (_, error_code, message, object_type, object_id, details, created_at) in logs {
-        let kind = details
-            .get("kind")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
+        let kind = details.get("kind").and_then(Value::as_str).unwrap_or_default();
         let fields = [
-            created_at
-                .and_utc()
-                .to_rfc3339_opts(SecondsFormat::Secs, true),
+            created_at.and_utc().to_rfc3339_opts(SecondsFormat::Secs, true),
             kind.to_string(),
             object_type.unwrap_or_default(),
             object_id.unwrap_or_default(),
@@ -527,13 +457,7 @@ async fn logs_csv(
             message.unwrap_or_default(),
             details.to_string(),
         ];
-        out.push_str(
-            &fields
-                .iter()
-                .map(|f| csv_field(f))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        out.push_str(&fields.iter().map(|f| csv_field(f)).collect::<Vec<_>>().join(","));
         out.push_str("\r\n");
     }
     Ok(csv_response(out, filename))
@@ -546,13 +470,7 @@ async fn error_logs(
 ) -> Result<Response, ApiError> {
     admin(&st.db, &user, account_id).await?;
     find(&st.db, account_id, id).await?;
-    logs_csv(
-        &st.db,
-        id,
-        NON_SKIP,
-        format!("data-import-{id}-error-logs.csv"),
-    )
-    .await
+    logs_csv(&st.db, id, NON_SKIP, format!("data-import-{id}-error-logs.csv")).await
 }
 
 async fn skip_logs(
@@ -620,14 +538,16 @@ async fn run_import(db: PgPool, id: i64) {
 
 async fn process(db: &PgPool, id: i64) -> Result<(), ApiError> {
     // Atomic claim: only one worker moves pending -> processing.
-    let claimed = sqlx::query("UPDATE data_imports SET status = $2, started_at = $3, updated_at = $3 WHERE id = $1 AND status = $4")
-        .bind(id)
-        .bind(PROCESSING)
-        .bind(now())
-        .bind(PENDING)
-        .execute(db)
-        .await?
-        .rows_affected();
+    let claimed = sqlx::query(
+        "UPDATE data_imports SET status = $2, started_at = $3, updated_at = $3 WHERE id = $1 AND status = $4",
+    )
+    .bind(id)
+    .bind(PROCESSING)
+    .bind(now())
+    .bind(PENDING)
+    .execute(db)
+    .await?
+    .rows_affected();
     if claimed == 0 {
         return Ok(());
     }
@@ -642,9 +562,7 @@ async fn process(db: &PgPool, id: i64) -> Result<(), ApiError> {
     .ok_or_else(|| ApiError::bad("Import file is missing"))?;
 
     let rows = parse_csv(&content)?;
-    let (headers, data) = rows
-        .split_first()
-        .ok_or_else(|| ApiError::bad("CSV header required"))?;
+    let (headers, data) = rows.split_first().ok_or_else(|| ApiError::bad("CSV header required"))?;
     let total = data.len() as i32;
     let (mut imported, mut skipped, mut failed) = (0, 0, 0);
     let mut rejected_rows_data: Vec<(Vec<String>, String)> = Vec::new();
@@ -677,16 +595,7 @@ async fn process(db: &PgPool, id: i64) -> Result<(), ApiError> {
                 format!("Expected {} columns, found {}", headers.len(), row.len()),
             )
         } else {
-            match upsert_contact(
-                db,
-                account_id,
-                headers,
-                row,
-                companies_enabled,
-                preserve_company_domain,
-            )
-            .await
-            {
+            match upsert_contact(db, account_id, headers, row, companies_enabled, preserve_company_domain).await {
                 Ok(outcome) => outcome,
                 Err(e) => {
                     tracing::warn!(import_id = id, line = %line, error = ?e, "contact row failed");
@@ -707,15 +616,17 @@ async fn process(db: &PgPool, id: i64) -> Result<(), ApiError> {
             }
         }
 
-        let progress = sqlx::query("UPDATE data_imports SET processed_records = $2, stats = $3, updated_at = $4 WHERE id = $1 AND status = $5")
-            .bind(id)
-            .bind(index as i32 + 1)
-            .bind(stats_json(total, imported, skipped, failed))
-            .bind(now())
-            .bind(PROCESSING)
-            .execute(db)
-            .await?
-            .rows_affected();
+        let progress = sqlx::query(
+            "UPDATE data_imports SET processed_records = $2, stats = $3, updated_at = $4 WHERE id = $1 AND status = $5",
+        )
+        .bind(id)
+        .bind(index as i32 + 1)
+        .bind(stats_json(total, imported, skipped, failed))
+        .bind(now())
+        .bind(PROCESSING)
+        .execute(db)
+        .await?
+        .rows_affected();
         // Zero rows means the import was abandoned or restarted meanwhile. Stop here.
         if progress == 0 {
             return Ok(());
@@ -734,11 +645,7 @@ async fn process(db: &PgPool, id: i64) -> Result<(), ApiError> {
         crate::storage::attach(db, "DataImport", id, "failed_records", blob_id).await?;
     }
 
-    let status = if failed > 0 {
-        COMPLETED_WITH_ERRORS
-    } else {
-        COMPLETED
-    };
+    let status = if failed > 0 { COMPLETED_WITH_ERRORS } else { COMPLETED };
     let done = sqlx::query(
         "UPDATE data_imports SET status = $2, processed_records = $3, stats = $4, completed_at = $5, updated_at = $5,
              last_error_at = CASE WHEN $6 THEN $5 ELSE last_error_at END
@@ -771,13 +678,7 @@ fn build_rejected_csv(headers: &[String], rows: &[(Vec<String>, String)]) -> Str
     if !has_errors_col {
         hdrs.push("errors");
     }
-    out.push_str(
-        &hdrs
-            .iter()
-            .map(|h| csv_field(h))
-            .collect::<Vec<_>>()
-            .join(","),
-    );
+    out.push_str(&hdrs.iter().map(|h| csv_field(h)).collect::<Vec<_>>().join(","));
     out.push_str("\r\n");
 
     let err_idx = headers.iter().position(|h| h == "errors");
@@ -795,26 +696,13 @@ fn build_rejected_csv(headers: &[String], rows: &[(Vec<String>, String)]) -> Str
         } else {
             cells.push(err_msg.clone());
         }
-        out.push_str(
-            &cells
-                .iter()
-                .map(|c| csv_field(c))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        out.push_str(&cells.iter().map(|c| csv_field(c)).collect::<Vec<_>>().join(","));
         out.push_str("\r\n");
     }
     out
 }
 
-async fn log_row(
-    db: &PgPool,
-    id: i64,
-    line: &str,
-    kind: &str,
-    code: &str,
-    message: &str,
-) -> Result<(), ApiError> {
+async fn log_row(db: &PgPool, id: i64, line: &str, kind: &str, code: &str, message: &str) -> Result<(), ApiError> {
     sqlx::query(
         "INSERT INTO data_import_errors (data_import_id, source_object_type, source_object_id, error_code, message, details, created_at, updated_at)
          VALUES ($1, 'contact', $2, $3, $4, $5, $6, $6)",
@@ -901,9 +789,7 @@ async fn upsert_contact(
     ] {
         attrs.remove(key);
     }
-    if preserve_company_domain
-        && let Some(ref raw_cd) = company_domain
-    {
+    if preserve_company_domain && let Some(ref raw_cd) = company_domain {
         attrs.insert("company_domain".into(), json!(raw_cd));
     }
 
@@ -977,8 +863,7 @@ async fn upsert_contact(
     }
 
     if let Some(cid) = new_company_id {
-        crate::companies::update_company_counts(&mut tx, account_id, prev_company_id, Some(cid))
-            .await?;
+        crate::companies::update_company_counts(&mut tx, account_id, prev_company_id, Some(cid)).await?;
     }
     tx.commit().await?;
     Ok(Outcome::Imported)

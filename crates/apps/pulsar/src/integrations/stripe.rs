@@ -17,10 +17,7 @@ use sha2_compat::Sha256;
 use std::collections::HashMap;
 
 use crate::{
-    common::{
-        ApiError, ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims,
-        verify_oauth_claims,
-    },
+    common::{ApiError, ApiResult, AppState, CurrentUser, require_account, sign_oauth_claims, verify_oauth_claims},
     integrations::{delete_hook, load_hook, post_form_json, upsert_hook},
 };
 
@@ -35,10 +32,7 @@ pub fn public_routes() -> Router<AppState> {
     Router::new()
         .route("/stripe/callback", get(callback))
         .route("/webhooks/stripe_app", post(stripe_app_webhook))
-        .route(
-            "/enterprise/webhooks/stripe",
-            post(enterprise_stripe_webhook),
-        )
+        .route("/enterprise/webhooks/stripe", post(enterprise_stripe_webhook))
 }
 
 fn api_base() -> String {
@@ -57,14 +51,8 @@ fn oauth_token_url() -> String {
         .unwrap_or_else(|| "https://connect.stripe.com/oauth/token".into())
 }
 
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn show(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let hook = load_hook(&st.db, account_id, "stripe")
         .await?
         .ok_or_else(ApiError::not_found)?;
@@ -77,14 +65,8 @@ async fn show(
     })))
 }
 
-async fn auth(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn auth(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let client_id = std::env::var("STRIPE_APP_CLIENT_ID")
         .or_else(|_| std::env::var("STRIPE_CLIENT_ID"))
         .unwrap_or_default();
@@ -115,17 +97,12 @@ async fn destroy(
     user: CurrentUser,
     Path(account_id): Path<i64>,
 ) -> Result<StatusCode, ApiError> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     delete_hook(&st.db, account_id, "stripe").await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn callback(
-    State(st): State<AppState>,
-    Query(q): Query<HashMap<String, String>>,
-) -> Response {
+async fn callback(State(st): State<AppState>, Query(q): Query<HashMap<String, String>>) -> Response {
     let base = st.frontend_url.trim_end_matches('/');
     let Some(claims) = q.get("state").and_then(|s| verify_oauth_claims(s)) else {
         return Redirect::temporary(base).into_response();
@@ -250,11 +227,7 @@ async fn customer(
         .as_array()
         .map(|arr| {
             arr.iter()
-                .filter(|c| {
-                    c["email"]
-                        .as_str()
-                        .is_some_and(|e| e.eq_ignore_ascii_case(&email))
-                })
+                .filter(|c| c["email"].as_str().is_some_and(|e| e.eq_ignore_ascii_case(&email)))
                 .map(|c| {
                     json!({
                         "id": c["id"],
@@ -342,11 +315,7 @@ fn verify_stripe_sig(secret: &str, hdr: &str, body: &[u8]) -> bool {
     mac.verify_slice(&sig_bytes).is_ok()
 }
 
-async fn stripe_app_webhook(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> StatusCode {
+async fn stripe_app_webhook(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> StatusCode {
     let secret = std::env::var("STRIPE_APP_WEBHOOK_SECRET").unwrap_or_default();
     if secret.is_empty() {
         return StatusCode::SERVICE_UNAVAILABLE;
@@ -365,21 +334,15 @@ async fn stripe_app_webhook(
         let Some(acct) = ev["account"].as_str().filter(|s| s.starts_with("acct_")) else {
             return StatusCode::BAD_REQUEST;
         };
-        let _ = sqlx::query(
-            "DELETE FROM integrations_hooks WHERE app_id = 'stripe' AND reference_id = $1",
-        )
-        .bind(acct)
-        .execute(&st.db)
-        .await;
+        let _ = sqlx::query("DELETE FROM integrations_hooks WHERE app_id = 'stripe' AND reference_id = $1")
+            .bind(acct)
+            .execute(&st.db)
+            .await;
     }
     StatusCode::OK
 }
 
-async fn enterprise_stripe_webhook(
-    State(st): State<AppState>,
-    headers: HeaderMap,
-    body: Bytes,
-) -> StatusCode {
+async fn enterprise_stripe_webhook(State(st): State<AppState>, headers: HeaderMap, body: Bytes) -> StatusCode {
     let secret = std::env::var("STRIPE_WEBHOOK_SECRET").unwrap_or_default();
     if !secret.is_empty() {
         let sig = headers

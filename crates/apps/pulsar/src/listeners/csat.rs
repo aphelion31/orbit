@@ -30,10 +30,7 @@ pub fn rules_allow(config: &Value, labels: &[String]) -> bool {
     if values.is_empty() {
         return true;
     }
-    match config["survey_rules"]["operator"]
-        .as_str()
-        .unwrap_or("contains")
-    {
+    match config["survey_rules"]["operator"].as_str().unwrap_or("contains") {
         "contains" => values.iter().any(|v| labels.iter().any(|l| l == v)),
         "does_not_contain" => values.iter().all(|v| !labels.iter().any(|l| l == v)),
         _ => true,
@@ -76,11 +73,9 @@ async fn send_survey(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         .filter(|s| !s.is_empty())
         .unwrap_or("Please rate the conversation");
     let attrs = json!({ "display_type": config["display_type"].as_str().unwrap_or("emoji") });
-    conversations::insert_message(
-        st, &c, None, content, TEMPLATE, false, INPUT_CSAT, attrs, None,
-    )
-    .await
-    .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    conversations::insert_message(st, &c, None, content, TEMPLATE, false, INPUT_CSAT, attrs, None)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
     Ok(())
 }
 
@@ -113,13 +108,15 @@ async fn record_response(st: &AppState, ev: &Event) -> anyhow::Result<()> {
         return Ok(());
     };
     let feedback = resp["feedback_message"].as_str();
-    let updated = sqlx::query("UPDATE csat_survey_responses SET rating = $2, feedback_message = $3, updated_at = now() WHERE message_id = $1")
-        .bind(mid)
-        .bind(rating as i32)
-        .bind(feedback)
-        .execute(&st.db)
-        .await?
-        .rows_affected();
+    let updated = sqlx::query(
+        "UPDATE csat_survey_responses SET rating = $2, feedback_message = $3, updated_at = now() WHERE message_id = $1",
+    )
+    .bind(mid)
+    .bind(rating as i32)
+    .bind(feedback)
+    .execute(&st.db)
+    .await?
+    .rows_affected();
     if updated == 0 {
         sqlx::query(
             "INSERT INTO csat_survey_responses (account_id, conversation_id, message_id, rating, feedback_message, contact_id, assigned_agent_id, created_at, updated_at)

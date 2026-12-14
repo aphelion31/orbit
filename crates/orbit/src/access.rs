@@ -552,11 +552,7 @@ async fn session_bar_js() -> Response {
     .catch(function () {});
 })();"#;
 
-    let mut res = (
-        [(header::CONTENT_TYPE, "application/javascript; charset=utf-8")],
-        JS,
-    )
-        .into_response();
+    let mut res = ([(header::CONTENT_TYPE, "application/javascript; charset=utf-8")], JS).into_response();
     res.headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-cache"));
     res
@@ -641,9 +637,7 @@ async fn user_detail_json(st: &OrbitState, id: i64) -> Result<Value, pulsar::com
     .fetch_all(&st.saturn.db)
     .await?;
 
-    let mercury_count = mercury::vault::count_accounts(&st.pulsar.db, &email)
-        .await
-        .unwrap_or(0);
+    let mercury_count = mercury::vault::count_accounts(&st.pulsar.db, &email).await.unwrap_or(0);
     let avatar_url = pulsar::storage::avatar_url(&st.pulsar.db, "User", uid).await;
 
     Ok(json!({
@@ -963,12 +957,11 @@ async fn update_user(
     let body: UpdateUserRequest =
         serde_json::from_slice(&bytes).map_err(|e| pulsar::common::ApiError::bad(format!("Invalid payload: {e}")))?;
 
-    let existing: Option<(String, String, Option<String>)> = sqlx::query_as(
-        "SELECT COALESCE(email, uid), name, \"type\" FROM users WHERE id = $1::bigint",
-    )
-    .bind(id)
-    .fetch_optional(&st.pulsar.db)
-    .await?;
+    let existing: Option<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT COALESCE(email, uid), name, \"type\" FROM users WHERE id = $1::bigint")
+            .bind(id)
+            .fetch_optional(&st.pulsar.db)
+            .await?;
     let Some((email, cur_name, cur_type)) = existing else {
         return Err(pulsar::common::ApiError::not_found());
     };
@@ -976,7 +969,9 @@ async fn update_user(
     let cur_is_sa = cur_type.as_deref() == Some("SuperAdmin");
     let new_is_sa = body.is_superadmin.unwrap_or(cur_is_sa);
     if email.eq_ignore_ascii_case(&actor.email) && !new_is_sa {
-        return Err(pulsar::common::ApiError::bad("Tidak dapat menurunkan role SuperAdmin diri sendiri"));
+        return Err(pulsar::common::ApiError::bad(
+            "Tidak dapat menurunkan role SuperAdmin diri sendiri",
+        ));
     }
 
     let new_name = body
@@ -988,23 +983,27 @@ async fn update_user(
         .to_string();
     let new_type = new_is_sa.then_some("SuperAdmin");
 
-    sqlx::query("UPDATE users SET name = $1, display_name = $1, \"type\" = $2, updated_at = now() WHERE id = $3::bigint")
-        .bind(&new_name)
-        .bind(new_type)
-        .bind(id)
-        .execute(&st.pulsar.db)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET name = $1, display_name = $1, \"type\" = $2, updated_at = now() WHERE id = $3::bigint",
+    )
+    .bind(&new_name)
+    .bind(new_type)
+    .bind(id)
+    .execute(&st.pulsar.db)
+    .await?;
 
     if let Some(pw) = body.password.as_deref().filter(|s| !s.is_empty()) {
         if pw.len() < 6 {
             return Err(pulsar::common::ApiError::bad("Password minimal 6 karakter"));
         }
         let hash = pulsar::auth::hash_password_async(pw.to_string()).await?;
-        sqlx::query("UPDATE users SET encrypted_password = $1, tokens = '{}', updated_at = now() WHERE id = $2::bigint")
-            .bind(&hash)
-            .bind(id)
-            .execute(&st.pulsar.db)
-            .await?;
+        sqlx::query(
+            "UPDATE users SET encrypted_password = $1, tokens = '{}', updated_at = now() WHERE id = $2::bigint",
+        )
+        .bind(&hash)
+        .bind(id)
+        .execute(&st.pulsar.db)
+        .await?;
     }
 
     let cur_access = resolve_access(&st, &email).await;
@@ -1012,10 +1011,7 @@ async fn update_user(
     let can_s = new_is_sa || body.apps.as_ref().map_or(cur_access.saturn, |a| a.saturn);
     let can_m = new_is_sa || body.apps.as_ref().map_or(cur_access.mercury, |a| a.mercury);
     let can_v = new_is_sa || body.apps.as_ref().map_or(cur_access.venus, |a| a.venus);
-    let vr = clamp_venus_role(
-        body.venus_role.as_deref().unwrap_or(&cur_access.venus_role),
-        new_is_sa,
-    );
+    let vr = clamp_venus_role(body.venus_role.as_deref().unwrap_or(&cur_access.venus_role), new_is_sa);
 
     sqlx::query(
         "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by, created_at, updated_at)
@@ -1063,11 +1059,13 @@ async fn update_user(
         .await?;
     }
     if can_v {
-        sqlx::query(r#"UPDATE "user" SET "role" = $1, "updated_at" = now() WHERE lower(username) = $2 AND deleted_at IS NULL"#)
-            .bind(vr)
-            .bind(email.trim().to_ascii_lowercase())
-            .execute(&st.venus.db)
-            .await?;
+        sqlx::query(
+            r#"UPDATE "user" SET "role" = $1, "updated_at" = now() WHERE lower(username) = $2 AND deleted_at IS NULL"#,
+        )
+        .bind(vr)
+        .bind(email.trim().to_ascii_lowercase())
+        .execute(&st.venus.db)
+        .await?;
     }
 
     Ok(Json(user_detail_json(&st, id).await?))
@@ -1126,22 +1124,23 @@ async fn delete_user(
         .bind(&norm)
         .execute(&st.saturn.db)
         .await;
-    let _ = sqlx::query(r#"UPDATE "user" SET deleted_at = now(), updated_at = now() WHERE lower(username) = $1 AND deleted_at IS NULL"#)
-        .bind(&norm)
-        .execute(&st.venus.db)
-        .await;
+    let _ = sqlx::query(
+        r#"UPDATE "user" SET deleted_at = now(), updated_at = now() WHERE lower(username) = $1 AND deleted_at IS NULL"#,
+    )
+    .bind(&norm)
+    .execute(&st.venus.db)
+    .await;
 
     Ok(StatusCode::NO_CONTENT)
 }
 
 async fn sync_saturn_user_avatar(st: &OrbitState, email: &str, url: &str) {
-    let _ = sqlx::query(
-        "UPDATE users SET avatar = $1, avatar_asset_id = NULL, updated_at = now() WHERE lower(email) = $2",
-    )
-    .bind(url)
-    .bind(email.trim().to_ascii_lowercase())
-    .execute(&st.saturn.db)
-    .await;
+    let _ =
+        sqlx::query("UPDATE users SET avatar = $1, avatar_asset_id = NULL, updated_at = now() WHERE lower(email) = $2")
+            .bind(url)
+            .bind(email.trim().to_ascii_lowercase())
+            .execute(&st.saturn.db)
+            .await;
 }
 
 pub(crate) async fn upload_user_avatar(
@@ -1152,11 +1151,10 @@ pub(crate) async fn upload_user_avatar(
     let (mut parts, body) = req.into_parts();
     require_superadmin(&st, &mut parts).await?;
 
-    let email: Option<String> =
-        sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
-            .bind(id)
-            .fetch_optional(&st.pulsar.db)
-            .await?;
+    let email: Option<String> = sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
+        .bind(id)
+        .fetch_optional(&st.pulsar.db)
+        .await?;
     let Some(email) = email else {
         return Err(pulsar::common::ApiError::not_found());
     };
@@ -1188,7 +1186,9 @@ pub(crate) async fn upload_user_avatar(
     }
 
     let Some((filename, bytes)) = chosen else {
-        return Err(pulsar::common::ApiError::bad("File gambar avatar wajib dikirim (field 'avatar')"));
+        return Err(pulsar::common::ApiError::bad(
+            "File gambar avatar wajib dikirim (field 'avatar')",
+        ));
     };
 
     let url = pulsar::storage::set_avatar_bytes(&st.pulsar.db, "User", id, &filename, &bytes).await?;
@@ -1204,11 +1204,10 @@ pub(crate) async fn delete_user_avatar(
     let (mut parts, _) = req.into_parts();
     require_superadmin(&st, &mut parts).await?;
 
-    let email: Option<String> =
-        sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
-            .bind(id)
-            .fetch_optional(&st.pulsar.db)
-            .await?;
+    let email: Option<String> = sqlx::query_scalar("SELECT COALESCE(email, uid) FROM users WHERE id = $1::bigint")
+        .bind(id)
+        .fetch_optional(&st.pulsar.db)
+        .await?;
     let Some(email) = email else {
         return Err(pulsar::common::ApiError::not_found());
     };
@@ -1226,12 +1225,11 @@ async fn impersonate_user(
     let (mut parts, _) = req.into_parts();
     let actor = require_superadmin(&st, &mut parts).await?;
 
-    let row: Option<(String, String, Option<String>, Option<Value>)> = sqlx::query_as(
-        "SELECT COALESCE(email, uid), name, \"type\", tokens::jsonb FROM users WHERE id = $1::bigint",
-    )
-    .bind(id)
-    .fetch_optional(&st.pulsar.db)
-    .await?;
+    let row: Option<(String, String, Option<String>, Option<Value>)> =
+        sqlx::query_as("SELECT COALESCE(email, uid), name, \"type\", tokens::jsonb FROM users WHERE id = $1::bigint")
+            .bind(id)
+            .fetch_optional(&st.pulsar.db)
+            .await?;
     let Some((target_email, target_name, target_type, tokens)) = row else {
         return Err(pulsar::common::ApiError::not_found());
     };

@@ -17,10 +17,7 @@ pub fn routes() -> Router<AppState> {
         .route("/integrations/hooks", post(hook_create))
         .route(
             "/integrations/hooks/{id}",
-            get(hook_show)
-                .patch(hook_update)
-                .put(hook_update)
-                .delete(hook_destroy),
+            get(hook_show).patch(hook_update).put(hook_update).delete(hook_destroy),
         )
         .route("/csat_survey_responses", get(csat_index))
         .route(
@@ -43,11 +40,7 @@ async fn hook_get(st: &AppState, a: i64, id: i64) -> Result<Value, ApiError> {
         .await?)
 }
 
-async fn hook_show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((a, id)): Path<(i64, i64)>,
-) -> ApiResult {
+async fn hook_show(State(st): State<AppState>, user: CurrentUser, Path((a, id)): Path<(i64, i64)>) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     Ok(Json(hook_get(&st, a, id).await?))
 }
@@ -62,9 +55,7 @@ fn status_int(v: &Value) -> Result<Option<i32>, ApiError> {
     match v {
         Value::Null => Ok(None),
         Value::Bool(b) => Ok(Some(i32::from(*b))),
-        Value::Number(n) if n.as_i64() == Some(0) || n.as_i64() == Some(1) => {
-            Ok(n.as_i64().map(|x| x as i32))
-        }
+        Value::Number(n) if n.as_i64() == Some(0) || n.as_i64() == Some(1) => Ok(n.as_i64().map(|x| x as i32)),
         Value::String(s) if s == "enabled" => Ok(Some(1)),
         Value::String(s) if s == "disabled" => Ok(Some(0)),
         _ => Err(ApiError::bad("status is invalid")),
@@ -90,10 +81,7 @@ pub fn dialogflow_endpoint(region: &str) -> Result<&'static str, ApiError> {
     }
 }
 
-pub fn validate_google_service_account(
-    credentials: &Value,
-    fallback_project_id: Option<&str>,
-) -> Result<(), ApiError> {
+pub fn validate_google_service_account(credentials: &Value, fallback_project_id: Option<&str>) -> Result<(), ApiError> {
     let Some(obj) = credentials.as_object() else {
         return Err(ApiError::bad("Invalid Google service account credentials"));
     };
@@ -142,9 +130,7 @@ pub fn validate_google_service_account(
     {
         return Err(ApiError::bad("Invalid Google token_uri"));
     }
-    if let Some(u) = obj
-        .get("auth_provider_x509_cert_url")
-        .and_then(Value::as_str)
+    if let Some(u) = obj.get("auth_provider_x509_cert_url").and_then(Value::as_str)
         && u != "https://www.googleapis.com/oauth2/v1/certs"
     {
         return Err(ApiError::bad("Invalid Google auth_provider_x509_cert_url"));
@@ -241,13 +227,12 @@ async fn hook_create(
     }
     let inbox_id = h.get("inbox_id").and_then(Value::as_i64);
     if let Some(i) = inbox_id {
-        let ok: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1::bigint AND id=$2::bigint)",
-        )
-        .bind(a)
-        .bind(i)
-        .fetch_one(&st.db)
-        .await?;
+        let ok: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE account_id=$1::bigint AND id=$2::bigint)")
+                .bind(a)
+                .bind(i)
+                .fetch_one(&st.db)
+                .await?;
         if !ok {
             return Err(ApiError::bad("inbox must belong to account"));
         }
@@ -261,13 +246,12 @@ async fn hook_create(
     validate_hook_settings(app_id, &settings)?;
     let hook_type: i32 = if inbox_id.is_some() { 1 } else { 0 };
     // Chatwoot validates app_id uniqueness per account (apps that allow several hooks are not modelled here).
-    let dup: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM integrations_hooks WHERE account_id=$1::bigint AND app_id=$2)",
-    )
-    .bind(a)
-    .bind(app_id)
-    .fetch_one(&st.db)
-    .await?;
+    let dup: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM integrations_hooks WHERE account_id=$1::bigint AND app_id=$2)")
+            .bind(a)
+            .bind(app_id)
+            .fetch_one(&st.db)
+            .await?;
     if dup {
         return Err(ApiError::bad("App has already been taken"));
     }
@@ -295,12 +279,14 @@ async fn hook_update(
 ) -> ApiResult {
     require_account(&st.db, &user, a).await?.require_admin()?;
     let h = hook_body(&body);
-    let app_id: String = sqlx::query_scalar("SELECT COALESCE(app_id,'') FROM integrations_hooks WHERE account_id=$1::bigint AND id=$2::bigint")
-        .bind(a)
-        .bind(id)
-        .fetch_optional(&st.db)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
+    let app_id: String = sqlx::query_scalar(
+        "SELECT COALESCE(app_id,'') FROM integrations_hooks WHERE account_id=$1::bigint AND id=$2::bigint",
+    )
+    .bind(a)
+    .bind(id)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
     if app_id == "stripe" {
         return Err(ApiError::not_found());
     }
@@ -369,11 +355,7 @@ struct Filter {
 }
 
 fn ids<T: std::str::FromStr>(s: &Option<String>) -> Option<Vec<T>> {
-    let v: Vec<T> = s
-        .as_deref()?
-        .split(',')
-        .filter_map(|x| x.trim().parse().ok())
-        .collect();
+    let v: Vec<T> = s.as_deref()?.split(',').filter_map(|x| x.trim().parse().ok()).collect();
     (!v.is_empty()).then_some(v)
 }
 
@@ -495,10 +477,8 @@ async fn csat_metrics(
     let ratings: Vec<(i32, i64)> = bind_filter!(sqlx::query_as::<_, (i32, i64)>(&ratings_sql), f)
         .fetch_all(&st.db)
         .await?;
-    let ratings_count: serde_json::Map<String, Value> = ratings
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), json!(v)))
-        .collect();
+    let ratings_count: serde_json::Map<String, Value> =
+        ratings.into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
 
     // Chatwoot: total_sent_messages_count = input_csat messages in the date range, not the response filters.
     // content_type 9 = "input_csat" in the Pulsar CONTENT_TYPES list (conversations.rs).
@@ -529,17 +509,7 @@ fn csv_cell(s: &str) -> String {
     format!("\"{}\"", s.replace('"', "\"\""))
 }
 
-type CsvRow = (
-    String,
-    String,
-    i32,
-    String,
-    String,
-    String,
-    String,
-    Option<i32>,
-    String,
-);
+type CsvRow = (String, String, i32, String, String, String, String, Option<i32>, String);
 
 async fn csat_download(
     State(st): State<AppState>,
@@ -557,19 +527,10 @@ async fn csat_download(
          LEFT JOIN contacts ct ON ct.id = r.contact_id AND ct.account_id = r.account_id{CSAT_WHERE} \
          ORDER BY r.created_at DESC, r.id DESC"
     );
-    let rows: Vec<(
-        String,
-        String,
-        i32,
-        String,
-        String,
-        String,
-        String,
-        Option<i32>,
-        String,
-    )> = bind_filter!(sqlx::query_as::<_, CsvRow>(&sql), f)
-        .fetch_all(&st.db)
-        .await?;
+    let rows: Vec<(String, String, i32, String, String, String, String, Option<i32>, String)> =
+        bind_filter!(sqlx::query_as::<_, CsvRow>(&sql), f)
+            .fetch_all(&st.db)
+            .await?;
 
     let mut out = String::from(
         "\u{feff}Agent Name,Rating,Feedback,Contact Name,Contact Email Address,Contact Phone Number,Link to the conversation,Recorded at\r\n",
@@ -593,13 +554,7 @@ async fn csat_download(
             link,
             recorded,
         ];
-        out.push_str(
-            &cells
-                .iter()
-                .map(|c| csv_cell(c))
-                .collect::<Vec<_>>()
-                .join(","),
-        );
+        out.push_str(&cells.iter().map(|c| csv_cell(c)).collect::<Vec<_>>().join(","));
         out.push_str("\r\n");
     }
     Ok((
@@ -659,7 +614,10 @@ mod tests {
     #[test]
     fn dialogflow_region_validation() {
         assert_eq!(dialogflow_endpoint("").unwrap(), "https://dialogflow.googleapis.com");
-        assert_eq!(dialogflow_endpoint("global").unwrap(), "https://dialogflow.googleapis.com");
+        assert_eq!(
+            dialogflow_endpoint("global").unwrap(),
+            "https://dialogflow.googleapis.com"
+        );
         assert_eq!(
             dialogflow_endpoint("europe-west1").unwrap(),
             "https://europe-west1-dialogflow.googleapis.com"
@@ -670,16 +628,10 @@ mod tests {
     #[test]
     fn leadsquared_endpoint_validation() {
         assert!(valid_leadsquared_endpoint_url("https://api.leadsquared.com"));
-        assert!(valid_leadsquared_endpoint_url(
-            "https://api-in21.leadsquared.com/v2"
-        ));
+        assert!(valid_leadsquared_endpoint_url("https://api-in21.leadsquared.com/v2"));
         assert!(!valid_leadsquared_endpoint_url("http://api.leadsquared.com"));
-        assert!(!valid_leadsquared_endpoint_url(
-            "https://api.leadsquared.com:8443"
-        ));
-        assert!(!valid_leadsquared_endpoint_url(
-            "https://user@api.leadsquared.com"
-        ));
+        assert!(!valid_leadsquared_endpoint_url("https://api.leadsquared.com:8443"));
+        assert!(!valid_leadsquared_endpoint_url("https://user@api.leadsquared.com"));
         assert!(!valid_leadsquared_endpoint_url(
             "https://evil.example.com/api.leadsquared.com"
         ));

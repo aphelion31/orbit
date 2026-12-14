@@ -45,18 +45,12 @@ const PRESENCE_TTL: Duration = Duration::from_secs(20);
 const CONTACT_PRESENCE_TTL: Duration = Duration::from_secs(90);
 
 /// account_id -> model -> cache key (epoch ms). Bumped by `Hub::invalidate_cache`.
-static CACHE_KEYS: LazyLock<Mutex<HashMap<i64, HashMap<String, i64>>>> =
-    LazyLock::new(Default::default);
+static CACHE_KEYS: LazyLock<Mutex<HashMap<i64, HashMap<String, i64>>>> = LazyLock::new(Default::default);
 static BOOT_MS: LazyLock<i64> = LazyLock::new(|| chrono::Utc::now().timestamp_millis());
 
 pub fn cache_keys(account_id: i64) -> Value {
     let m = CACHE_KEYS.lock().unwrap();
-    let get = |k: &str| {
-        m.get(&account_id)
-            .and_then(|h| h.get(k))
-            .copied()
-            .unwrap_or(*BOOT_MS)
-    };
+    let get = |k: &str| m.get(&account_id).and_then(|h| h.get(k)).copied().unwrap_or(*BOOT_MS);
     json!({ "label": get("label"), "inbox": get("inbox"), "team": get("team") })
 }
 
@@ -71,9 +65,7 @@ impl PresenceSnapshot {
     pub fn online_contact_ids(&self, account_id: i64) -> Vec<i64> {
         self.0
             .iter()
-            .filter(|((a, id), t)| {
-                *a == account_id && *id < 0 && t.elapsed() < CONTACT_PRESENCE_TTL
-            })
+            .filter(|((a, id), t)| *a == account_id && *id < 0 && t.elapsed() < CONTACT_PRESENCE_TTL)
             .map(|((_, id), _)| -id)
             .collect()
     }
@@ -115,8 +107,7 @@ impl Hub {
         for s in streams {
             for (cid, tx, ident) in map.get(s).into_iter().flatten() {
                 if seen.insert((*cid, ident.clone())) {
-                    let msg =
-                        json!({ "identifier": ident, "message": { "event": event, "data": data } });
+                    let msg = json!({ "identifier": ident, "message": { "event": event, "data": data } });
                     let _ = tx.send(msg.to_string());
                 }
             }
@@ -192,12 +183,11 @@ impl Hub {
     ) {
         let mut tokens = self.inbox_tokens(db, account_id, inbox_id).await;
         if let Some(ci) = contact_inbox_id {
-            if let Ok(Some(t)) = sqlx::query_scalar::<_, Option<String>>(
-                "SELECT pubsub_token FROM contact_inboxes WHERE id=$1",
-            )
-            .bind(ci)
-            .fetch_one(db)
-            .await
+            if let Ok(Some(t)) =
+                sqlx::query_scalar::<_, Option<String>>("SELECT pubsub_token FROM contact_inboxes WHERE id=$1")
+                    .bind(ci)
+                    .fetch_one(db)
+                    .await
             {
                 tokens.push(t);
             }
@@ -290,25 +280,11 @@ impl Hub {
             );
             let revoked_access = !allowed_now
                 && prev_assignee.is_some_and(|prev| {
-                    agent_permitted_for_conversation(
-                        perms_slice,
-                        *role,
-                        *uid,
-                        prev,
-                        assignee_bot_id,
-                        is_participant,
-                    )
+                    agent_permitted_for_conversation(perms_slice, *role, *uid, prev, assignee_bot_id, is_participant)
                 });
             let joins_via_mention = !allowed_now
                 && mentioned_ids.contains(uid)
-                && agent_permitted_for_conversation(
-                    perms_slice,
-                    *role,
-                    *uid,
-                    assignee_id,
-                    assignee_bot_id,
-                    true,
-                );
+                && agent_permitted_for_conversation(perms_slice, *role, *uid, assignee_id, assignee_bot_id, true);
             if (allowed_now || revoked_access || joins_via_mention) && !agent_tokens.contains(tok) {
                 agent_tokens.push(tok.clone());
             }
@@ -343,9 +319,7 @@ impl Hub {
         let contacts: serde_json::Map<String, Value> = snap
             .0
             .iter()
-            .filter(|((a, id), t)| {
-                *a == account_id && *id < 0 && t.elapsed() < CONTACT_PRESENCE_TTL
-            })
+            .filter(|((a, id), t)| *a == account_id && *id < 0 && t.elapsed() < CONTACT_PRESENCE_TTL)
             .map(|((_, id), _)| ((-id).to_string(), json!("online")))
             .collect();
         json!({ "account_id": account_id, "users": users, "contacts": contacts })
@@ -404,16 +378,12 @@ pub fn spawn_pg_fanout(hub: Hub, db: PgPool) {
                         }
                     }
                     Some("presence") => {
-                        if let (Some(a), Some(eid)) =
-                            (v["account_id"].as_i64(), v["entity_id"].as_i64())
-                        {
+                        if let (Some(a), Some(eid)) = (v["account_id"].as_i64(), v["entity_id"].as_i64()) {
                             PRESENCE.lock().unwrap().insert((a, eid), Instant::now());
                         }
                     }
                     Some("cache") => {
-                        if let (Some(a), Some(model)) =
-                            (v["account_id"].as_i64(), v["model"].as_str())
-                        {
+                        if let (Some(a), Some(model)) = (v["account_id"].as_i64(), v["model"].as_str()) {
                             CACHE_KEYS
                                 .lock()
                                 .unwrap()
@@ -462,10 +432,7 @@ async fn conn(st: AppState, socket: WebSocket) {
         loop {
             tokio::time::sleep(Duration::from_secs(3)).await;
             if ping_tx
-                .send(
-                    json!({ "type": "ping", "message": chrono::Utc::now().timestamp() })
-                        .to_string(),
-                )
+                .send(json!({ "type": "ping", "message": chrono::Utc::now().timestamp() }).to_string())
                 .is_err()
             {
                 break;
@@ -488,34 +455,22 @@ async fn conn(st: AppState, socket: WebSocket) {
         match v["command"].as_str() {
             Some("subscribe") => match resolve(&st.db, &params).await {
                 Some(who) => {
-                    let token = params["pubsub_token"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .to_string();
+                    let token = params["pubsub_token"].as_str().unwrap_or_default().to_string();
                     st.hub.subscribe(token, cid, tx.clone(), ident.clone());
-                    if let Who::User {
-                        account: Some(a), ..
-                    } = who
-                    {
-                        st.hub
-                            .subscribe(format!("account_{a}"), cid, tx.clone(), ident.clone());
+                    if let Who::User { account: Some(a), .. } = who {
+                        st.hub.subscribe(format!("account_{a}"), cid, tx.clone(), ident.clone());
                     }
-                    let _ = tx.send(
-                        json!({ "identifier": ident, "type": "confirm_subscription" }).to_string(),
-                    );
+                    let _ = tx.send(json!({ "identifier": ident, "type": "confirm_subscription" }).to_string());
                     heartbeat(&st, &who, &params).await;
                     subs.insert(ident, who);
                 }
                 None => {
-                    let _ = tx.send(
-                        json!({ "identifier": ident, "type": "reject_subscription" }).to_string(),
-                    );
+                    let _ = tx.send(json!({ "identifier": ident, "type": "reject_subscription" }).to_string());
                 }
             },
             Some("message") => {
                 if let Some(who) = subs.get(&ident) {
-                    let data: Value = serde_json::from_str(v["data"].as_str().unwrap_or("{}"))
-                        .unwrap_or_default();
+                    let data: Value = serde_json::from_str(v["data"].as_str().unwrap_or("{}")).unwrap_or_default();
                     if data["action"] == "update_presence" {
                         heartbeat(&st, who, &params).await;
                     }
@@ -534,28 +489,24 @@ async fn conn(st: AppState, socket: WebSocket) {
 
 async fn resolve(db: &PgPool, p: &Value) -> Option<Who> {
     let token = p["pubsub_token"].as_str()?;
-    let as_i64 = |v: &Value| {
-        v.as_i64()
-            .or_else(|| v.as_str().and_then(|s| s.parse().ok()))
-    };
+    let as_i64 = |v: &Value| v.as_i64().or_else(|| v.as_str().and_then(|s| s.parse().ok()));
     if let Some(uid) = as_i64(&p["user_id"]) {
-        let ok: Option<i64> =
-            sqlx::query_scalar("SELECT id::bigint FROM users WHERE pubsub_token=$1 AND id=$2")
-                .bind(token)
-                .bind(uid)
-                .fetch_optional(db)
-                .await
-                .ok()??;
-        ok?;
-        let account = match as_i64(&p["account_id"]) {
-            Some(a) => sqlx::query_scalar::<_, i64>(
-                "SELECT account_id FROM account_users WHERE user_id=$1 AND account_id=$2",
-            )
+        let ok: Option<i64> = sqlx::query_scalar("SELECT id::bigint FROM users WHERE pubsub_token=$1 AND id=$2")
+            .bind(token)
             .bind(uid)
-            .bind(a)
             .fetch_optional(db)
             .await
-            .ok()?,
+            .ok()??;
+        ok?;
+        let account = match as_i64(&p["account_id"]) {
+            Some(a) => {
+                sqlx::query_scalar::<_, i64>("SELECT account_id FROM account_users WHERE user_id=$1 AND account_id=$2")
+                    .bind(uid)
+                    .bind(a)
+                    .fetch_optional(db)
+                    .await
+                    .ok()?
+            }
             None => None,
         };
         Some(Who::User { id: uid, account })
@@ -573,10 +524,7 @@ async fn resolve(db: &PgPool, p: &Value) -> Option<Who> {
 
 async fn heartbeat(st: &AppState, who: &Who, params: &Value) {
     let (key, account) = match who {
-        Who::User {
-            id,
-            account: Some(a),
-        } => ((*a, *id), *a),
+        Who::User { id, account: Some(a) } => ((*a, *id), *a),
         Who::Contact { id, account } => ((*account, -*id), *account),
         _ => return,
     };
@@ -605,10 +553,7 @@ async fn heartbeat(st: &AppState, who: &Who, params: &Value) {
     } else {
         data.as_object_mut().unwrap().remove("contacts");
     }
-    let token = params["pubsub_token"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string();
+    let token = params["pubsub_token"].as_str().unwrap_or_default().to_string();
     st.hub.broadcast(&[token], "presence.update", data);
 }
 
@@ -671,10 +616,7 @@ pub(crate) fn contact_event_payload(event: &str, data: &Value) -> Option<Value> 
             ],
         ));
     }
-    if matches!(
-        event,
-        "conversation.updated" | "assignee.changed" | "team.changed"
-    ) {
+    if matches!(event, "conversation.updated" | "assignee.changed" | "team.changed") {
         return None;
     }
     if event.starts_with("conversation.") {

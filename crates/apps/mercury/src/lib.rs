@@ -94,12 +94,8 @@ impl AppState {
     }
 
     pub fn with_relay(mut self, api_key: Option<String>, default_from: Option<String>) -> Self {
-        self.relay_api_key = api_key
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
-        self.relay_default_from = default_from
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty());
+        self.relay_api_key = api_key.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        self.relay_default_from = default_from.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
         self
     }
 
@@ -1316,10 +1312,7 @@ async fn relay_send_handler(
         let raw_bytes = match B64.decode(att.content_base64.trim()) {
             Ok(b) => b,
             Err(_) => {
-                return err_resp((
-                    StatusCode::BAD_REQUEST,
-                    "Invalid base64 attachment payload".to_string(),
-                ));
+                return err_resp((StatusCode::BAD_REQUEST, "Invalid base64 attachment payload".to_string()));
             }
         };
         let safe_name = sanitize_attachment_name(&att.name);
@@ -1643,7 +1636,12 @@ mod tests {
 
     #[tokio::test]
     async fn router_builds_cleanly() {
-        let state = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/apps/mercury"), None);
+        let state = AppState::new(
+            None,
+            "db_orbit_mercury".to_string(),
+            PathBuf::from("web/apps/mercury"),
+            None,
+        );
         let _r = router(state);
     }
 
@@ -1789,7 +1787,10 @@ mod tests {
 
         assert_eq!(
             parse_mailbox_spec(r#""Circle IT Billing" <Billing@CircleIT.dev>"#),
-            (Some("Circle IT Billing".to_string()), "billing@circleit.dev".to_string())
+            (
+                Some("Circle IT Billing".to_string()),
+                "billing@circleit.dev".to_string()
+            )
         );
         assert_eq!(
             parse_mailbox_spec("support@circleit.dev"),
@@ -1816,8 +1817,10 @@ mod tests {
         s1.abort();
 
         // 2. Configured relay rejects missing/wrong key with 401 and empty recipient with 422
-        let conf = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/mercury"), None)
-            .with_relay(Some("top-secret-key".to_string()), Some("billing@circleit.dev".to_string()));
+        let conf = AppState::new(None, "db_orbit_mercury".to_string(), PathBuf::from("web/mercury"), None).with_relay(
+            Some("top-secret-key".to_string()),
+            Some("billing@circleit.dev".to_string()),
+        );
         let l2 = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let a2 = l2.local_addr().unwrap();
         let s2 = tokio::spawn(async move {

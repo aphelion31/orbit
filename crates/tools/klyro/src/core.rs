@@ -23,9 +23,8 @@ pub const UTM_TAGS: [&str; 6] = [
 const NANOID_ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
 
 // Matches Dub's `validKeyRegex`: allows ASCII alnum, `-`, `_`, `/`, `.`, and non-ASCII Unicode letters/emojis; forbids whitespace and control/special URL syntax chars.
-static VALID_KEY_CHARS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"^[\w\-.\/\x{0080}-\x{10FFFF}]+$").expect("valid klyro key regex")
-});
+static VALID_KEY_CHARS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^[\w\-.\/\x{0080}-\x{10FFFF}]+$").expect("valid klyro key regex"));
 
 const RESERVED_KEYS: &[&str] = &[
     "favicon.ico",
@@ -145,7 +144,11 @@ pub fn is_reserved_key_global(key: &str) -> bool {
 pub fn normalize_lookup_key(raw_path: &str, case_sensitive: bool) -> (String, bool) {
     let trimmed = raw_path.trim().trim_start_matches('/');
     let inspect = trimmed.ends_with('+');
-    let without_plus = if inspect { &trimmed[..trimmed.len() - 1] } else { trimmed };
+    let without_plus = if inspect {
+        &trimmed[..trimmed.len() - 1]
+    } else {
+        trimmed
+    };
     let mut key = if without_plus.is_empty() {
         "_root".to_string()
     } else {
@@ -321,9 +324,8 @@ pub fn parse_user_agent(ua: &str, is_head: bool) -> ParsedUserAgent {
         "postman",
         "insomnia",
     ];
-    let is_bot = is_head
-        || sanitized_for_bot.trim().is_empty()
-        || BOT_TOKENS.iter().any(|t| sanitized_for_bot.contains(t));
+    let is_bot =
+        is_head || sanitized_for_bot.trim().is_empty() || BOT_TOKENS.iter().any(|t| sanitized_for_bot.contains(t));
 
     let os = if lower.contains("iphone") || lower.contains("ipad") || lower.contains("ios") {
         "iOS"
@@ -379,10 +381,7 @@ pub fn parse_user_agent(ua: &str, is_head: bool) -> ParsedUserAgent {
     }
 }
 
-pub fn pick_geo_target(
-    geo_map: Option<&HashMap<String, String>>,
-    country_code: Option<&str>,
-) -> Option<String> {
+pub fn pick_geo_target(geo_map: Option<&HashMap<String, String>>, country_code: Option<&str>) -> Option<String> {
     let map = geo_map?;
     let cc = country_code?.trim().to_ascii_uppercase();
     if cc.is_empty() {
@@ -448,9 +447,7 @@ pub fn verify_password(password: &str, stored_hash: &str) -> bool {
     let Ok(parsed) = PasswordHash::new(stored_hash) else {
         return false;
     };
-    Argon2::default()
-        .verify_password(password.as_bytes(), &parsed)
-        .is_ok()
+    Argon2::default().verify_password(password.as_bytes(), &parsed).is_ok()
 }
 
 pub fn extract_referer_domain(referer: Option<&str>) -> Option<String> {
@@ -472,9 +469,7 @@ pub fn sanitize_utm_fields(
     content: Option<String>,
     utm_ref: Option<String>,
 ) -> UtmParams {
-    let clean = |s: Option<String>| {
-        s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
-    };
+    let clean = |s: Option<String>| s.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
     UtmParams {
         utm_source: clean(source),
         utm_medium: clean(medium),
@@ -608,7 +603,10 @@ mod tests {
         assert_eq!(pixel_ig.os, "Android");
         assert!(!pixel_ig.is_bot);
 
-        let fb = parse_user_agent("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", false);
+        let fb = parse_user_agent(
+            "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+            false,
+        );
         assert!(fb.is_bot);
         assert_eq!(fb.device, "Bot");
     }
@@ -620,11 +618,23 @@ mod tests {
         assert!(!verify_password("wrong", &hash));
 
         let variants = vec![
-            TestVariant { url: "https://a.example.com".into(), percentage: 30.0 },
-            TestVariant { url: "https://b.example.com".into(), percentage: 70.0 },
+            TestVariant {
+                url: "https://a.example.com".into(),
+                percentage: 30.0,
+            },
+            TestVariant {
+                url: "https://b.example.com".into(),
+                percentage: 70.0,
+            },
         ];
-        assert_eq!(resolve_ab_test_url(&variants, false, 0.1).as_deref(), Some("https://a.example.com"));
-        assert_eq!(resolve_ab_test_url(&variants, false, 0.5).as_deref(), Some("https://b.example.com"));
+        assert_eq!(
+            resolve_ab_test_url(&variants, false, 0.1).as_deref(),
+            Some("https://a.example.com")
+        );
+        assert_eq!(
+            resolve_ab_test_url(&variants, false, 0.5).as_deref(),
+            Some("https://b.example.com")
+        );
         assert_eq!(resolve_ab_test_url(&variants, true, 0.5), None);
     }
 }

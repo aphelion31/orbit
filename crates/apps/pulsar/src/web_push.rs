@@ -180,12 +180,7 @@ pub(crate) fn sign_vapid_header(
     let aud = endpoint_audience(endpoint)?;
     let pub_key_b64 = match public_key_override.map(str::trim).filter(|s| !s.is_empty()) {
         Some(explicit) => URL_SAFE_NO_PAD.encode(decode_b64_any(explicit)?),
-        None => URL_SAFE_NO_PAD.encode(
-            signing_key
-                .verifying_key()
-                .to_encoded_point(false)
-                .as_bytes(),
-        ),
+        None => URL_SAFE_NO_PAD.encode(signing_key.verifying_key().to_encoded_point(false).as_bytes()),
     };
     let header_b64 = URL_SAFE_NO_PAD.encode(br#"{"typ":"JWT","alg":"ES256"}"#);
     let claims = json!({ "aud": aud, "exp": exp_unix, "sub": subject });
@@ -197,11 +192,7 @@ pub(crate) fn sign_vapid_header(
 }
 
 const BROWSER_PUSH_HOSTS: &[&str] = &["fcm.googleapis.com", "jmt17.google.com"];
-const BROWSER_PUSH_HOST_SUFFIXES: &[&str] = &[
-    ".push.services.mozilla.com",
-    ".notify.windows.com",
-    ".push.apple.com",
-];
+const BROWSER_PUSH_HOST_SUFFIXES: &[&str] = &[".push.services.mozilla.com", ".notify.windows.com", ".push.apple.com"];
 
 /// Validates that a Web Push subscription endpoint is HTTPS on a known browser push service host.
 pub(crate) fn is_supported_browser_push_endpoint(raw: &str) -> bool {
@@ -213,9 +204,7 @@ pub(crate) fn is_supported_browser_push_endpoint(raw: &str) -> bool {
     };
     let allow_loopback = std::env::var("WEB_PUSH_ALLOW_PRIVATE").as_deref() == Ok("1")
         || std::env::var("PULSAR_WEBHOOK_ALLOW_PRIVATE").as_deref() == Ok("1");
-    if allow_loopback
-        && matches!(url.scheme(), "http" | "https")
-        && matches!(host.as_str(), "127.0.0.1" | "localhost")
+    if allow_loopback && matches!(url.scheme(), "http" | "https") && matches!(host.as_str(), "127.0.0.1" | "localhost")
     {
         return true;
     }
@@ -276,25 +265,19 @@ mod tests {
             .try_into()
             .unwrap();
         let plaintext = b"When I grow up, I want to be a watermelon";
-        let encrypted = encrypt_aes128gcm_with_key_and_salt(
-            ua_public.as_bytes(),
-            &auth_secret,
-            &as_key,
-            &salt,
-            plaintext,
-            4096,
-        )
-        .unwrap();
+        let encrypted =
+            encrypt_aes128gcm_with_key_and_salt(ua_public.as_bytes(), &auth_secret, &as_key, &salt, plaintext, 4096)
+                .unwrap();
         assert_eq!(&encrypted[0..16], &salt);
         assert_eq!(&encrypted[16..20], &4096u32.to_be_bytes());
         assert_eq!(encrypted[20], 65);
-        assert_eq!(&encrypted[21..86], as_key.public_key().to_encoded_point(false).as_bytes());
+        assert_eq!(
+            &encrypted[21..86],
+            as_key.public_key().to_encoded_point(false).as_bytes()
+        );
         assert_eq!(encrypted.len(), 86 + plaintext.len() + 1 + 16);
 
-        let shared = diffie_hellman(
-            ua_secret.to_nonzero_scalar(),
-            as_key.public_key().as_affine(),
-        );
+        let shared = diffie_hellman(ua_secret.to_nonzero_scalar(), as_key.public_key().as_affine());
         let prk_key = hmac_sha256(&auth_secret, shared.raw_secret_bytes().as_slice());
         let mut key_info = Vec::new();
         key_info.extend_from_slice(b"WebPush: info\x00");
@@ -369,8 +352,7 @@ mod tests {
         let sig = Signature::from_slice(&sig_bytes).unwrap();
         let vk = VerifyingKey::from_sec1_bytes(&URL_SAFE_NO_PAD.decode(k_b64).unwrap()).unwrap();
         vk.verify(signing_input.as_bytes(), &sig).unwrap();
-        let claims: serde_json::Value =
-            serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
+        let claims: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(parts[1]).unwrap()).unwrap();
         assert_eq!(claims["aud"], "https://push.example.com:8443");
         assert_eq!(claims["sub"], "mailto:ops@example.com");
         let sk = parse_vapid_signing_key(&vapid_priv_b64).unwrap();
@@ -389,18 +371,14 @@ mod tests {
         assert!(is_supported_browser_push_endpoint(
             "https://wns2-bn3p.notify.windows.com/?token=123"
         ));
-        assert!(is_supported_browser_push_endpoint(
-            "https://web.push.apple.com/QAbc"
-        ));
+        assert!(is_supported_browser_push_endpoint("https://web.push.apple.com/QAbc"));
         assert!(!is_supported_browser_push_endpoint(
             "http://fcm.googleapis.com/fcm/send/abc"
         ));
         assert!(!is_supported_browser_push_endpoint(
             "https://169.254.169.254/latest/meta-data"
         ));
-        assert!(!is_supported_browser_push_endpoint(
-            "https://evil.example.com/push"
-        ));
+        assert!(!is_supported_browser_push_endpoint("https://evil.example.com/push"));
         assert!(!is_supported_browser_push_endpoint("not-a-url"));
     }
 }

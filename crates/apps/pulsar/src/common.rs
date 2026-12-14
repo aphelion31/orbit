@@ -58,10 +58,7 @@ impl ApiError {
         )
     }
     pub fn forbidden() -> Self {
-        Self(
-            StatusCode::FORBIDDEN,
-            "You are not authorized to do this action".into(),
-        )
+        Self(StatusCode::FORBIDDEN, "You are not authorized to do this action".into())
     }
     pub fn bad(msg: impl Into<String>) -> Self {
         Self(StatusCode::UNPROCESSABLE_ENTITY, msg.into())
@@ -130,17 +127,10 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let db = PgPool::from_ref(state);
-        let h = |k: &str| {
-            parts
-                .headers
-                .get(k)
-                .and_then(|v| v.to_str().ok())
-                .map(str::to_string)
-        };
+        let h = |k: &str| parts.headers.get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
 
-        let api_token = h("api_access_token").or_else(|| {
-            h("authorization").and_then(|a| a.strip_prefix("Bearer ").map(str::to_string))
-        });
+        let api_token = h("api_access_token")
+            .or_else(|| h("authorization").and_then(|a| a.strip_prefix("Bearer ").map(str::to_string)));
         if let (None, Some(tok)) = (h("access-token"), api_token) {
             let row: Option<(i64, String, String, Option<String>)> = sqlx::query_as(
                 "SELECT u.id::bigint, COALESCE(u.email,''), u.name, u.pubsub_token FROM access_tokens t
@@ -159,8 +149,7 @@ where
             });
         }
 
-        let (Some(token), Some(client), Some(uid)) = (h("access-token"), h("client"), h("uid"))
-        else {
+        let (Some(token), Some(client), Some(uid)) = (h("access-token"), h("client"), h("uid")) else {
             return Err(ApiError::unauthorized());
         };
         let row: Option<(i64, String, String, Option<String>, Option<Value>)> = sqlx::query_as(
@@ -234,20 +223,13 @@ impl AccountUser {
         if clauses.is_empty() {
             "FALSE".into()
         } else {
-            format!(
-                "((c.assignee_id = {uid_param}) OR {})",
-                clauses.join(" OR ")
-            )
+            format!("((c.assignee_id = {uid_param}) OR {})", clauses.join(" OR "))
         }
     }
 }
 
 /// Verify `user` belongs to `account_id`. Every `/api/v1/accounts/{account_id}/...` handler must call this.
-pub async fn require_account(
-    db: &PgPool,
-    user: &CurrentUser,
-    account_id: i64,
-) -> Result<AccountUser, ApiError> {
+pub async fn require_account(db: &PgPool, user: &CurrentUser, account_id: i64) -> Result<AccountUser, ApiError> {
     let role: Option<(i32, Option<Vec<String>>)> = sqlx::query_as(
         "SELECT COALESCE(au.role,0), cr.permissions FROM account_users au
          LEFT JOIN custom_roles cr ON cr.id = au.custom_role_id AND cr.account_id = au.account_id
@@ -266,11 +248,7 @@ pub async fn require_account(
     })
 }
 
-pub async fn account_feature_enabled(
-    db: &PgPool,
-    account_id: i64,
-    feature: &str,
-) -> Result<bool, ApiError> {
+pub async fn account_feature_enabled(db: &PgPool, account_id: i64, feature: &str) -> Result<bool, ApiError> {
     let flags: Option<(i64, i64)> = sqlx::query_as(
         "SELECT COALESCE(feature_flags, 0)::bigint, COALESCE(feature_flags_ext_1, 0)::bigint
          FROM accounts WHERE id = $1",
@@ -296,8 +274,7 @@ pub(crate) fn sign_oauth_claims(claims: &Value) -> String {
     use hmac::{Hmac, Mac};
     use sha2_compat::Sha256;
 
-    let secret =
-        std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
+    let secret = std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
     let body = serde_json::to_vec(claims).unwrap_or_default();
     let payload_b64 = URL_SAFE_NO_PAD.encode(&body);
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac key");
@@ -314,8 +291,7 @@ pub(crate) fn verify_oauth_claims(token: &str) -> Option<Value> {
 
     let (payload_b64, sig_b64) = token.split_once('.')?;
     let sig = URL_SAFE_NO_PAD.decode(sig_b64).ok()?;
-    let secret =
-        std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
+    let secret = std::env::var("SECRET_KEY_BASE").unwrap_or_else(|_| "pulsar-dev-secret-change-me".into());
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac key");
     mac.update(payload_b64.as_bytes());
     mac.verify_slice(&sig).ok()?;

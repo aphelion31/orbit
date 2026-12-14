@@ -74,12 +74,10 @@ async fn favicon_ico() -> impl IntoResponse {
 }
 
 fn polaris_static_cache_control(upstream: Option<&axum::http::HeaderValue>) -> &'static str {
-    let is_no_cache = upstream
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|s| {
-            let lower = s.to_ascii_lowercase();
-            lower.contains("no-cache") || lower.contains("no-store")
-        });
+    let is_no_cache = upstream.and_then(|v| v.to_str().ok()).is_some_and(|s| {
+        let lower = s.to_ascii_lowercase();
+        lower.contains("no-cache") || lower.contains("no-store")
+    });
     if is_no_cache {
         "private, no-cache"
     } else {
@@ -124,9 +122,7 @@ async fn require_orbit_auth(
         .unwrap_or_else(|| path.clone());
     let login_redirect = |next_target: &str| {
         let encoded = mercury::jmap::percent_encode(next_target);
-        no_store_private(
-            axum::response::Redirect::to(&format!("/master/auth/login?next={encoded}")).into_response(),
-        )
+        no_store_private(axum::response::Redirect::to(&format!("/master/auth/login?next={encoded}")).into_response())
     };
     let forbidden_json = || no_store_private(pulsar::common::ApiError::forbidden().into_response());
 
@@ -156,10 +152,7 @@ async fn require_orbit_auth(
     }
     if matches!(
         path.as_str(),
-        "/apps/pulsar/login/sso"
-            | "/apps/pulsar/login/sso/"
-            | "/pulsar/login/sso"
-            | "/pulsar/login/sso/"
+        "/apps/pulsar/login/sso" | "/apps/pulsar/login/sso/" | "/pulsar/login/sso" | "/pulsar/login/sso/"
     ) {
         let mut target = "/master/auth/sso".to_string();
         if let Some(q) = req.uri().query() {
@@ -173,8 +166,7 @@ async fn require_orbit_auth(
     if is_veyra_tool {
         if let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await {
             let acc = access::resolve_access(&st, &user.email).await;
-            let impersonating =
-                access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+            let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
             if acc.is_superadmin && !impersonating {
                 let (mut parts, body) = req.into_parts();
                 parts.extensions.insert(orbit_tool_veyra::VeyraActor {
@@ -184,23 +176,15 @@ async fn require_orbit_auth(
                 let req = axum::http::Request::from_parts(parts, body);
                 return no_store_private(next.run(req).await);
             }
-            if orbit_tool_veyra::is_external_api_or_auth_request(
-                &method,
-                &path,
-                req.uri().query(),
-                req.headers(),
-            ) || orbit_tool_veyra::has_veyra_session_cookie(req.headers())
+            if orbit_tool_veyra::is_external_api_or_auth_request(&method, &path, req.uri().query(), req.headers())
+                || orbit_tool_veyra::has_veyra_session_cookie(req.headers())
             {
                 return no_store_private(next.run(req).await);
             }
             return access::forbidden_page("Veyra", &user.email);
         }
-        if orbit_tool_veyra::is_external_api_or_auth_request(
-            &method,
-            &path,
-            req.uri().query(),
-            req.headers(),
-        ) || path == "/tools/veyra/ui"
+        if orbit_tool_veyra::is_external_api_or_auth_request(&method, &path, req.uri().query(), req.headers())
+            || path == "/tools/veyra/ui"
             || orbit_tool_veyra::has_veyra_session_cookie(req.headers())
         {
             return no_store_private(next.run(req).await);
@@ -217,8 +201,7 @@ async fn require_orbit_auth(
             return login_redirect(&full_next);
         };
         let acc = access::resolve_access(&st, &user.email).await;
-        let impersonating =
-            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
         if !acc.is_superadmin || impersonating {
             return access::forbidden_page("Relay", &user.email);
         }
@@ -238,25 +221,20 @@ async fn require_orbit_auth(
             return login_redirect(&full_next);
         };
         let acc = access::resolve_access(&st, &user.email).await;
-        let impersonating =
-            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
         if !acc.is_superadmin || impersonating {
             return access::forbidden_page("Polaris", &user.email);
         }
         let mut res = next.run(req).await;
         if res.status() == StatusCode::OK {
             if path.starts_with("/tools/polaris/_next/static/") {
-                let cc = polaris_static_cache_control(
-                    res.headers().get(axum::http::header::CACHE_CONTROL),
-                );
+                let cc = polaris_static_cache_control(res.headers().get(axum::http::header::CACHE_CONTROL));
                 res.headers_mut().insert(
                     axum::http::header::CACHE_CONTROL,
                     axum::http::HeaderValue::from_static(cc),
                 );
-                res.headers_mut().insert(
-                    axum::http::header::VARY,
-                    axum::http::HeaderValue::from_static("Cookie"),
-                );
+                res.headers_mut()
+                    .insert(axum::http::header::VARY, axum::http::HeaderValue::from_static("Cookie"));
                 return res;
             }
             if path.starts_with("/tools/polaris/providers/") || path.starts_with("/tools/polaris/favicon") {
@@ -264,10 +242,8 @@ async fn require_orbit_auth(
                     axum::http::header::CACHE_CONTROL,
                     axum::http::HeaderValue::from_static("private, max-age=604800"),
                 );
-                res.headers_mut().insert(
-                    axum::http::header::VARY,
-                    axum::http::HeaderValue::from_static("Cookie"),
-                );
+                res.headers_mut()
+                    .insert(axum::http::header::VARY, axum::http::HeaderValue::from_static("Cookie"));
                 return res;
             }
         }
@@ -290,8 +266,7 @@ async fn require_orbit_auth(
             return login_redirect(&full_next);
         };
         let acc = access::resolve_access(&st, &user.email).await;
-        let impersonating =
-            access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
         if !acc.is_superadmin || impersonating {
             if is_api {
                 return forbidden_json();
@@ -317,8 +292,8 @@ async fn require_orbit_auth(
             && !path.starts_with("/saturn/assets/")
             && !path.starts_with("/saturn/icons/")
             && !path.starts_with("/saturn/favicon/"));
-    let is_god_mode_spa = (path == "/god-mode" || path.starts_with("/god-mode/"))
-        && !path.starts_with("/god-mode/assets/");
+    let is_god_mode_spa =
+        (path == "/god-mode" || path.starts_with("/god-mode/")) && !path.starts_with("/god-mode/assets/");
     let is_venus_spa = ((path == "/apps/venus" || path.starts_with("/apps/venus/"))
         || (path == "/venus" || path.starts_with("/venus/")))
         && !path.starts_with("/apps/venus/assets/")
@@ -733,11 +708,20 @@ pub fn build_router(state: OrbitState) -> Router {
         .nest("/api/v1/orbit/accounts/{account_id}", bridge::routes())
         .nest("/api/v1/orbit/auth", auth_bridge::routes())
         .nest("/api/v1/orbit/templates", templates::routes())
-        .nest("/api/v1/orbit", theme::routes().merge(databases::routes()).merge(access::routes()).merge(login_logs::routes()))
+        .nest(
+            "/api/v1/orbit",
+            theme::routes()
+                .merge(databases::routes())
+                .merge(access::routes())
+                .merge(login_logs::routes()),
+        )
         .with_state(state.clone());
 
     let venus_router = Router::new()
-        .route("/apps/venus", get(|| async { axum::response::Redirect::to("/apps/venus/") }))
+        .route(
+            "/apps/venus",
+            get(|| async { axum::response::Redirect::to("/apps/venus/") }),
+        )
         .nest("/apps/venus/", venus::router(state.venus.clone()))
         .nest("/venus/", venus::router(state.venus.clone()))
         .layer(venus::cors_layer());
@@ -1169,7 +1153,8 @@ mod tests {
                 live_server_secret_key: None,
             }),
         };
-        let mercury_state = mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/apps/mercury".into(), None);
+        let mercury_state =
+            mercury::AppState::new(None, "db_orbit_mercury".to_string(), "web/apps/mercury".into(), None);
         let venus_db = sqlx::postgres::PgPoolOptions::new()
             .connect_lazy("postgres://localhost/db_orbit_venus")
             .expect("lazy venus pool");
@@ -1279,20 +1264,35 @@ mod tests {
 
         for (path, expected_loc) in [
             ("/master/", "location: /master/auth/login?next=%2fmaster%2f"),
-            ("/apps/mercury/", "location: /master/auth/login?next=%2fapps%2fmercury%2f"),
+            (
+                "/apps/mercury/",
+                "location: /master/auth/login?next=%2fapps%2fmercury%2f",
+            ),
             ("/apps/saturn/", "location: /master/auth/login?next=%2fapps%2fsaturn%2f"),
             (
                 "/apps/saturn/orbitco/projects/",
                 "location: /master/auth/login?next=%2fapps%2fsaturn%2forbitco%2fprojects%2f",
             ),
             ("/apps/venus/", "location: /master/auth/login?next=%2fapps%2fvenus%2f"),
-            ("/apps/venus/dashboard", "location: /master/auth/login?next=%2fapps%2fvenus%2fdashboard"),
+            (
+                "/apps/venus/dashboard",
+                "location: /master/auth/login?next=%2fapps%2fvenus%2fdashboard",
+            ),
             ("/tools/veyra/", "location: /master/auth/login?next=%2ftools%2fveyra%2f"),
-            ("/tools/polaris/", "location: /master/auth/login?next=%2ftools%2fpolaris%2f"),
+            (
+                "/tools/polaris/",
+                "location: /master/auth/login?next=%2ftools%2fpolaris%2f",
+            ),
             ("/tools/klyro/", "location: /master/auth/login?next=%2ftools%2fklyro%2f"),
             ("/tools/relay/", "location: /master/auth/login?next=%2ftools%2frelay%2f"),
-            ("/tools/relay/api/channels", "location: /master/auth/login?next=%2ftools%2frelay%2fapi%2fchannels"),
-            ("/apps/pulsar/login?next=%2Fmaster%2F", "location: /master/auth/login?next=%2fmaster%2f"),
+            (
+                "/tools/relay/api/channels",
+                "location: /master/auth/login?next=%2ftools%2frelay%2fapi%2fchannels",
+            ),
+            (
+                "/apps/pulsar/login?next=%2Fmaster%2F",
+                "location: /master/auth/login?next=%2fmaster%2f",
+            ),
         ] {
             let resp = raw_http_get(addr, path).await;
             let lower = resp.to_ascii_lowercase();
@@ -1343,7 +1343,10 @@ mod tests {
 
         for s_path in ["/apps/venus/script.js", "/venus/script.js"] {
             let script_resp = raw_http_get(addr, s_path).await;
-            assert!(script_resp.starts_with("HTTP/1.1 200 "), "path={s_path} resp={script_resp}");
+            assert!(
+                script_resp.starts_with("HTTP/1.1 200 "),
+                "path={s_path} resp={script_resp}"
+            );
             assert!(script_resp.contains("/apps/venus/api/send"));
             assert!(!script_resp.contains("__COLLECT_API_"));
         }

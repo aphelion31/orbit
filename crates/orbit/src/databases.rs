@@ -365,7 +365,11 @@ pub(crate) async fn get_databases(
     let polaris_pg_size = size_map.get(&st.db_meta.polaris_name).cloned();
     let polaris_fut = async {
         if st.polaris.is_configured() {
-            Some(st.polaris.probe_db_status(&st.db_meta.polaris_name, polaris_pg_size).await)
+            Some(
+                st.polaris
+                    .probe_db_status(&st.db_meta.polaris_name, polaris_pg_size)
+                    .await,
+            )
         } else {
             None
         }

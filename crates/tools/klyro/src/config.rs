@@ -16,18 +16,11 @@ impl KlyroConfig {
     }
 
     pub fn from_lookup<F: Fn(&str) -> Option<String>>(lookup: F) -> Self {
-        let opt = |k: &str| {
-            lookup(k)
-                .map(|v| v.trim().to_string())
-                .filter(|v| !v.is_empty())
-        };
+        let opt = |k: &str| lookup(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
 
-        let web_dir = PathBuf::from(
-            opt("KLYRO_WEB_DIR").unwrap_or_else(|| "web/tools/klyro/build/client".to_string()),
-        );
-        let default_domain = normalize_domain_host(
-            &opt("KLYRO_DEFAULT_DOMAIN").unwrap_or_else(|| "go.circleit.dev".to_string()),
-        );
+        let web_dir = PathBuf::from(opt("KLYRO_WEB_DIR").unwrap_or_else(|| "web/tools/klyro/build/client".to_string()));
+        let default_domain =
+            normalize_domain_host(&opt("KLYRO_DEFAULT_DOMAIN").unwrap_or_else(|| "go.circleit.dev".to_string()));
 
         let mut short_domains: Vec<String> = opt("KLYRO_SHORT_DOMAINS")
             .map(|raw| {

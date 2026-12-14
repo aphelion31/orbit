@@ -44,11 +44,7 @@ pub async fn get_summary(
 ) -> Result<Response, ApiError> {
     let _actor = resolve_actor(&st, &headers, &ext).await?;
     let (range_label, cutoff, _) = parse_range_cutoff(q.range.as_deref());
-    let domain = q
-        .domain
-        .as_deref()
-        .map(normalize_domain_host)
-        .filter(|d| !d.is_empty());
+    let domain = q.domain.as_deref().map(normalize_domain_host).filter(|d| !d.is_empty());
 
     let (clicks, unique_visitors, qr_scans, bot_clicks): (i64, i64, i64, i64) = sqlx::query_as(
         "SELECT
@@ -99,11 +95,7 @@ pub async fn get_timeseries(
 ) -> Result<Response, ApiError> {
     let _actor = resolve_actor(&st, &headers, &ext).await?;
     let (range_label, cutoff, bucket_unit) = parse_range_cutoff(q.range.as_deref());
-    let domain = q
-        .domain
-        .as_deref()
-        .map(normalize_domain_host)
-        .filter(|d| !d.is_empty());
+    let domain = q.domain.as_deref().map(normalize_domain_host).filter(|d| !d.is_empty());
 
     let points = query_timeseries_rows(&st, cutoff, q.link_id, domain.as_deref(), bucket_unit).await?;
     Ok(axum::response::IntoResponse::into_response(Json(json!({
@@ -163,11 +155,7 @@ pub async fn get_breakdown(
 ) -> Result<Response, ApiError> {
     let _actor = resolve_actor(&st, &headers, &ext).await?;
     let (range_label, cutoff, _) = parse_range_cutoff(q.range.as_deref());
-    let domain = q
-        .domain
-        .as_deref()
-        .map(normalize_domain_host)
-        .filter(|d| !d.is_empty());
+    let domain = q.domain.as_deref().map(normalize_domain_host).filter(|d| !d.is_empty());
     let limit = q.limit.unwrap_or(12).clamp(1, 100);
     let group_by = q.group_by.as_deref().unwrap_or("country");
 
@@ -365,11 +353,7 @@ pub async fn get_events(
 ) -> Result<Response, ApiError> {
     let _actor = resolve_actor(&st, &headers, &ext).await?;
     let limit = q.limit.unwrap_or(50).clamp(1, 200);
-    let domain = q
-        .domain
-        .as_deref()
-        .map(normalize_domain_host)
-        .filter(|d| !d.is_empty());
+    let domain = q.domain.as_deref().map(normalize_domain_host).filter(|d| !d.is_empty());
 
     let rows = sqlx::query(
         "SELECT id, link_id, domain, key, clicked_at, country, region, city, asn, isp,
@@ -416,7 +400,9 @@ pub async fn get_events(
         })
         .collect();
 
-    Ok(axum::response::IntoResponse::into_response(Json(json!({ "events": events }))))
+    Ok(axum::response::IntoResponse::into_response(Json(
+        json!({ "events": events }),
+    )))
 }
 
 pub async fn get_public_stats(

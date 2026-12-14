@@ -28,14 +28,8 @@ pub fn routes() -> Router<AppState> {
             "/agent_capacity_policies/{id}/users",
             get(users_index).post(users_create),
         )
-        .route(
-            "/agent_capacity_policies/{id}/users/{user_id}",
-            delete(users_destroy),
-        )
-        .route(
-            "/agent_capacity_policies/{id}/inbox_limits",
-            post(inbox_limits_create),
-        )
+        .route("/agent_capacity_policies/{id}/users/{user_id}", delete(users_destroy))
+        .route("/agent_capacity_policies/{id}/inbox_limits", post(inbox_limits_create))
         .route(
             "/agent_capacity_policies/{id}/inbox_limits/{limit_id}",
             patch(inbox_limits_update)
@@ -84,9 +78,7 @@ fn normalize_exclusion_rules(v: &Value) -> Result<Value, ApiError> {
             .or_else(|| hours.as_str().and_then(|s| s.trim().parse().ok()))
             .ok_or_else(|| ApiError::bad("exclude_older_than_hours must be an integer"))?;
         if h < 0 {
-            return Err(ApiError::bad(
-                "exclude_older_than_hours must be non-negative",
-            ));
+            return Err(ApiError::bad("exclude_older_than_hours must be non-negative"));
         }
         out.insert("exclude_older_than_hours".into(), json!(h));
     }
@@ -160,14 +152,8 @@ async fn load_policy(db: &PgPool, account_id: i64, id: i64) -> Result<CapacityPo
     .ok_or_else(ApiError::not_found)
 }
 
-async fn index(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path(account_id): Path<i64>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn index(State(st): State<AppState>, user: CurrentUser, Path(account_id): Path<i64>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let rows: Vec<CapacityPolicyRow> = sqlx::query_as(
         "SELECT id, account_id, name, description, exclusion_rules, created_at, updated_at
          FROM agent_capacity_policies WHERE account_id = $1 ORDER BY id",
@@ -182,14 +168,8 @@ async fn index(
     Ok(Json(Value::Array(out)))
 }
 
-async fn show(
-    State(st): State<AppState>,
-    user: CurrentUser,
-    Path((account_id, id)): Path<(i64, i64)>,
-) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+async fn show(State(st): State<AppState>, user: CurrentUser, Path((account_id, id)): Path<(i64, i64)>) -> ApiResult {
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let row = load_policy(&st.db, account_id, id).await?;
     Ok(Json(policy_json(&st.db, &row).await?))
 }
@@ -200,9 +180,7 @@ async fn create(
     Path(account_id): Path<i64>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let p = pick(&body);
     let name = p["name"]
         .as_str()
@@ -237,9 +215,7 @@ async fn update(
     Path((account_id, id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let existing = load_policy(&st.db, account_id, id).await?;
     let p = pick(&body);
     let obj = p.as_object();
@@ -291,9 +267,7 @@ async fn destroy(
     user: CurrentUser,
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     let mut tx = st.db.begin().await?;
     sqlx::query(
         "UPDATE account_users SET agent_capacity_policy_id = NULL, updated_at = now()
@@ -359,9 +333,7 @@ async fn users_index(
     user: CurrentUser,
     Path((account_id, policy_id)): Path<(i64, i64)>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
     let rows: Vec<AgentRow> = sqlx::query_as(
         "SELECT u.id::bigint AS id, au.account_id, u.name, u.display_name AS available_name,
@@ -386,9 +358,7 @@ async fn users_create(
     Path((account_id, policy_id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
     let user_id = body["user_id"]
         .as_i64()
@@ -431,9 +401,7 @@ async fn users_destroy(
     user: CurrentUser,
     Path((account_id, policy_id, user_id)): Path<(i64, i64, i64)>,
 ) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
     let n = sqlx::query(
         "UPDATE account_users SET agent_capacity_policy_id = NULL, updated_at = now()
@@ -459,9 +427,7 @@ async fn inbox_limits_create(
     Path((account_id, policy_id)): Path<(i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
     let inbox_id = body["inbox_id"]
         .as_i64()
@@ -469,23 +435,18 @@ async fn inbox_limits_create(
         .ok_or_else(|| ApiError::bad("inbox_id is required"))?;
     let limit = body["conversation_limit"]
         .as_i64()
-        .or_else(|| {
-            body["conversation_limit"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-        })
+        .or_else(|| body["conversation_limit"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| ApiError::bad("conversation_limit is required"))?;
     if limit < 0 {
         return Err(ApiError::bad("conversation_limit must be non-negative"));
     }
 
-    let inbox_exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM inboxes WHERE id::bigint = $1 AND account_id::bigint = $2)",
-    )
-    .bind(inbox_id)
-    .bind(account_id)
-    .fetch_one(&st.db)
-    .await?;
+    let inbox_exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE id::bigint = $1 AND account_id::bigint = $2)")
+            .bind(inbox_id)
+            .bind(account_id)
+            .fetch_one(&st.db)
+            .await?;
     if !inbox_exists {
         return Err(ApiError::not_found());
     }
@@ -532,17 +493,11 @@ async fn inbox_limits_update(
     Path((account_id, policy_id, limit_id)): Path<(i64, i64, i64)>,
     Json(body): Json<Value>,
 ) -> ApiResult {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
     let limit = body["conversation_limit"]
         .as_i64()
-        .or_else(|| {
-            body["conversation_limit"]
-                .as_str()
-                .and_then(|s| s.parse().ok())
-        })
+        .or_else(|| body["conversation_limit"].as_str().and_then(|s| s.parse().ok()))
         .ok_or_else(|| ApiError::bad("conversation_limit is required"))?;
     if limit < 0 {
         return Err(ApiError::bad("conversation_limit must be non-negative"));
@@ -561,11 +516,10 @@ async fn inbox_limits_update(
     .await?
     .ok_or_else(ApiError::not_found)?;
 
-    let inbox_name: Option<String> =
-        sqlx::query_scalar("SELECT name FROM inboxes WHERE id::bigint = $1")
-            .bind(row.1)
-            .fetch_optional(&st.db)
-            .await?;
+    let inbox_name: Option<String> = sqlx::query_scalar("SELECT name FROM inboxes WHERE id::bigint = $1")
+        .bind(row.1)
+        .fetch_optional(&st.db)
+        .await?;
 
     Ok(Json(json!({
         "id": row.0,
@@ -583,18 +537,14 @@ async fn inbox_limits_destroy(
     user: CurrentUser,
     Path((account_id, policy_id, limit_id)): Path<(i64, i64, i64)>,
 ) -> ApiResult<StatusCode> {
-    require_account(&st.db, &user, account_id)
-        .await?
-        .require_admin()?;
+    require_account(&st.db, &user, account_id).await?.require_admin()?;
     load_policy(&st.db, account_id, policy_id).await?;
-    let n = sqlx::query(
-        "DELETE FROM inbox_capacity_limits WHERE id = $1 AND agent_capacity_policy_id = $2",
-    )
-    .bind(limit_id)
-    .bind(policy_id)
-    .execute(&st.db)
-    .await?
-    .rows_affected();
+    let n = sqlx::query("DELETE FROM inbox_capacity_limits WHERE id = $1 AND agent_capacity_policy_id = $2")
+        .bind(limit_id)
+        .bind(policy_id)
+        .execute(&st.db)
+        .await?
+        .rows_affected();
     if n == 0 {
         return Err(ApiError::not_found());
     }
