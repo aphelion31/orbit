@@ -22,7 +22,7 @@ Git & PR process docs live in [`github/`](github/):
 
 - **Account isolation in Pulsar:** every account route enforces `require_account` and filters by `account_id`.
 - **Workspace/project isolation in Saturn:** every route enforces `require_workspace` / `require_project` and `deleted_at IS NULL`.
-- **SuperAdmin & non-impersonation on internal Tools:** `/tools/polaris/` UI/management, `/tools/relay/` dashboard and `/tools/klyro/` UI require `is_superadmin && !impersonating`; public Polaris LLM routes (`/v1/*`, `/api/v1/*`) stream directly without injecting an admin JWT.
+- **Per-tool grant & non-impersonation on internal Tools:** `/tools/veyra/` SSO, `/tools/polaris/` UI/management, `/tools/relay/` dashboard and `/tools/klyro/` UI require `acc.tools.<tool> && !impersonating` (SuperAdmin gets every tool; other users only the tools granted in `/master/#access`, stored as `can_{veyra,polaris,relay,klyro}` in `orbit_user_app_access`); public Polaris LLM routes (`/v1/*`, `/api/v1/*`) stream directly without injecting an admin JWT.
 - **Public telemetry exemptions for Venus:** `/apps/venus/api/{send,batch,record,config,heartbeat}` (and `/venus/api/*` aliases) bypass browser session checks so tracked sites can report analytics, CWV, errors, and heatmaps.
 - **Saturn CDN cache-bust namespace:** Saturn web bundle assets stay under `/apps/saturn/assets/` with bumped hashed manifests (`manifest-*.js`) because `/assets/*` carries 1-year immutable Cloudflare/Nginx caching.
 - **Bound SQL parameters everywhere:** always `.bind(...)`, never format request input into SQL.

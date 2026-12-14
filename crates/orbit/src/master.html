@@ -2184,7 +2184,7 @@
         <p class="eyebrow">KAVORA · Independent Technology Ecosystem</p>
         <h2 class="masthead-title">Build tools. Connect possibilities.</h2>
         <p class="masthead-desc">
-          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi SuperAdmin Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), short link &amp; QR (Klyro), serta relay webhook pembayaran (Relay).
+          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), short link &amp; QR (Klyro), serta relay webhook pembayaran (Relay).
         </p>
       </div>
       <div class="ephemeris" role="region" aria-label="Diagram ekosistem modular KAVORA">
@@ -2460,7 +2460,7 @@
         <div>
           <h3 class="sec-title" style="margin:0;">Access Control &amp; Multi-User Orbit</h3>
           <p class="masthead-desc" style="margin:4px 0 0;">
-            Buat user SSO terpusat, atur izin per aplikasi (Pulsar, Saturn, Mercury, Venus), isolasi mailbox Mercury, atau impersonate sebagai user.
+            Buat user SSO terpusat, atur izin per aplikasi (Pulsar, Saturn, Mercury, Venus) dan per tool (Veyra, Polaris, Relay, Klyro), isolasi mailbox Mercury, atau impersonate sebagai user.
           </p>
         </div>
         <button id="ac-create-btn" class="ctrl-btn primary" type="button">+ Buat User</button>
@@ -2475,12 +2475,13 @@
               <th>User</th>
               <th>Role</th>
               <th>Izin Aplikasi</th>
+              <th>Izin Tools</th>
               <th>Tenant &amp; Isolasi</th>
               <th style="width:56px;text-align:right;">Aksi</th>
             </tr>
           </thead>
           <tbody id="ac-users-body">
-            <tr><td colspan="5" style="padding:18px;color:var(--muted);">Memuat daftar user...</td></tr>
+            <tr><td colspan="6" style="padding:18px;color:var(--muted);">Memuat daftar user...</td></tr>
           </tbody>
         </table>
       </div>
@@ -2593,6 +2594,13 @@
             <label class="ac-check-item"><input id="ac-f-saturn" type="checkbox" /> <span>Saturn (Project)</span></label>
             <label class="ac-check-item"><input id="ac-f-mercury" type="checkbox" /> <span>Mercury (Email)</span></label>
             <label class="ac-check-item"><input id="ac-f-venus" type="checkbox" /> <span>Venus (Analytics)</span></label>
+          </div>
+          <div class="ac-field-label" style="margin:12px 0 6px;">Izin Per Tool (akses penuh dashboard tool)</div>
+          <div class="ac-check-grid">
+            <label class="ac-check-item"><input id="ac-f-tool-veyra" type="checkbox" /> <span>Veyra (IP Intel)</span></label>
+            <label class="ac-check-item"><input id="ac-f-tool-polaris" type="checkbox" /> <span>Polaris (LLM Router)</span></label>
+            <label class="ac-check-item"><input id="ac-f-tool-relay" type="checkbox" /> <span>Relay (Payment Webhook)</span></label>
+            <label class="ac-check-item"><input id="ac-f-tool-klyro" type="checkbox" /> <span>Klyro (Short Link)</span></label>
           </div>
 
           <div id="ac-pulsar-box" class="ac-subbox" hidden>
@@ -3045,6 +3053,9 @@
       var acFSaturn = document.getElementById("ac-f-saturn");
       var acFMercury = document.getElementById("ac-f-mercury");
       var acFVenus = document.getElementById("ac-f-venus");
+      var TOOL_KEYS = ["veyra", "polaris", "relay", "klyro"];
+      var acFTools = {};
+      TOOL_KEYS.forEach(function (k) { acFTools[k] = document.getElementById("ac-f-tool-" + k); });
       var acPulsarBox = document.getElementById("ac-pulsar-box");
       var acPulsarMode = document.getElementById("ac-f-pulsar-mode");
       var acPulsarNewWrap = document.getElementById("ac-pulsar-new-wrap");
@@ -3387,7 +3398,8 @@
 
       function switchTab(name) {
         var isSa = Boolean(currentMe && currentMe.is_superadmin);
-        var next = (name === "tools" || name === "access" || name === "logs") && isSa ? name : "apps";
+        var hasTools = Boolean(currentMe && currentMe.tools);
+        var next = ((name === "access" || name === "logs") && isSa) || (name === "tools" && hasTools) ? name : "apps";
         if (tabAppsBtn) tabAppsBtn.classList.toggle("is-active", next === "apps");
         if (tabToolsBtn) tabToolsBtn.classList.toggle("is-active", next === "tools");
         if (tabAccessBtn) tabAccessBtn.classList.toggle("is-active", next === "access");
@@ -3492,9 +3504,24 @@
         }
       }
 
+      function applyToolVisibility(me) {
+        var tools = (me && me.tools) || {};
+        var visibleCount = 0;
+        TOOL_KEYS.forEach(function (key) {
+          var allowed = Boolean(tools[key]);
+          if (allowed) visibleCount += 1;
+          document.querySelectorAll('.app-col[data-tool="' + key + '"], [data-kav-tool="' + key + '"], [data-kav-legend="' + key + '"], [data-kav-packet="' + key + '"]').forEach(function (node) {
+            node.style.display = allowed ? "" : "none";
+          });
+        });
+        var meta = document.getElementById("tools-count-meta");
+        if (meta) meta.textContent = visibleCount + " tools · " + (me && me.is_superadmin ? "SuperAdmin" : "akses Anda");
+        return visibleCount > 0;
+      }
+
       function syncModalSubboxes() {
         var sa = Boolean(acFSa && acFSa.checked);
-        [acFPulsar, acFSaturn, acFMercury, acFVenus].forEach(function (cb) {
+        [acFPulsar, acFSaturn, acFMercury, acFVenus].concat(TOOL_KEYS.map(function (k) { return acFTools[k]; })).forEach(function (cb) {
           if (!cb) return;
           if (sa) cb.checked = true;
           cb.disabled = sa;
@@ -3610,6 +3637,9 @@
         if (acFSaturn) acFSaturn.checked = user ? Boolean(user.apps && user.apps.saturn) : false;
         if (acFMercury) acFMercury.checked = user ? Boolean(user.apps && user.apps.mercury) : true;
         if (acFVenus) acFVenus.checked = user ? Boolean(user.apps && user.apps.venus) : false;
+        TOOL_KEYS.forEach(function (k) {
+          if (acFTools[k]) acFTools[k].checked = Boolean(user && user.tools && user.tools[k]);
+        });
         if (acPulsarMode) acPulsarMode.value = "none";
         if (acPulsarAcctName) acPulsarAcctName.value = "";
         if (acSaturnWs) acSaturnWs.value = "";
@@ -3749,6 +3779,37 @@
           .catch(function (err) {
             btn.disabled = false;
             if (acStatusEl) acStatusEl.textContent = err.message || "Gagal memperbarui izin";
+          });
+      }
+
+      function toolGrantsOf(u) {
+        var out = {};
+        TOOL_KEYS.forEach(function (k) { out[k] = Boolean(u.tools && u.tools[k]); });
+        return out;
+      }
+
+      function toggleToolAccess(u, toolKey, btn) {
+        if (u.is_superadmin) return;
+        btn.disabled = true;
+        var nextTools = toolGrantsOf(u);
+        nextTools[toolKey] = !nextTools[toolKey];
+        fetch("/api/v1/orbit/admin/users/" + u.id, {
+          method: "PATCH",
+          credentials: "include",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ tools: nextTools })
+        })
+          .then(function (r) {
+            if (!r.ok) return r.json().then(function (e) { throw new Error((e && e.error) || "Gagal memperbarui izin tool"); });
+            return r.json();
+          })
+          .then(function () {
+            if (acStatusEl) acStatusEl.textContent = "Izin tool " + toolKey + " untuk " + u.email + " diperbarui.";
+            loadAdminData();
+          })
+          .catch(function (err) {
+            btn.disabled = false;
+            if (acStatusEl) acStatusEl.textContent = err.message || "Gagal memperbarui izin tool";
           });
       }
 
@@ -3907,7 +3968,7 @@
         if (!adminUsers.length) {
           var trEmpty = document.createElement("tr");
           var tdEmpty = document.createElement("td");
-          tdEmpty.colSpan = 5;
+          tdEmpty.colSpan = 6;
           tdEmpty.textContent = "Belum ada user.";
           trEmpty.appendChild(tdEmpty);
           acUsersBody.appendChild(trEmpty);
@@ -3959,6 +4020,20 @@
           });
           tdApps.appendChild(pills);
           tr.appendChild(tdApps);
+
+          var tdTools = document.createElement("td");
+          var toolPills = el("div", "ac-pills");
+          [["veyra", "Veyra"], ["polaris", "Polaris"], ["relay", "Relay"], ["klyro", "Klyro"]].forEach(function (pair) {
+            var key = pair[0], label = pair[1];
+            var isOn = Boolean(u.tools && u.tools[key]);
+            var tBtn = el("button", "ac-toggle" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);
+            tBtn.type = "button";
+            tBtn.disabled = Boolean(u.is_superadmin);
+            tBtn.addEventListener("click", function () { toggleToolAccess(u, key, tBtn); });
+            toolPills.appendChild(tBtn);
+          });
+          tdTools.appendChild(toolPills);
+          tr.appendChild(tdTools);
 
           var tdInfo = document.createElement("td");
           var metaWrap = el("div", "ac-meta-list");
@@ -4025,6 +4100,10 @@
               mercury: sa || Boolean(acFMercury && acFMercury.checked),
               venus: sa || Boolean(acFVenus && acFVenus.checked)
             },
+            tools: TOOL_KEYS.reduce(function (acc, k) {
+              acc[k] = sa || Boolean(acFTools[k] && acFTools[k].checked);
+              return acc;
+            }, {}),
             venus_role: acVenusRole ? acVenusRole.value : "user",
             pulsar_mode: acPulsarMode ? acPulsarMode.value : "none",
             pulsar_account_name: acPulsarAcctName ? acPulsarAcctName.value.trim() : "",
@@ -4099,7 +4178,8 @@
             applyVersions(me.versions);
 
             var isSa = Boolean(me.is_superadmin);
-            if (tabToolsBtn) tabToolsBtn.hidden = !isSa;
+            var hasTools = applyToolVisibility(me);
+            if (tabToolsBtn) tabToolsBtn.hidden = !hasTools;
             if (tabAccessBtn) tabAccessBtn.hidden = !isSa;
             if (tabLogsBtn) tabLogsBtn.hidden = !isSa;
             if (appsDbControls) appsDbControls.hidden = !isSa;
@@ -4116,6 +4196,8 @@
               else if (window.location.hash === "#tools") switchTab("tools");
               else if (window.location.hash === "#logs") switchTab("logs");
               else switchTab("apps");
+            } else if (hasTools && window.location.hash === "#tools") {
+              switchTab("tools");
             } else {
               switchTab("apps");
             }

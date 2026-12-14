@@ -24,6 +24,29 @@ pub struct AppGrants {
     pub venus: bool,
 }
 
+/// Per-tool grants for `/tools/*`. SuperAdmins always get every tool.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct ToolGrants {
+    pub veyra: bool,
+    pub polaris: bool,
+    pub relay: bool,
+    pub klyro: bool,
+}
+
+impl ToolGrants {
+    pub const ALL: Self = Self {
+        veyra: true,
+        polaris: true,
+        relay: true,
+        klyro: true,
+    };
+
+    pub fn any(&self) -> bool {
+        self.veyra || self.polaris || self.relay || self.klyro
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct AppAccess {
     pub pulsar: bool,
@@ -32,6 +55,7 @@ pub struct AppAccess {
     pub venus: bool,
     pub venus_role: String,
     pub is_superadmin: bool,
+    pub tools: ToolGrants,
 }
 
 impl AppAccess {
@@ -102,6 +126,17 @@ pub async fn ensure_schema(pulsar_db: &PgPool) -> anyhow::Result<()> {
     .execute(pulsar_db)
     .await?;
 
+    // Additive: tool grants arrived after the table, so older databases gain the columns here.
+    sqlx::query(
+        "ALTER TABLE orbit_user_app_access
+            ADD COLUMN IF NOT EXISTS can_veyra BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS can_polaris BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS can_relay BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS can_klyro BOOLEAN NOT NULL DEFAULT FALSE",
+    )
+    .execute(pulsar_db)
+    .await?;
+
     sqlx::query(
         "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by)
          SELECT id, TRUE, TRUE, TRUE, TRUE, 'admin', 'system'
@@ -125,17 +160,22 @@ pub fn clamp_venus_role(raw: &str, is_superadmin: bool) -> &'static str {
     }
 }
 
+fn no_access() -> AppAccess {
+    AppAccess {
+        pulsar: false,
+        saturn: false,
+        mercury: false,
+        venus: false,
+        venus_role: venus::auth::ROLE_USER.to_string(),
+        is_superadmin: false,
+        tools: ToolGrants::default(),
+    }
+}
+
 pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
     let norm = email.trim().to_ascii_lowercase();
     if norm.is_empty() {
-        return AppAccess {
-            pulsar: false,
-            saturn: false,
-            mercury: false,
-            venus: false,
-            venus_role: venus::auth::ROLE_USER.to_string(),
-            is_superadmin: false,
-        };
+        return no_access();
     }
 
     type Row = (
@@ -146,6 +186,10 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
         Option<bool>,
         Option<String>,
         bool,
+        Option<bool>,
+        Option<bool>,
+        Option<bool>,
+        Option<bool>,
     );
 
     let row: Option<Row> = sqlx::query_as(
@@ -155,7 +199,11 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
                 a.can_mercury,
                 a.can_venus,
                 a.venus_role,
-                EXISTS(SELECT 1 FROM account_users au WHERE au.user_id = u.id) AS has_au
+                EXISTS(SELECT 1 FROM account_users au WHERE au.user_id = u.id) AS has_au,
+                a.can_veyra,
+                a.can_polaris,
+                a.can_relay,
+                a.can_klyro
          FROM users u
          LEFT JOIN orbit_user_app_access a ON a.user_id = u.id
          WHERE lower(u.email) = $1 AND u.provider = 'email'
@@ -168,15 +216,8 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
     .ok()
     .flatten();
 
-    let Some((user_type, p, s, m, v, vr, has_au)) = row else {
-        return AppAccess {
-            pulsar: false,
-            saturn: false,
-            mercury: false,
-            venus: false,
-            venus_role: venus::auth::ROLE_USER.to_string(),
-            is_superadmin: false,
-        };
+    let Some((user_type, p, s, m, v, vr, has_au, tv, tp, tr, tk)) = row else {
+        return no_access();
     };
 
     if user_type.as_deref() == Some("SuperAdmin") {
@@ -187,8 +228,16 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
             venus: true,
             venus_role: venus::auth::ROLE_ADMIN.to_string(),
             is_superadmin: true,
+            tools: ToolGrants::ALL,
         };
     }
+
+    let tools = ToolGrants {
+        veyra: tv.unwrap_or(false),
+        polaris: tp.unwrap_or(false),
+        relay: tr.unwrap_or(false),
+        klyro: tk.unwrap_or(false),
+    };
 
     if let (Some(cp), Some(cs), Some(cm), Some(cv)) = (p, s, m, v) {
         return AppAccess {
@@ -198,17 +247,14 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
             venus: cv,
             venus_role: clamp_venus_role(vr.as_deref().unwrap_or(venus::auth::ROLE_USER), false).to_string(),
             is_superadmin: false,
+            tools,
         };
     }
 
     // Legacy user without explicit Orbit ACL row: allow only Pulsar if already linked to a Pulsar account.
     AppAccess {
         pulsar: has_au,
-        saturn: false,
-        mercury: false,
-        venus: false,
-        venus_role: venus::auth::ROLE_USER.to_string(),
-        is_superadmin: false,
+        ..no_access()
     }
 }
 
@@ -649,6 +695,7 @@ async fn user_detail_json(st: &OrbitState, id: i64) -> Result<Value, pulsar::com
         "confirmed": confirmed,
         "approval_status": approval_status,
         "apps": access.grants(),
+        "tools": access.tools,
         "venus_role": access.venus_role,
         "pulsar_accounts": pulsar_accts.into_iter().map(|(aid, aname, role)| json!({
             "id": aid,
@@ -707,6 +754,8 @@ struct CreateUserRequest {
     #[serde(default)]
     is_superadmin: bool,
     apps: AppsInput,
+    #[serde(default)]
+    tools: ToolGrants,
     #[serde(default)]
     venus_role: Option<String>,
     #[serde(default)]
@@ -845,6 +894,11 @@ async fn create_user(
     let can_s = body.is_superadmin || body.apps.saturn;
     let can_m = body.is_superadmin || body.apps.mercury;
     let can_v = body.is_superadmin || body.apps.venus;
+    let tools = if body.is_superadmin {
+        ToolGrants::ALL
+    } else {
+        body.tools
+    };
     let venus_role = clamp_venus_role(
         body.venus_role.as_deref().unwrap_or(venus::auth::ROLE_USER),
         body.is_superadmin,
@@ -874,8 +928,9 @@ async fn create_user(
     .await?;
 
     sqlx::query(
-        "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())",
+        "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by,
+                                            can_veyra, can_polaris, can_relay, can_klyro, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
     )
     .bind(id)
     .bind(can_p)
@@ -884,6 +939,10 @@ async fn create_user(
     .bind(can_v)
     .bind(venus_role)
     .bind(&actor.email)
+    .bind(tools.veyra)
+    .bind(tools.polaris)
+    .bind(tools.relay)
+    .bind(tools.klyro)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -928,6 +987,8 @@ struct UpdateUserRequest {
     is_superadmin: Option<bool>,
     #[serde(default)]
     apps: Option<AppsInput>,
+    #[serde(default)]
+    tools: Option<ToolGrants>,
     #[serde(default)]
     venus_role: Option<String>,
     #[serde(default)]
@@ -1011,17 +1072,32 @@ async fn update_user(
     let can_s = new_is_sa || body.apps.as_ref().map_or(cur_access.saturn, |a| a.saturn);
     let can_m = new_is_sa || body.apps.as_ref().map_or(cur_access.mercury, |a| a.mercury);
     let can_v = new_is_sa || body.apps.as_ref().map_or(cur_access.venus, |a| a.venus);
+    // resolve_access reports every tool for a SuperAdmin, so a demotion without `tools` must not keep them.
+    let tools = if new_is_sa {
+        ToolGrants::ALL
+    } else if let Some(t) = body.tools {
+        t
+    } else if cur_is_sa {
+        ToolGrants::default()
+    } else {
+        cur_access.tools
+    };
     let vr = clamp_venus_role(body.venus_role.as_deref().unwrap_or(&cur_access.venus_role), new_is_sa);
 
     sqlx::query(
-        "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, now(), now())
+        "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by,
+                                            can_veyra, can_polaris, can_relay, can_klyro, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
          ON CONFLICT (user_id) DO UPDATE SET
            can_pulsar = EXCLUDED.can_pulsar,
            can_saturn = EXCLUDED.can_saturn,
            can_mercury = EXCLUDED.can_mercury,
            can_venus = EXCLUDED.can_venus,
            venus_role = EXCLUDED.venus_role,
+           can_veyra = EXCLUDED.can_veyra,
+           can_polaris = EXCLUDED.can_polaris,
+           can_relay = EXCLUDED.can_relay,
+           can_klyro = EXCLUDED.can_klyro,
            updated_by = EXCLUDED.updated_by,
            updated_at = now()",
     )
@@ -1032,6 +1108,10 @@ async fn update_user(
     .bind(can_v)
     .bind(vr)
     .bind(&actor.email)
+    .bind(tools.veyra)
+    .bind(tools.polaris)
+    .bind(tools.relay)
+    .bind(tools.klyro)
     .execute(&st.pulsar.db)
     .await?;
 
@@ -1337,6 +1417,21 @@ mod tests {
         };
         let expired_tok = sign_impersonation_token(secret, &expired).expect("sign expired");
         assert!(verify_impersonation_token(secret, &expired_tok).is_none());
+    }
+
+    #[test]
+    fn tool_grants_default_missing_keys_to_false() {
+        let partial: ToolGrants = serde_json::from_str(r#"{"polaris":true}"#).expect("parse");
+        assert_eq!(
+            partial,
+            ToolGrants {
+                polaris: true,
+                ..ToolGrants::default()
+            }
+        );
+        assert!(partial.any());
+        assert!(!ToolGrants::default().any());
+        assert!(ToolGrants::ALL.veyra && ToolGrants::ALL.relay && ToolGrants::ALL.klyro);
     }
 
     #[test]
