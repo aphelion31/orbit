@@ -2483,6 +2483,7 @@ dependencies = [
  "orbit-tool-klyro",
  "orbit-tool-polaris",
  "orbit-tool-relay",
+ "orbit-tool-strata",
  "orbit-tool-veyra",
  "pulsar",
  "saturn",
@@ -2551,6 +2552,17 @@ dependencies = [
  "axum",
  "reqwest",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "orbit-tool-strata"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "reqwest",
  "tokio",
 ]
 
