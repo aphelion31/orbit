@@ -5,7 +5,7 @@
 //! lane here. The forwarder strips the mount prefix, swaps the browser session for Strata's basic
 //! auth credentials, and streams both bodies so large uploads and long RC calls are not buffered.
 //!
-//! Strata's SPA uses root-relative URLs, so no response body is rewritten.
+//! Strata's SPA uses relative asset URLs and a hash router, so no response body is rewritten.
 
 use std::{sync::Arc, time::Duration};
 

@@ -215,7 +215,7 @@ async fn require_orbit_auth(
     }
 
     if path == "/tools/strata" || path.starts_with("/tools/strata/") {
-        // Strata has no public lane: every request, including its RC API, needs a SuperAdmin session.
+        // Strata has no public lane: every request, including its RC API, needs the Strata tool grant.
         let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
             return login_redirect(&full_next);
         };
