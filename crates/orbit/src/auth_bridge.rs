@@ -223,6 +223,17 @@ async fn me(
                 }),
             );
         }
+        if acc.tools.strata {
+            granted.insert(
+                "strata".into(),
+                json!({
+                    "enabled": true,
+                    "configured": st.strata.is_configured(),
+                    "path": "/tools/strata/",
+                    "version": orbit_tool_strata::VERSION,
+                }),
+            );
+        }
         if acc.tools.klyro {
             granted.insert(
                 "klyro".into(),
@@ -258,6 +269,7 @@ async fn me(
             "polaris": polaris_version,
             "klyro": orbit_tool_klyro::VERSION,
             "relay": orbit_tool_relay::VERSION,
+            "strata": orbit_tool_strata::VERSION,
         },
         "tools": tools,
     }))
