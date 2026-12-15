@@ -31,6 +31,10 @@ max_load=${ORBIT_BUILD_MAX_LOAD:-8}
 
 cd "$(cd "$(dirname "$0")/.." && pwd)"
 git rev-parse --verify --quiet "$tag^{commit}" >/dev/null || { echo "unknown git ref $tag" >&2; exit 2; }
+# nginx serves the hashed web bundles itself: retagging it after a web change leaves HTML pointing at missing assets.
+if git rev-parse --verify --quiet "v$prev^{commit}" >/dev/null && ! git diff --quiet "v$prev" "$tag" -- web docker/nginx; then
+  echo "web/ or docker/nginx changed since v$prev: run a full docker compose build instead. Nothing was changed." >&2; exit 2
+fi
 run() { ssh -o ControlMaster=no -o ControlPath=none -o BatchMode=yes "$host" "$@"; }
 
 # The VPS serves production: refuse before shipping anything when it is short on memory or busy.
