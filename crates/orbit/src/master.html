@@ -66,6 +66,7 @@
       --venus: #C89228;
       --veyra: #4A3B8F;
       --relay: #65701F;
+      --strata: #5B4636;
       --polaris: #DC4E62;
       --klyro: #D93860;
     }
@@ -102,6 +103,7 @@
       --veyra: #A494F9;
       --polaris: #F06478;
       --klyro: #F46B8B;
+      --strata: #C29A78;
     }
 
     *, *::before, *::after {
@@ -682,6 +684,7 @@
     .app-cell.is-venus { --app-color: var(--venus); }
     .app-cell.is-veyra { --app-color: var(--veyra); }
     .app-cell.is-relay { --app-color: var(--relay); }
+    .app-cell.is-strata { --app-color: var(--strata); }
     .app-cell.is-polaris { --app-color: var(--polaris); }
     .app-cell.is-klyro { --app-color: var(--klyro); }
 
@@ -2184,7 +2187,7 @@
         <p class="eyebrow">KAVORA · Independent Technology Ecosystem</p>
         <h2 class="masthead-title">Build tools. Connect possibilities.</h2>
         <p class="masthead-desc">
-          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), short link &amp; QR (Klyro), serta relay webhook pembayaran (Relay).
+          Ekosistem tools teknologi independen yang modular dan terhubung melalui sesi Orbit: inteligensi IP (Veyra), gateway LLM multi-provider (Polaris), short link &amp; QR (Klyro), serta relay webhook pembayaran (Relay), dan penjelajah berkas cloud (Strata).
         </p>
       </div>
       <div class="ephemeris" role="region" aria-label="Diagram ekosistem modular KAVORA">
@@ -2224,34 +2227,47 @@
           </g>
 
           <g data-kav-legend="polaris">
-            <polyline class="eph-guide" fill="none" points="209,60 274,60" />
-            <rect x="207" y="58" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--polaris)" stroke-width="1.3" />
+            <polyline class="eph-guide" fill="none" points="209,51 274,51" />
+            <rect x="207" y="49" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--polaris)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/polaris/" aria-label="Buka Polaris">
-              <g transform="translate(290, 60)">
+              <g transform="translate(290, 51)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--polaris)" stroke-width="1.2" />
                 <image href="/api/v1/orbit/tools/polaris-mark.svg?v=2" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
               </g>
-              <text class="eph-label" x="306" y="58">Polaris</text>
-              <text class="eph-path" x="306" y="69">/tools/polaris/</text>
+              <text class="eph-label" x="306" y="49">Polaris</text>
+              <text class="eph-path" x="306" y="60">/tools/polaris/</text>
+            </a>
+          </g>
+
+          <g data-kav-legend="strata">
+            <polyline class="eph-guide" fill="none" points="209,78 274,78" />
+            <rect x="207" y="76" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--strata)" stroke-width="1.3" />
+            <a class="eph-link kav-link" href="/tools/strata/" aria-label="Buka Strata">
+              <g transform="translate(290, 78)">
+                <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--strata)" stroke-width="1.2" />
+                <image href="/api/v1/orbit/tools/strata-mark.svg?v=1" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
+              </g>
+              <text class="eph-label" x="306" y="76">Strata</text>
+              <text class="eph-path" x="306" y="87">/tools/strata/</text>
             </a>
           </g>
 
           <g data-kav-legend="relay">
-            <polyline class="eph-guide" fill="none" points="238,96 274,96" />
-            <rect x="236" y="94" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--relay)" stroke-width="1.3" />
+            <polyline class="eph-guide" fill="none" points="238,105 274,105" />
+            <rect x="236" y="103" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--relay)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/relay/" aria-label="Buka Relay">
-              <g transform="translate(290, 96)">
+              <g transform="translate(290, 105)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--relay)" stroke-width="1.2" />
                 <image href="/api/v1/orbit/tools/relay-mark.svg?v=2" x="-6.5" y="-6.5" width="13" height="13" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-legend)" />
               </g>
-              <text class="eph-label" x="306" y="94">Relay</text>
-              <text class="eph-path" x="306" y="105">/tools/relay/</text>
+              <text class="eph-label" x="306" y="103">Relay</text>
+              <text class="eph-path" x="306" y="114">/tools/relay/</text>
             </a>
           </g>
 
           <g data-kav-legend="klyro">
-            <polyline class="eph-guide" fill="none" points="238,120 254,120 254,132 274,132" />
-            <rect x="236" y="118" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--klyro)" stroke-width="1.3" />
+            <polyline class="eph-guide" fill="none" points="238,132 274,132" />
+            <rect x="236" y="130" width="4" height="4" rx="1" fill="var(--bg)" stroke="var(--klyro)" stroke-width="1.3" />
             <a class="eph-link kav-link" href="/tools/klyro/" aria-label="Buka Klyro">
               <g transform="translate(290, 132)">
                 <rect class="kav-legend-chip" x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--klyro)" stroke-width="1.2" />
@@ -2267,6 +2283,7 @@
           <rect class="kav-packet" data-kav-packet="polaris" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--polaris)" opacity="0.72" />
           <rect class="kav-packet" data-kav-packet="klyro" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--klyro)" opacity="0.72" />
           <rect class="kav-packet" data-kav-packet="relay" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--relay)" opacity="0.72" />
+          <rect class="kav-packet" data-kav-packet="strata" x="-2" y="-2" width="4" height="4" rx="1" fill="var(--strata)" opacity="0.72" />
 
           <!-- Animated modular tool chips -->
           <g class="kav-chip" data-kav-tool="veyra" transform="translate(154.00, 60.00)">
@@ -2283,6 +2300,12 @@
             <rect x="-10.5" y="-10.5" width="21" height="21" rx="6" fill="var(--klyro)" opacity="0.18" />
             <rect x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--klyro)" stroke-width="1.2" />
             <image href="/api/v1/orbit/tools/klyro-mark.svg" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-node)" />
+          </g>
+          <!-- Strata shares the middle track with Polaris, half a lap apart. -->
+          <g class="kav-chip" data-kav-tool="strata" transform="translate(55.00, 72.00)">
+            <rect x="-10.5" y="-10.5" width="21" height="21" rx="6" fill="var(--strata)" opacity="0.18" />
+            <rect x="-8.5" y="-8.5" width="17" height="17" rx="4.5" fill="var(--surface)" stroke="var(--strata)" stroke-width="1.2" />
+            <image href="/api/v1/orbit/tools/strata-mark.svg?v=1" x="-7" y="-7" width="14" height="14" preserveAspectRatio="xMidYMid slice" clip-path="url(#kav-clip-node)" />
           </g>
           <!-- Relay shares the outer track with Klyro, half a lap apart. -->
           <g class="kav-chip" data-kav-tool="relay" transform="translate(66.00, 30.00)">
@@ -2415,6 +2438,35 @@
           </div>
         </div>
 
+        <div class="app-col" data-tool="strata">
+          <a class="app-cell is-strata" href="/tools/strata/">
+            <div>
+              <div class="app-head">
+                <div class="app-ident">
+                  <img class="app-mark" src="/api/v1/orbit/tools/strata-mark.svg?v=1" alt="Strata" />
+                  <div>
+                    <div class="app-name-row">
+                      <h4 class="app-name">Strata</h4>
+                      <span class="ver-pill" data-ver="strata">v...</span>
+                    </div>
+                    <div class="app-role">Cloud Storage</div>
+                  </div>
+                </div>
+                <svg class="icon app-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </div>
+              <p class="app-desc">
+                Jelajahi dan unggah berkas ke penyimpanan cloud lewat rclone
+              </p>
+            </div>
+            <div class="app-foot">
+              <span class="app-mount"><span class="app-dot"></span>/tools/strata/</span>
+              <span class="app-open">Buka</span>
+            </div>
+          </a>
+        </div>
         <div class="app-col" data-tool="klyro">
           <a class="app-cell is-klyro" href="/tools/klyro/">
             <div>
@@ -2460,7 +2512,7 @@
         <div>
           <h3 class="sec-title" style="margin:0;">Access Control &amp; Multi-User Orbit</h3>
           <p class="masthead-desc" style="margin:4px 0 0;">
-            Buat user SSO terpusat, atur izin per aplikasi (Pulsar, Saturn, Mercury, Venus) dan per tool (Veyra, Polaris, Relay, Klyro), isolasi mailbox Mercury, atau impersonate sebagai user.
+            Buat user SSO terpusat, atur izin per aplikasi (Pulsar, Saturn, Mercury, Venus) dan per tool (Veyra, Polaris, Relay, Strata, Klyro), isolasi mailbox Mercury, atau impersonate sebagai user.
           </p>
         </div>
         <button id="ac-create-btn" class="ctrl-btn primary" type="button">+ Buat User</button>
@@ -2600,6 +2652,7 @@
             <label class="ac-check-item"><input id="ac-f-tool-veyra" type="checkbox" /> <span>Veyra (IP Intel)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-polaris" type="checkbox" /> <span>Polaris (LLM Router)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-relay" type="checkbox" /> <span>Relay (Payment Webhook)</span></label>
+            <label class="ac-check-item"><input id="ac-f-tool-strata" type="checkbox" /> <span>Strata (Cloud Storage)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-klyro" type="checkbox" /> <span>Klyro (Short Link)</span></label>
           </div>
 
@@ -3053,7 +3106,7 @@
       var acFSaturn = document.getElementById("ac-f-saturn");
       var acFMercury = document.getElementById("ac-f-mercury");
       var acFVenus = document.getElementById("ac-f-venus");
-      var TOOL_KEYS = ["veyra", "polaris", "relay", "klyro"];
+      var TOOL_KEYS = ["veyra", "polaris", "relay", "strata", "klyro"];
       var acFTools = {};
       TOOL_KEYS.forEach(function (k) { acFTools[k] = document.getElementById("ac-f-tool-" + k); });
       var acPulsarBox = document.getElementById("ac-pulsar-box");
@@ -4023,7 +4076,7 @@
 
           var tdTools = document.createElement("td");
           var toolPills = el("div", "ac-pills");
-          [["veyra", "Veyra"], ["polaris", "Polaris"], ["relay", "Relay"], ["klyro", "Klyro"]].forEach(function (pair) {
+          [["veyra", "Veyra"], ["polaris", "Polaris"], ["relay", "Relay"], ["strata", "Strata"], ["klyro", "Klyro"]].forEach(function (pair) {
             var key = pair[0], label = pair[1];
             var isOn = Boolean(u.tools && u.tools[key]);
             var tBtn = el("button", "ac-toggle" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);
@@ -4229,6 +4282,12 @@
           el: kavSvg ? kavSvg.querySelector('.kav-chip[data-kav-tool="klyro"]') : null,
           pkt: kavSvg ? kavSvg.querySelector('.kav-packet[data-kav-packet="klyro"]') : null,
           w: 212, h: 108, r: 15, dur: 24000, offset: 15800, dir: 1, pktLag: 0.25
+        },
+        {
+          // Same track as Polaris, half a lap ahead of it.
+          el: kavSvg ? kavSvg.querySelector('.kav-chip[data-kav-tool="strata"]') : null,
+          pkt: kavSvg ? kavSvg.querySelector('.kav-packet[data-kav-packet="strata"]') : null,
+          w: 154, h: 78, r: 12, dur: 17000, offset: 11600, dir: -1, pktLag: 0.25
         },
         {
           // Same track as Klyro, half a lap behind. Packets trail by a quarter lap so they never sit on the other chip.

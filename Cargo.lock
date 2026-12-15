@@ -2474,7 +2474,7 @@ checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
 
 [[package]]
 name = "orbit"
-version = "2.19.0"
+version = "2.20.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -2483,6 +2483,7 @@ dependencies = [
  "orbit-tool-klyro",
  "orbit-tool-polaris",
  "orbit-tool-relay",
+ "orbit-tool-strata",
  "orbit-tool-veyra",
  "pulsar",
  "saturn",
@@ -2551,6 +2552,17 @@ dependencies = [
  "axum",
  "reqwest",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "orbit-tool-strata"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures-util",
+ "reqwest",
  "tokio",
 ]
 
