@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
+  <!-- Purpose: Small Strata mark for the Orbit hub card: the engraved logo without its texture.
+       Caller: crates/orbit/src/access.rs (include_str!, served at /tools/strata-mark.svg), master.html.
+       Dependencies: None.
+       Main functions: Static SVG, umber #5B4636 field, ivory planet cut by three wavy strata bands.
+       Side effects: None. -->
+  <defs>       Dependencies: None.</defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="#5B4636"/>
+    <circle cx="512" cy="512" r="300" fill="#F5EFE4" stroke="#0A0A0A" stroke-width="18"/>
+    <path d="M212 430C340 400 430 452 512 430C610 404 690 404 812 436" stroke="#0A0A0A" stroke-width="58" stroke-linecap="round"/>
+    <path d="M212 548C340 518 430 570 512 548C610 522 690 522 812 554" stroke="#0A0A0A" stroke-width="58" stroke-linecap="round"/>
+    <path d="M212 666C340 636 430 688 512 666C610 640 690 640 812 672" stroke="#0A0A0A" stroke-width="58" stroke-linecap="round"/>
+  </g>
+</svg>

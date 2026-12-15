@@ -32,6 +32,7 @@ pub struct ToolGrants {
     pub polaris: bool,
     pub relay: bool,
     pub klyro: bool,
+    pub strata: bool,
 }
 
 impl ToolGrants {
@@ -40,10 +41,11 @@ impl ToolGrants {
         polaris: true,
         relay: true,
         klyro: true,
+        strata: true,
     };
 
     pub fn any(&self) -> bool {
-        self.veyra || self.polaris || self.relay || self.klyro
+        self.veyra || self.polaris || self.relay || self.klyro || self.strata
     }
 }
 
@@ -97,6 +99,7 @@ pub fn routes() -> Router<OrbitState> {
         .route("/tools/polaris-mark.svg", get(tool_polaris_mark))
         .route("/tools/relay-mark.svg", get(tool_relay_mark))
         .route("/tools/klyro-mark.svg", get(tool_klyro_mark))
+        .route("/tools/strata-mark.svg", get(tool_strata_mark))
         .route("/admin/meta", get(admin_meta))
         .route("/admin/users", get(list_users).post(create_user))
         .route("/admin/users/{id}", patch(update_user).delete(delete_user))
@@ -132,7 +135,8 @@ pub async fn ensure_schema(pulsar_db: &PgPool) -> anyhow::Result<()> {
             ADD COLUMN IF NOT EXISTS can_veyra BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS can_polaris BOOLEAN NOT NULL DEFAULT FALSE,
             ADD COLUMN IF NOT EXISTS can_relay BOOLEAN NOT NULL DEFAULT FALSE,
-            ADD COLUMN IF NOT EXISTS can_klyro BOOLEAN NOT NULL DEFAULT FALSE",
+            ADD COLUMN IF NOT EXISTS can_klyro BOOLEAN NOT NULL DEFAULT FALSE,
+            ADD COLUMN IF NOT EXISTS can_strata BOOLEAN NOT NULL DEFAULT FALSE",
     )
     .execute(pulsar_db)
     .await?;
@@ -190,6 +194,7 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
         Option<bool>,
         Option<bool>,
         Option<bool>,
+        Option<bool>,
     );
 
     let row: Option<Row> = sqlx::query_as(
@@ -203,7 +208,8 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
                 a.can_veyra,
                 a.can_polaris,
                 a.can_relay,
-                a.can_klyro
+                a.can_klyro,
+                a.can_strata
          FROM users u
          LEFT JOIN orbit_user_app_access a ON a.user_id = u.id
          WHERE lower(u.email) = $1 AND u.provider = 'email'
@@ -216,7 +222,7 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
     .ok()
     .flatten();
 
-    let Some((user_type, p, s, m, v, vr, has_au, tv, tp, tr, tk)) = row else {
+    let Some((user_type, p, s, m, v, vr, has_au, tv, tp, tr, tk, tst)) = row else {
         return no_access();
     };
 
@@ -237,6 +243,7 @@ pub async fn resolve_access(st: &OrbitState, email: &str) -> AppAccess {
         polaris: tp.unwrap_or(false),
         relay: tr.unwrap_or(false),
         klyro: tk.unwrap_or(false),
+        strata: tst.unwrap_or(false),
     };
 
     if let (Some(cp), Some(cs), Some(cm), Some(cv)) = (p, s, m, v) {
@@ -483,6 +490,16 @@ async fn tool_relay_mark() -> impl IntoResponse {
             (header::CACHE_CONTROL, "public, max-age=2592000"),
         ],
         include_str!("../../../web/tools/relay-mark.svg"),
+    )
+}
+
+async fn tool_strata_mark() -> impl IntoResponse {
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml; charset=utf-8"),
+            (header::CACHE_CONTROL, "public, max-age=2592000"),
+        ],
+        include_str!("../../../web/tools/strata-mark.svg"),
     )
 }
 
@@ -929,8 +946,8 @@ async fn create_user(
 
     sqlx::query(
         "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by,
-                                            can_veyra, can_polaris, can_relay, can_klyro, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())",
+                                            can_veyra, can_polaris, can_relay, can_klyro, can_strata, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())",
     )
     .bind(id)
     .bind(can_p)
@@ -943,6 +960,7 @@ async fn create_user(
     .bind(tools.polaris)
     .bind(tools.relay)
     .bind(tools.klyro)
+    .bind(tools.strata)
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -1086,8 +1104,8 @@ async fn update_user(
 
     sqlx::query(
         "INSERT INTO orbit_user_app_access (user_id, can_pulsar, can_saturn, can_mercury, can_venus, venus_role, updated_by,
-                                            can_veyra, can_polaris, can_relay, can_klyro, created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, now(), now())
+                                            can_veyra, can_polaris, can_relay, can_klyro, can_strata, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, now(), now())
          ON CONFLICT (user_id) DO UPDATE SET
            can_pulsar = EXCLUDED.can_pulsar,
            can_saturn = EXCLUDED.can_saturn,
@@ -1098,6 +1116,7 @@ async fn update_user(
            can_polaris = EXCLUDED.can_polaris,
            can_relay = EXCLUDED.can_relay,
            can_klyro = EXCLUDED.can_klyro,
+           can_strata = EXCLUDED.can_strata,
            updated_by = EXCLUDED.updated_by,
            updated_at = now()",
     )
@@ -1112,6 +1131,7 @@ async fn update_user(
     .bind(tools.polaris)
     .bind(tools.relay)
     .bind(tools.klyro)
+    .bind(tools.strata)
     .execute(&st.pulsar.db)
     .await?;
 
@@ -1431,7 +1451,7 @@ mod tests {
         );
         assert!(partial.any());
         assert!(!ToolGrants::default().any());
-        assert!(ToolGrants::ALL.veyra && ToolGrants::ALL.relay && ToolGrants::ALL.klyro);
+        assert!(ToolGrants::ALL.veyra && ToolGrants::ALL.relay && ToolGrants::ALL.klyro && ToolGrants::ALL.strata);
     }
 
     #[test]
