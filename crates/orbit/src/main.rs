@@ -214,6 +214,19 @@ async fn require_orbit_auth(
         };
     }
 
+    if path == "/tools/strata" || path.starts_with("/tools/strata/") {
+        // Strata has no public lane: every request, including its RC API, needs the Strata tool grant.
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        if !acc.tools.strata || impersonating {
+            return access::forbidden_page("Strata", &user.email);
+        }
+        return no_store_private(next.run(req).await);
+    }
+
     let is_polaris_tool_ui = (path == "/tools/polaris" || path.starts_with("/tools/polaris/"))
         && !orbit_tool_polaris::is_public_llm_api_path(&path);
     if is_polaris_tool_ui {
@@ -745,6 +758,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .merge(orbit_tool_veyra::router(state.veyra.clone()))
         .merge(orbit_tool_polaris::router(state.polaris.clone()))
         .merge(orbit_tool_relay::router(state.relay.clone()))
+        .merge(orbit_tool_strata::router(state.strata.clone()))
         .merge(orbit_tool_klyro::router(state.klyro.clone()))
         .merge(mercury::router(state.mercury.clone()))
         .merge(pulsar::router(state.pulsar.clone()))
@@ -937,6 +951,7 @@ async fn main() -> anyhow::Result<()> {
         veyra: veyra_cfg,
         polaris: polaris_cfg,
         relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
+        strata: Arc::new(orbit_tool_strata::StrataConfig::from_env()),
         klyro: klyro_state,
         db_meta: db_targets.meta.clone(),
     };
@@ -1080,7 +1095,7 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
-        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,relay,klyro}}/)"
+        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,relay,strata,klyro}}/)"
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
@@ -1207,6 +1222,7 @@ mod tests {
             veyra: veyra_cfg,
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
             relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
+            strata: Arc::new(orbit_tool_strata::StrataConfig::from_env()),
             klyro: klyro_state,
             db_meta: databases::DbMeta::default(),
         }
@@ -1285,6 +1301,14 @@ mod tests {
             ),
             ("/tools/klyro/", "location: /master/auth/login?next=%2ftools%2fklyro%2f"),
             ("/tools/relay/", "location: /master/auth/login?next=%2ftools%2frelay%2f"),
+            (
+                "/tools/strata/",
+                "location: /master/auth/login?next=%2ftools%2fstrata%2f",
+            ),
+            (
+                "/tools/strata/operations/list",
+                "location: /master/auth/login?next=%2ftools%2fstrata%2foperations%2flist",
+            ),
             (
                 "/tools/relay/api/channels",
                 "location: /master/auth/login?next=%2ftools%2frelay%2fapi%2fchannels",

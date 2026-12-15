@@ -1,0 +1,14 @@
+[package]
+name = "orbit-tool-strata"
+version = "0.1.0"
+edition = "2024"
+description = "Orbit reverse-proxy for Strata: SuperAdmin-gated rclone web GUI and RC API with basic auth injection and streamed bodies"
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread"] }
