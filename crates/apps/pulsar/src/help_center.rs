@@ -1,8 +1,9 @@
 use crate::common::*;
 use axum::{
     Json, Router,
+    body::Bytes,
     extract::{Path, Query, State},
-    http::{StatusCode, header},
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::{get, post},
 };
@@ -84,6 +85,7 @@ pub fn routes() -> Router<AppState> {
 pub fn public_routes() -> Router<AppState> {
     Router::new()
         .route("/hc/{portal}", get(public_redirect))
+        .route("/hc/{portal}/unlock", post(public_portal_unlock))
         .route("/hc/{portal}/sitemap.xml", get(public_sitemap))
         .route("/hc/{portal}/{locale}", get(public_portal))
         .route("/hc/{portal}/{locale}/search", get(public_search))
@@ -196,12 +198,20 @@ async fn portal_json(
     .await?;
     let logo = logo_row.map(|(bid, fname)| json!({ "url": crate::storage::blob_url(bid, &fname) }));
     Ok(
-        json!({"id":pid,"color":p["color"],"custom_domain":p["custom_domain"],"header_text":p["header_text"],"homepage_link":p["homepage_link"],"name":p["name"],"page_title":p["page_title"],"slug":p["slug"],"archived":p["archived"],"account_id":p["account_id"],"logo":logo,"config":{"allowed_locales":allowed,"default_locale":default,"layout":config["layout"].as_str().unwrap_or("classic"),"social_profiles":config["social_profiles"].as_object().cloned().unwrap_or_default(),"footer_text":config.get("footer_text").cloned().unwrap_or(Value::Null),"footer_columns":config.get("footer_columns").and_then(Value::as_array).cloned().unwrap_or_default(),"locale_translations":config["locale_translations"].as_object().cloned().unwrap_or_default(),"popular_content":config["popular_content"].as_object().cloned().unwrap_or_default(),"analytics":config["analytics"].as_object().cloned().unwrap_or_default(),"disable_search_indexing":config["disable_search_indexing"].as_bool().unwrap_or(false)},"meta":meta}),
+        json!({"id":pid,"color":p["color"],"custom_domain":p["custom_domain"],"header_text":p["header_text"],"homepage_link":p["homepage_link"],"name":p["name"],"page_title":p["page_title"],"slug":p["slug"],"archived":p["archived"],"account_id":p["account_id"],"logo":logo,"config":{"allowed_locales":allowed,"default_locale":default,"layout":config["layout"].as_str().unwrap_or("classic"),"visibility":portal_visibility(p),"social_profiles":config["social_profiles"].as_object().cloned().unwrap_or_default(),"footer_text":config.get("footer_text").cloned().unwrap_or(Value::Null),"footer_columns":config.get("footer_columns").and_then(Value::as_array).cloned().unwrap_or_default(),"locale_translations":config["locale_translations"].as_object().cloned().unwrap_or_default(),"popular_content":config["popular_content"].as_object().cloned().unwrap_or_default(),"analytics":config["analytics"].as_object().cloned().unwrap_or_default(),"disable_search_indexing":config["disable_search_indexing"].as_bool().unwrap_or(false)},"meta":meta}),
     )
 }
 async fn category_json(db: &PgPool, c: &Value, locale: Option<&str>, public: bool) -> Result<Value, ApiError> {
     let cid = id(c);
-    let count:i64=sqlx::query_scalar("SELECT count(*) FROM articles WHERE category_id=$1 AND ($2::text IS NULL OR locale=$2) AND (NOT $3 OR status=1)").bind(cid).bind(locale).bind(public).fetch_one(db).await?;
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM articles WHERE category_id=$1 AND portal_id=$4 AND ($2::text IS NULL OR locale=$2) AND (NOT $3 OR status=1)",
+    )
+    .bind(cid)
+    .bind(locale)
+    .bind(public)
+    .bind(c["portal_id"].as_i64())
+    .fetch_one(db)
+    .await?;
     if public {
         return Ok(
             json!({"name":c["name"],"slug":c["slug"],"locale":c["locale"],"description":c["description"],"position":c["position"],"meta":{"articles_count":count}}),
@@ -405,6 +415,7 @@ const PORTAL_FIELDS: &[&str] = &[
     "page_title",
     "archived",
     "config",
+    "password_digest",
 ];
 const CATEGORY_FIELDS: &[&str] = &[
     "name",
@@ -453,6 +464,42 @@ async fn portal_update(
             }
         }
         validate_portal_footer_config(cfg)?;
+        validate_portal_visibility(cfg)?;
+    }
+    let effective_visibility = b
+        .get("config")
+        .and_then(|c| c["visibility"].as_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| portal_visibility(&p))
+        .to_string();
+    let raw_password = b
+        .get("password")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    if effective_visibility == "private_with_password" {
+        let linked_inboxes: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inboxes WHERE portal_id=$1::bigint)")
+                .bind(id(&p))
+                .fetch_one(&st.db)
+                .await?;
+        if linked_inboxes {
+            return Err(ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Remove this help center from its inboxes before password protecting it".into(),
+            ));
+        }
+        if let Some(pw) = raw_password {
+            let digest = crate::auth::hash_password_async(pw).await?;
+            b["password_digest"] = json!(digest);
+        } else if portal_password_salt(&p).is_none() {
+            return Err(ApiError(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "Password can't be blank".into(),
+            ));
+        }
+    } else if p["password_digest"].as_str().is_some_and(|s| !s.is_empty()) {
+        b["password_digest"] = Value::Null;
     }
     let p = update(&st.db, "portals", account, id(&p), &b, PORTAL_FIELDS, true).await?;
     if let Some(signed) = b
@@ -722,8 +769,17 @@ fn validate_locale(p: &Value, locale: &str) -> Result<(), ApiError> {
         Err(ApiError::bad("Locale is not part of portal's allowed locales"))
     }
 }
-async fn validate_category_refs(db: &PgPool, pid: i64, b: &Value, fields: &[&str]) -> Result<(), ApiError> {
+async fn validate_category_refs(
+    db: &PgPool,
+    pid: i64,
+    b: &Value,
+    old: Option<&Value>,
+    fields: &[&str],
+) -> Result<(), ApiError> {
     for k in fields {
+        if old.is_some_and(|o| o[*k].as_i64() == b[*k].as_i64()) {
+            continue;
+        }
         if let Some(v) = b[*k].as_i64() {
             let exists: bool =
                 sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
@@ -732,14 +788,29 @@ async fn validate_category_refs(db: &PgPool, pid: i64, b: &Value, fields: &[&str
                     .fetch_one(db)
                     .await?;
             if !exists {
-                return Err(ApiError::bad("Invalid category"));
+                return Err(ApiError(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{k} is invalid"),
+                ));
             }
         }
     }
     Ok(())
 }
-async fn update_category_extras(db: &PgPool, p: &Value, c: &Value, b: &Value) -> Result<Value, ApiError> {
-    validate_category_refs(db, id(p), b, &["parent_category_id", "associated_category_id"]).await?;
+async fn update_category_extras(
+    db: &PgPool,
+    p: &Value,
+    c: &Value,
+    b: &Value,
+) -> Result<Value, ApiError> {
+    validate_category_refs(
+        db,
+        id(p),
+        b,
+        Some(c),
+        &["parent_category_id", "associated_category_id"],
+    )
+    .await?;
     let c = update(db, "categories", id(p), id(c), b, CATEGORY_FIELDS, true).await?;
     if let Some(ids) = b["related_category_ids"].as_array() {
         if !ids.is_empty() {
@@ -981,14 +1052,15 @@ async fn validate_article(
     if !ok {
         return Err(ApiError::bad("Invalid author ID"));
     }
-    validate_category_refs(db, id(p), &value, &["category_id"]).await?;
+    validate_category_refs(db, id(p), &value, old, &["category_id"]).await?;
     if let Some(cid) = value["category_id"].as_i64() {
-        let locale: String = sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
-            .bind(cid)
-            .bind(id(p))
-            .fetch_one(db)
-            .await?;
-        value["locale"] = json!(locale);
+        let locale: Option<String> =
+            sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
+                .bind(cid)
+                .bind(id(p))
+                .fetch_optional(db)
+                .await?;
+        value["locale"] = json!(locale.as_deref().unwrap_or_else(|| default_locale(p)));
     } else if text(&value, "locale").is_none() {
         value["locale"] = json!(default_locale(p));
     }
@@ -1762,9 +1834,265 @@ async fn search_articles(
         .collect();
     Ok(Json(json!({ "payload": { "articles": articles } })))
 }
-async fn public_redirect(State(st): State<AppState>, Path(slug): Path<String>) -> ApiResult<Redirect> {
+const PORTAL_ACCESS_TTL_SECS: i64 = 7 * 24 * 60 * 60;
+
+fn portal_visibility(p: &Value) -> &str {
+    p["config"]["visibility"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .unwrap_or("public")
+}
+
+fn validate_portal_visibility(cfg: &Value) -> Result<(), ApiError> {
+    if let Some(vis) = cfg.get("visibility").and_then(Value::as_str)
+        && !matches!(vis, "public" | "private_with_password")
+    {
+        return Err(ApiError(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Invalid portal visibility".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn portal_password_salt(p: &Value) -> Option<&str> {
+    p["password_digest"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(|digest| &digest[digest.len().saturating_sub(29)..])
+}
+
+fn portal_cookie_name(pid: i64) -> String {
+    format!("portal_access_{pid}")
+}
+
+fn sign_portal_access_token(pid: i64, salt: &str, now_ts: i64) -> String {
+    crate::common::sign_oauth_claims(&json!({
+        "purpose": "portal_access",
+        "portal_id": pid,
+        "pw": salt,
+        "exp": now_ts + PORTAL_ACCESS_TTL_SECS,
+    }))
+}
+
+fn verify_portal_access_token(p: &Value, token: &str, now_ts: i64) -> bool {
+    let Some(expected_salt) = portal_password_salt(p) else {
+        return false;
+    };
+    let Some(claims) = crate::common::verify_oauth_claims(token) else {
+        return false;
+    };
+    claims["purpose"].as_str() == Some("portal_access")
+        && claims["portal_id"].as_i64() == Some(id(p))
+        && claims["pw"].as_str() == Some(expected_salt)
+        && claims["exp"].as_i64().is_some_and(|exp| exp > now_ts)
+}
+
+fn extract_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let raw = headers.get(header::COOKIE)?.to_str().ok()?;
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.trim().split_once('=')
+            && k.trim() == name
+        {
+            return Some(v.trim());
+        }
+    }
+    None
+}
+
+fn is_portal_unlocked(p: &Value, headers: &HeaderMap) -> bool {
+    if portal_visibility(p) != "private_with_password" {
+        return true;
+    }
+    let cname = portal_cookie_name(id(p));
+    extract_cookie(headers, &cname)
+        .is_some_and(|tok| verify_portal_access_token(p, tok, chrono::Utc::now().timestamp()))
+}
+
+fn wants_html(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.contains("text/html"))
+}
+
+fn html_escape(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+fn render_portal_password_response(
+    p: &Value,
+    headers: &HeaderMap,
+    return_to: &str,
+    status: StatusCode,
+    invalid_password: bool,
+) -> Response {
+    let mut resp = if wants_html(headers) {
+        let slug = p["slug"].as_str().unwrap_or("");
+        let name = html_escape(p["name"].as_str().unwrap_or("Help Center"));
+        let ret = html_escape(return_to);
+        let err_html = if invalid_password {
+            "<p role=\"alert\" style=\"color:#dc2626;font-size:14px;margin:6px 0 0\">That password is incorrect. Try again.</p>"
+        } else {
+            ""
+        };
+        let html = format!(
+            "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex, nofollow\"><title>{name}</title></head><body style=\"font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:16px\"><main style=\"width:100%;max-width:360px\"><h1 style=\"font-size:20px;margin:0 0 6px\">This help center is password protected</h1><p style=\"font-size:14px;color:#475569;margin:0 0 16px\">Enter the password to continue.</p><form method=\"post\" action=\"/hc/{slug}/unlock\"><input type=\"hidden\" name=\"return_to\" value=\"{ret}\"><input type=\"password\" name=\"password\" required autofocus autocomplete=\"current-password\" placeholder=\"Password\" style=\"width:100%;box-sizing:border-box;height:40px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;font-size:14px\">{err_html}<button type=\"submit\" style=\"width:100%;height:40px;margin-top:12px;border:0;border-radius:8px;background:#1f93ff;color:#fff;font-weight:500;cursor:pointer\">Continue</button></form></main></body></html>"
+        );
+        (status, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response()
+    } else {
+        let msg = if invalid_password {
+            "That password is incorrect. Try again."
+        } else {
+            "This help center is password protected"
+        };
+        (status, Json(json!({ "error": msg }))).into_response()
+    };
+    attach_no_store_noindex(&mut resp);
+    resp
+}
+
+fn attach_no_store_noindex(resp: &mut Response) {
+    resp.headers_mut().insert(
+        "x-robots-tag",
+        header::HeaderValue::from_static("noindex, nofollow"),
+    );
+    resp.headers_mut()
+        .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
+}
+
+fn enforce_portal_access(
+    p: &Value,
+    headers: &HeaderMap,
+    return_to: &str,
+) -> Result<(), Box<Response>> {
+    if is_portal_unlocked(p, headers) {
+        Ok(())
+    } else {
+        Err(Box::new(render_portal_password_response(
+            p,
+            headers,
+            return_to,
+            StatusCode::UNAUTHORIZED,
+            false,
+        )))
+    }
+}
+
+fn safe_return_path(slug: &str, return_to: Option<&str>) -> String {
+    let home = format!("/hc/{slug}");
+    match return_to.map(str::trim) {
+        Some(rt) if rt.starts_with(&format!("{home}/")) || rt == home => rt.to_string(),
+        _ => home,
+    }
+}
+
+async fn public_redirect(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    Ok(Redirect::temporary(&format!("/hc/{}/{}", slug, default_locale(&p))))
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}")) {
+        return Ok(*resp);
+    }
+    let mut resp = Redirect::temporary(&format!("/hc/{}/{}", slug, default_locale(&p))).into_response();
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
+    Ok(resp)
+}
+
+async fn public_portal_unlock(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+    body: Bytes,
+) -> Result<Response, ApiError> {
+    let ip = headers
+        .get("x-forwarded-for")
+        .or_else(|| headers.get("x-real-ip"))
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("unknown");
+    if let Some(retry) =
+        crate::auth::check_window_rate_limit(&st.db, &format!("portal_unlock:{ip}:{slug}"), 300, 10)
+            .await
+    {
+        return Err(ApiError(
+            StatusCode::TOO_MANY_REQUESTS,
+            format!("Retry later in {retry}s"),
+        ));
+    }
+
+    let (password, return_to) = if let Ok(v) = serde_json::from_slice::<Value>(&body) {
+        (
+            v["password"].as_str().unwrap_or("").to_string(),
+            v["return_to"].as_str().map(str::to_string),
+        )
+    } else {
+        let mut pw = String::new();
+        let mut ret = None;
+        for (k, v) in url::form_urlencoded::parse(&body) {
+            if k == "password" {
+                pw = v.into_owned();
+            } else if k == "return_to" {
+                ret = Some(v.into_owned());
+            }
+        }
+        (pw, ret)
+    };
+
+    let p = public_portal_row(&st.db, &slug).await?;
+    let target = safe_return_path(&slug, return_to.as_deref());
+    if portal_visibility(&p) != "private_with_password" {
+        return Ok(Redirect::to(&target).into_response());
+    }
+
+    let digest = p["password_digest"].as_str().unwrap_or("").to_string();
+    let ok = !digest.is_empty() && crate::auth::verify_password_async(password, digest).await;
+    if !ok {
+        return Ok(render_portal_password_response(
+            &p,
+            &headers,
+            &target,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            true,
+        ));
+    }
+
+    let salt = portal_password_salt(&p).unwrap_or("");
+    let tok = sign_portal_access_token(id(&p), salt, chrono::Utc::now().timestamp());
+    let cname = portal_cookie_name(id(&p));
+    let is_https = headers
+        .get("x-forwarded-proto")
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|v| v.eq_ignore_ascii_case("https"));
+    let secure = if is_https { "; Secure" } else { "" };
+    let cookie = format!(
+        "{cname}={tok}; Path=/hc/{slug}; Max-Age={PORTAL_ACCESS_TTL_SECS}; HttpOnly; SameSite=Lax{secure}"
+    );
+    let mut resp = if !wants_html(&headers)
+        && headers
+            .get(header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|s| s.contains("application/json"))
+    {
+        (StatusCode::OK, Json(json!({ "unlocked": true, "redirect_to": target }))).into_response()
+    } else {
+        Redirect::to(&target).into_response()
+    };
+    if let Ok(hv) = header::HeaderValue::from_str(&cookie) {
+        resp.headers_mut().insert(header::SET_COOKIE, hv);
+    }
+    attach_no_store_noindex(&mut resp);
+    Ok(resp)
 }
 fn public_locale_codes(portal: &Value) -> Vec<String> {
     let allowed: Vec<String> = portal["config"]["allowed_locales"]
@@ -1844,46 +2172,77 @@ fn attach_canonical_header(resp: &mut Response, canonical: Option<&str>) {
 
 async fn public_portal(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, locale)): Path<(String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
     let locale = locale.strip_suffix(".json").unwrap_or(&locale);
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}")) {
+        return Ok(*resp);
+    }
     let is_plain = q.get("plain").is_some_and(|v| v == "true");
     let canonical = canonical_url_for(&p, &st.frontend_url, Some(locale), locale, is_plain, false, false);
     let mut body = public_portal_json(&st.db, &p).await?;
     body["canonical_url"] = json!(canonical);
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
     Ok(resp)
 }
-async fn public_categories(State(st): State<AppState>, Path((slug, _locale)): Path<(String, String)>) -> ApiResult {
+async fn public_categories(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path((slug, locale)): Path<(String, String)>,
+) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    let rows: Vec<Value> =
-        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position")
-            .bind(id(&p))
-            .fetch_all(&st.db)
-            .await?;
+    if let Err(resp) =
+        enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}/categories"))
+    {
+        return Ok(*resp);
+    }
+    let rows: Vec<Value> = sqlx::query_scalar(
+        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position",
+    )
+    .bind(id(&p))
+    .fetch_all(&st.db)
+    .await?;
     let mut out = Vec::new();
     for c in rows {
         out.push(category_json(&st.db, &c, None, true).await?);
     }
-    Ok(Json(json!({"payload":out})))
+    let mut resp = Json(json!({"payload":out})).into_response();
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
+    Ok(resp)
 }
 async fn public_articles_impl(
     db: &PgPool,
     frontend_url: &str,
+    headers: &HeaderMap,
     slug: &str,
     locale: &str,
     q: &Params,
     category: Option<&str>,
-) -> Result<(Value, Option<String>), ApiError> {
+) -> Result<Result<(Value, Option<String>, bool), Box<Response>>, ApiError> {
     let p = public_portal_row(db, slug).await?;
-    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1")
-        .bind(id(&p))
-        .bind(locale)
-        .fetch_one(db)
-        .await?;
+    let suffix = match category {
+        Some(cat) => format!("{locale}/categories/{cat}"),
+        None => format!("{locale}/articles"),
+    };
+    if let Err(resp) = enforce_portal_access(&p, headers, &format!("/hc/{slug}/{suffix}")) {
+        return Ok(Err(resp));
+    }
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1",
+    )
+    .bind(id(&p))
+    .bind(locale)
+    .fetch_one(db)
+    .await?;
     let query = q.get("query").filter(|s| !s.trim().is_empty());
     let limit = q
         .get("per_page")
@@ -1896,42 +2255,79 @@ async fn public_articles_impl(
         out.push(article_json(db, &a, true).await?);
     }
     let is_plain = q.get("plain").is_some_and(|v| v == "true");
-    let suffix = match category {
-        Some(cat) => format!("{locale}/categories/{cat}"),
-        None => format!("{locale}/articles"),
-    };
-    let canonical = canonical_url_for(&p, frontend_url, Some(locale), &suffix, is_plain, false, false);
-    Ok((
+    let canonical = canonical_url_for(
+        &p,
+        frontend_url,
+        Some(locale),
+        &suffix,
+        is_plain,
+        false,
+        false,
+    );
+    Ok(Ok((
         json!({"payload":out,"meta":{"articles_count":count},"canonical_url":canonical}),
         canonical,
-    ))
+        portal_visibility(&p) == "private_with_password",
+    )))
 }
 async fn public_articles(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, locale)): Path<(String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
-    let (body, canonical) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
+    let (body, canonical, protected) =
+        match public_articles_impl(&st.db, &st.frontend_url, &headers, &slug, &locale, &q, None)
+            .await?
+        {
+            Ok(v) => v,
+            Err(resp) => return Ok(*resp),
+        };
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
+    if protected {
+        attach_no_store_noindex(&mut resp);
+    }
     Ok(resp)
 }
 async fn public_category_articles(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, locale, category)): Path<(String, String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
-    let (body, canonical) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, Some(&category)).await?;
+    let (body, canonical, protected) = match public_articles_impl(
+        &st.db,
+        &st.frontend_url,
+        &headers,
+        &slug,
+        &locale,
+        &q,
+        Some(&category),
+    )
+    .await?
+    {
+        Ok(v) => v,
+        Err(resp) => return Ok(*resp),
+    };
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
+    if protected {
+        attach_no_store_noindex(&mut resp);
+    }
     Ok(resp)
 }
 async fn public_article(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, article)): Path<(String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/articles/{article}"))
+    {
+        return Ok(*resp);
+    }
     let preview_aid = q.get("preview_token").and_then(|tok| {
         let claims = crate::common::verify_oauth_claims(tok)?;
         if claims["purpose"].as_str() == Some("article_preview") && claims["portal_id"].as_i64() == Some(id(&p)) {
@@ -2029,9 +2425,18 @@ async fn public_article(
     Ok(resp)
 }
 
-async fn public_sitemap(State(st): State<AppState>, Path(slug): Path<String>) -> Result<Response, ApiError> {
+async fn public_sitemap(
+    State(st): State<AppState>,
+    headers: HeaderMap,
+    Path(slug): Path<String>,
+) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    let disable_index = p["config"]["disable_search_indexing"].as_bool().unwrap_or(false);
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/sitemap.xml")) {
+        return Ok(*resp);
+    }
+    let disable_index = p["config"]["disable_search_indexing"]
+        .as_bool()
+        .unwrap_or(false);
     let public_locales = public_locale_codes(&p);
     let base_url = portal_help_center_url(&p, &st.frontend_url);
     let rows: Vec<(String, String)> = if disable_index || public_locales.is_empty() {
@@ -2061,46 +2466,80 @@ async fn public_sitemap(State(st): State<AppState>, Path(slug): Path<String>) ->
         ));
     }
     xml.push_str("</urlset>\n");
-    Ok((
+    let mut resp = (
         StatusCode::OK,
         [(header::CONTENT_TYPE, "application/xml; charset=utf-8")],
         xml,
     )
-        .into_response())
+        .into_response();
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
+    Ok(resp)
 }
 
 async fn public_search(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, locale)): Path<(String, String)>,
     Query(mut q): Query<Params>,
 ) -> Result<Response, ApiError> {
+    let p = public_portal_row(&st.db, &slug).await?;
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}/search")) {
+        return Ok(*resp);
+    }
     let mut resp = if q.get("query").is_none_or(|s| s.trim().is_empty()) {
         Json(json!({ "payload": [], "meta": { "articles_count": 0 } })).into_response()
     } else {
         q.entry("per_page".into()).or_insert_with(|| "10".into());
-        let (body, _) = public_articles_impl(&st.db, &st.frontend_url, &slug, &locale, &q, None).await?;
+        let (body, _, _) = match public_articles_impl(
+            &st.db,
+            &st.frontend_url,
+            &headers,
+            &slug,
+            &locale,
+            &q,
+            None,
+        )
+        .await?
+        {
+            Ok(v) => v,
+            Err(resp) => return Ok(*resp),
+        };
         Json(body).into_response()
     };
     resp.headers_mut()
         .insert("x-robots-tag", header::HeaderValue::from_static("noindex"));
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
     Ok(resp)
 }
 
 async fn public_category_show(
     State(st): State<AppState>,
+    headers: HeaderMap,
     Path((slug, locale, category)): Path<(String, String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
     let category = category.strip_suffix(".json").unwrap_or(&category);
-    let c: Value =
-        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1")
-            .bind(id(&p))
-            .bind(&locale)
-            .bind(category)
-            .fetch_optional(&st.db)
-            .await?
-            .ok_or_else(ApiError::not_found)?;
+    if let Err(resp) = enforce_portal_access(
+        &p,
+        &headers,
+        &format!("/hc/{slug}/{locale}/categories/{category}"),
+    ) {
+        return Ok(*resp);
+    }
+    let c: Value = sqlx::query_scalar(
+        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1",
+    )
+    .bind(id(&p))
+    .bind(&locale)
+    .bind(category)
+    .fetch_optional(&st.db)
+    .await?
+    .ok_or_else(ApiError::not_found)?;
     let mut cat = category_json(&st.db, &c, Some(&locale), true).await?;
     let rows: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(a) FROM articles a WHERE a.portal_id=$1 AND a.category_id=$2 AND a.status=1 ORDER BY a.position ASC",
@@ -2127,6 +2566,9 @@ async fn public_category_show(
     cat["canonical_url"] = json!(canonical);
     let mut resp = Json(cat).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
+    if portal_visibility(&p) == "private_with_password" {
+        attach_no_store_noindex(&mut resp);
+    }
     Ok(resp)
 }
 
@@ -2561,5 +3003,38 @@ mod tests {
             "footer_columns": [{ "links": [{ "label": "   ", "url": "https://example.com" }] }]
         });
         assert!(validate_portal_footer_config(&blank_label).is_err());
+    }
+
+    #[test]
+    fn portal_access_token_and_return_path() {
+        assert_eq!(
+            safe_return_path("docs", Some("/hc/docs/en/articles")),
+            "/hc/docs/en/articles"
+        );
+        assert_eq!(safe_return_path("docs", Some("https://evil.com")), "/hc/docs");
+        assert_eq!(safe_return_path("docs", Some("/hc/other/en")), "/hc/docs");
+
+        assert!(validate_portal_visibility(&json!({"visibility": "public"})).is_ok());
+        assert!(validate_portal_visibility(&json!({"visibility": "private_with_password"})).is_ok());
+        assert!(validate_portal_visibility(&json!({"visibility": "bogus"})).is_err());
+
+        let portal = json!({
+            "id": 7,
+            "password_digest": "$argon2id$v=19$m=19456,t=2,p=1$salt1$hash_value_1",
+            "config": { "visibility": "private_with_password" }
+        });
+        let now_ts = chrono::Utc::now().timestamp();
+        let salt = portal_password_salt(&portal).unwrap();
+        let tok = sign_portal_access_token(7, salt, now_ts);
+        assert!(verify_portal_access_token(&portal, &tok, now_ts + 100));
+        assert!(!verify_portal_access_token(&portal, &tok, now_ts + PORTAL_ACCESS_TTL_SECS));
+
+        // Password change rotates trailing salt and invalidates earlier token.
+        let rotated = json!({
+            "id": 7,
+            "password_digest": "$argon2id$v=19$m=19456,t=2,p=1$salt2$hash_value_2",
+            "config": { "visibility": "private_with_password" }
+        });
+        assert!(!verify_portal_access_token(&rotated, &tok, now_ts + 100));
     }
 }
