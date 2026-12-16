@@ -679,10 +679,22 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("creating signup otp/approval schema: {e}"))?;
-    sqlx::raw_sql(include_str!("../migrations/0011_canned_response_visibility.sql"))
+    sqlx::raw_sql(include_str!(
+        "../migrations/0011_canned_response_visibility.sql"
+    ))
+    .execute(db)
+    .await
+    .map_err(|e| anyhow::anyhow!("applying canned response visibility schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0012_article_versions.sql"))
         .execute(db)
         .await
-        .map_err(|e| anyhow::anyhow!("applying canned response visibility schema delta: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("applying article version history schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!(
+        "../migrations/0013_portal_password_protection.sql"
+    ))
+    .execute(db)
+    .await
+    .map_err(|e| anyhow::anyhow!("applying portal password protection schema delta: {e}"))?;
     Ok(())
 }
 
