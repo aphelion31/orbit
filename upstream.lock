@@ -2,13 +2,13 @@
   "pulsar": {
     "repo": "https://github.com/aphelion31/pulsar.git",
     "branch": "develop",
-    "sha": "425dc890103f06dc9cb596b68add89d655aee9a2",
+    "sha": "6a857a20621432ff268b86d6aafd5014332b7900",
     "tag": "v1.14.0"
   },
   "saturn": {
     "repo": "https://github.com/aphelion31/saturn.git",
     "branch": "develop",
-    "sha": "f8d5201975b6ac48abbf53bfce92ec9a6c188ea0",
+    "sha": "cfc5ff016350b220c46f709c164dbe07c71fdf6f",
     "tag": "v1.10.0"
   },
   "venus": {
