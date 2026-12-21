@@ -754,6 +754,7 @@ async fn category_create(
     let s = text(b, "slug").ok_or_else(|| ApiError::bad("Slug can't be blank"))?;
     let locale = text(b, "locale").unwrap_or("en");
     validate_locale(&p, locale)?;
+    validate_category_refs(&st.db, &p, b, None, CATEGORY_LINK_FIELDS).await?;
     let c:Value=sqlx::query_scalar("INSERT INTO categories (account_id,portal_id,name,slug,description,locale,position,icon,icon_color,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now()) RETURNING to_jsonb(categories.*)").bind(account).bind(id(&p)).bind(name).bind(s).bind(text(b,"description")).bind(locale).bind(b["position"].as_i64().map(|x|x as i32)).bind(text(b,"icon").unwrap_or("")).bind(text(b,"icon_color").unwrap_or("")).fetch_one(&st.db).await?;
     let c = update_category_extras(&st.db, &p, &c, b).await?;
     Ok(Json(json!({"payload":category_json(&st.db,&c,None,false).await?})))
@@ -769,48 +770,37 @@ fn validate_locale(p: &Value, locale: &str) -> Result<(), ApiError> {
         Err(ApiError::bad("Locale is not part of portal's allowed locales"))
     }
 }
+const CATEGORY_LINK_FIELDS: &[&str] = &["parent_category_id", "associated_category_id"];
+
 async fn validate_category_refs(
     db: &PgPool,
-    pid: i64,
+    portal: &Value,
     b: &Value,
     old: Option<&Value>,
     fields: &[&str],
 ) -> Result<(), ApiError> {
     for k in fields {
-        if old.is_some_and(|o| o[*k].as_i64() == b[*k].as_i64()) {
+        let Some(value) = b.get(*k) else { continue };
+        if value.is_null() || old.is_some_and(|o| o[*k] == *value) {
             continue;
         }
-        if let Some(v) = b[*k].as_i64() {
-            let exists: bool =
-                sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2)")
-                    .bind(v)
-                    .bind(pid)
-                    .fetch_one(db)
-                    .await?;
-            if !exists {
-                return Err(ApiError(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    format!("{k} is invalid"),
-                ));
-            }
+        let invalid = || ApiError(StatusCode::UNPROCESSABLE_ENTITY, format!("{k} is invalid"));
+        let v = value.as_i64().ok_or_else(invalid)?;
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM categories WHERE id=$1 AND portal_id=$2 AND account_id=$3)",
+        )
+        .bind(v)
+        .bind(id(portal))
+        .bind(portal["account_id"].as_i64())
+        .fetch_one(db)
+        .await?;
+        if !exists {
+            return Err(invalid());
         }
     }
     Ok(())
 }
-async fn update_category_extras(
-    db: &PgPool,
-    p: &Value,
-    c: &Value,
-    b: &Value,
-) -> Result<Value, ApiError> {
-    validate_category_refs(
-        db,
-        id(p),
-        b,
-        Some(c),
-        &["parent_category_id", "associated_category_id"],
-    )
-    .await?;
+async fn update_category_extras(db: &PgPool, p: &Value, c: &Value, b: &Value) -> Result<Value, ApiError> {
     let c = update(db, "categories", id(p), id(c), b, CATEGORY_FIELDS, true).await?;
     if let Some(ids) = b["related_category_ids"].as_array() {
         if !ids.is_empty() {
@@ -859,6 +849,7 @@ async fn category_update(
         .bind(id(&p))
         .fetch_one(&st.db)
         .await?;
+    validate_category_refs(&st.db, &p, b, Some(&c), CATEGORY_LINK_FIELDS).await?;
     let c = update_category_extras(&st.db, &p, &c, b).await?;
     Ok(Json(json!({"payload":category_json(&st.db,&c,None,false).await?})))
 }
@@ -1052,14 +1043,13 @@ async fn validate_article(
     if !ok {
         return Err(ApiError::bad("Invalid author ID"));
     }
-    validate_category_refs(db, id(p), &value, old, &["category_id"]).await?;
+    validate_category_refs(db, p, &value, old, &["category_id"]).await?;
     if let Some(cid) = value["category_id"].as_i64() {
-        let locale: Option<String> =
-            sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
-                .bind(cid)
-                .bind(id(p))
-                .fetch_optional(db)
-                .await?;
+        let locale: Option<String> = sqlx::query_scalar("SELECT locale FROM categories WHERE id=$1 AND portal_id=$2")
+            .bind(cid)
+            .bind(id(p))
+            .fetch_optional(db)
+            .await?;
         value["locale"] = json!(locale.as_deref().unwrap_or_else(|| default_locale(p)));
     } else if text(&value, "locale").is_none() {
         value["locale"] = json!(default_locale(p));
@@ -1957,19 +1947,13 @@ fn render_portal_password_response(
 }
 
 fn attach_no_store_noindex(resp: &mut Response) {
-    resp.headers_mut().insert(
-        "x-robots-tag",
-        header::HeaderValue::from_static("noindex, nofollow"),
-    );
+    resp.headers_mut()
+        .insert("x-robots-tag", header::HeaderValue::from_static("noindex, nofollow"));
     resp.headers_mut()
         .insert(header::CACHE_CONTROL, header::HeaderValue::from_static("no-store"));
 }
 
-fn enforce_portal_access(
-    p: &Value,
-    headers: &HeaderMap,
-    return_to: &str,
-) -> Result<(), Box<Response>> {
+fn enforce_portal_access(p: &Value, headers: &HeaderMap, return_to: &str) -> Result<(), Box<Response>> {
     if is_portal_unlocked(p, headers) {
         Ok(())
     } else {
@@ -2022,8 +2006,7 @@ async fn public_portal_unlock(
         .filter(|s| !s.is_empty())
         .unwrap_or("unknown");
     if let Some(retry) =
-        crate::auth::check_window_rate_limit(&st.db, &format!("portal_unlock:{ip}:{slug}"), 300, 10)
-            .await
+        crate::auth::check_window_rate_limit(&st.db, &format!("portal_unlock:{ip}:{slug}"), 300, 10).await
     {
         return Err(ApiError(
             StatusCode::TOO_MANY_REQUESTS,
@@ -2075,9 +2058,8 @@ async fn public_portal_unlock(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.eq_ignore_ascii_case("https"));
     let secure = if is_https { "; Secure" } else { "" };
-    let cookie = format!(
-        "{cname}={tok}; Path=/hc/{slug}; Max-Age={PORTAL_ACCESS_TTL_SECS}; HttpOnly; SameSite=Lax{secure}"
-    );
+    let cookie =
+        format!("{cname}={tok}; Path=/hc/{slug}; Max-Age={PORTAL_ACCESS_TTL_SECS}; HttpOnly; SameSite=Lax{secure}");
     let mut resp = if !wants_html(&headers)
         && headers
             .get(header::ACCEPT)
@@ -2198,17 +2180,14 @@ async fn public_categories(
     Path((slug, locale)): Path<(String, String)>,
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    if let Err(resp) =
-        enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}/categories"))
-    {
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}/categories")) {
         return Ok(*resp);
     }
-    let rows: Vec<Value> = sqlx::query_scalar(
-        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position",
-    )
-    .bind(id(&p))
-    .fetch_all(&st.db)
-    .await?;
+    let rows: Vec<Value> =
+        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 ORDER BY position")
+            .bind(id(&p))
+            .fetch_all(&st.db)
+            .await?;
     let mut out = Vec::new();
     for c in rows {
         out.push(category_json(&st.db, &c, None, true).await?);
@@ -2236,13 +2215,11 @@ async fn public_articles_impl(
     if let Err(resp) = enforce_portal_access(&p, headers, &format!("/hc/{slug}/{suffix}")) {
         return Ok(Err(resp));
     }
-    let count: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1",
-    )
-    .bind(id(&p))
-    .bind(locale)
-    .fetch_one(db)
-    .await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM articles WHERE portal_id=$1 AND locale=$2 AND status=1")
+        .bind(id(&p))
+        .bind(locale)
+        .fetch_one(db)
+        .await?;
     let query = q.get("query").filter(|s| !s.trim().is_empty());
     let limit = q
         .get("per_page")
@@ -2255,15 +2232,7 @@ async fn public_articles_impl(
         out.push(article_json(db, &a, true).await?);
     }
     let is_plain = q.get("plain").is_some_and(|v| v == "true");
-    let canonical = canonical_url_for(
-        &p,
-        frontend_url,
-        Some(locale),
-        &suffix,
-        is_plain,
-        false,
-        false,
-    );
+    let canonical = canonical_url_for(&p, frontend_url, Some(locale), &suffix, is_plain, false, false);
     Ok(Ok((
         json!({"payload":out,"meta":{"articles_count":count},"canonical_url":canonical}),
         canonical,
@@ -2277,9 +2246,7 @@ async fn public_articles(
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
     let (body, canonical, protected) =
-        match public_articles_impl(&st.db, &st.frontend_url, &headers, &slug, &locale, &q, None)
-            .await?
-        {
+        match public_articles_impl(&st.db, &st.frontend_url, &headers, &slug, &locale, &q, None).await? {
             Ok(v) => v,
             Err(resp) => return Ok(*resp),
         };
@@ -2296,20 +2263,11 @@ async fn public_category_articles(
     Path((slug, locale, category)): Path<(String, String, String)>,
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
-    let (body, canonical, protected) = match public_articles_impl(
-        &st.db,
-        &st.frontend_url,
-        &headers,
-        &slug,
-        &locale,
-        &q,
-        Some(&category),
-    )
-    .await?
-    {
-        Ok(v) => v,
-        Err(resp) => return Ok(*resp),
-    };
+    let (body, canonical, protected) =
+        match public_articles_impl(&st.db, &st.frontend_url, &headers, &slug, &locale, &q, Some(&category)).await? {
+            Ok(v) => v,
+            Err(resp) => return Ok(*resp),
+        };
     let mut resp = Json(body).into_response();
     attach_canonical_header(&mut resp, canonical.as_deref());
     if protected {
@@ -2324,8 +2282,7 @@ async fn public_article(
     Query(q): Query<Params>,
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
-    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/articles/{article}"))
-    {
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/articles/{article}")) {
         return Ok(*resp);
     }
     let preview_aid = q.get("preview_token").and_then(|tok| {
@@ -2434,9 +2391,7 @@ async fn public_sitemap(
     if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/sitemap.xml")) {
         return Ok(*resp);
     }
-    let disable_index = p["config"]["disable_search_indexing"]
-        .as_bool()
-        .unwrap_or(false);
+    let disable_index = p["config"]["disable_search_indexing"].as_bool().unwrap_or(false);
     let public_locales = public_locale_codes(&p);
     let base_url = portal_help_center_url(&p, &st.frontend_url);
     let rows: Vec<(String, String)> = if disable_index || public_locales.is_empty() {
@@ -2492,20 +2447,11 @@ async fn public_search(
         Json(json!({ "payload": [], "meta": { "articles_count": 0 } })).into_response()
     } else {
         q.entry("per_page".into()).or_insert_with(|| "10".into());
-        let (body, _, _) = match public_articles_impl(
-            &st.db,
-            &st.frontend_url,
-            &headers,
-            &slug,
-            &locale,
-            &q,
-            None,
-        )
-        .await?
-        {
-            Ok(v) => v,
-            Err(resp) => return Ok(*resp),
-        };
+        let (body, _, _) =
+            match public_articles_impl(&st.db, &st.frontend_url, &headers, &slug, &locale, &q, None).await? {
+                Ok(v) => v,
+                Err(resp) => return Ok(*resp),
+            };
         Json(body).into_response()
     };
     resp.headers_mut()
@@ -2524,22 +2470,17 @@ async fn public_category_show(
 ) -> Result<Response, ApiError> {
     let p = public_portal_row(&st.db, &slug).await?;
     let category = category.strip_suffix(".json").unwrap_or(&category);
-    if let Err(resp) = enforce_portal_access(
-        &p,
-        &headers,
-        &format!("/hc/{slug}/{locale}/categories/{category}"),
-    ) {
+    if let Err(resp) = enforce_portal_access(&p, &headers, &format!("/hc/{slug}/{locale}/categories/{category}")) {
         return Ok(*resp);
     }
-    let c: Value = sqlx::query_scalar(
-        "SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1",
-    )
-    .bind(id(&p))
-    .bind(&locale)
-    .bind(category)
-    .fetch_optional(&st.db)
-    .await?
-    .ok_or_else(ApiError::not_found)?;
+    let c: Value =
+        sqlx::query_scalar("SELECT to_jsonb(c) FROM categories c WHERE portal_id=$1 AND locale=$2 AND slug=$3 LIMIT 1")
+            .bind(id(&p))
+            .bind(&locale)
+            .bind(category)
+            .fetch_optional(&st.db)
+            .await?
+            .ok_or_else(ApiError::not_found)?;
     let mut cat = category_json(&st.db, &c, Some(&locale), true).await?;
     let rows: Vec<Value> = sqlx::query_scalar(
         "SELECT to_jsonb(a) FROM articles a WHERE a.portal_id=$1 AND a.category_id=$2 AND a.status=1 ORDER BY a.position ASC",
@@ -3027,7 +2968,11 @@ mod tests {
         let salt = portal_password_salt(&portal).unwrap();
         let tok = sign_portal_access_token(7, salt, now_ts);
         assert!(verify_portal_access_token(&portal, &tok, now_ts + 100));
-        assert!(!verify_portal_access_token(&portal, &tok, now_ts + PORTAL_ACCESS_TTL_SECS));
+        assert!(!verify_portal_access_token(
+            &portal,
+            &tok,
+            now_ts + PORTAL_ACCESS_TTL_SECS
+        ));
 
         // Password change rotates trailing salt and invalidates earlier token.
         let rotated = json!({

@@ -880,10 +880,55 @@ async fn assistants_playground(
         .collect::<Vec<_>>()
         .join("\n\n");
 
+    let config = &body["playground_config"];
+    let scenario_ids: Vec<i64> = config["scenario_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_i64)
+        .take(25)
+        .collect();
+    let saved: Vec<(Option<String>, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT title, description, instruction FROM captain_scenarios
+         WHERE account_id = $1 AND assistant_id = $2 AND id = ANY($3) AND enabled ORDER BY id",
+    )
+    .bind(account_id)
+    .bind(id)
+    .bind(&scenario_ids)
+    .fetch_all(&st.db)
+    .await?;
+    let scenario_context = saved
+        .iter()
+        .map(|(title, description, instruction)| (title.as_deref(), description.as_deref(), instruction.as_deref()))
+        .chain(
+            config["temporary_scenarios"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .take(25)
+                .map(|draft| {
+                    (
+                        draft["title"].as_str(),
+                        draft["description"].as_str(),
+                        draft["instruction"].as_str(),
+                    )
+                }),
+        )
+        .filter_map(|(title, description, instruction)| {
+            let (title, description, instruction) = (title?.trim(), description?.trim(), instruction?.trim());
+            if title.is_empty() || description.is_empty() || instruction.is_empty() {
+                return None;
+            }
+            Some(format!(
+                "\nScenario: {title}\nWhen: {description}\nInstructions: {instruction}"
+            ))
+        })
+        .collect::<String>();
+
     let mut messages = vec![json!({
         "role": "system",
         "content": format!(
-            "You are {name}, a helpful support assistant. {desc}\n\nKnowledge base:\n{faq_ctx}"
+            "You are {name}, a helpful support assistant. {desc}{scenario_context}\n\nKnowledge base:\n{faq_ctx}"
         ),
     })];
     if let Some(hist) = body.get("message_history").and_then(Value::as_array) {
@@ -1535,7 +1580,7 @@ async fn scenarios_tool_suggestions(
         unlinked.push_str(&rest[..start]);
         let after = &rest[start + 2..];
         if let Some(mid) = after.find("](tool://") {
-            let after_scheme = &after[mid + 8..];
+            let after_scheme = &after[mid + "](tool://".len()..];
             if let Some(end) = after_scheme.find(')') {
                 linked_ids.insert(after_scheme[..end].to_string());
                 rest = &after_scheme[end + 1..];
@@ -1560,7 +1605,8 @@ async fn scenarios_tool_suggestions(
         if linked_ids.contains(tid) || !seen_ids.insert(tid.to_string()) {
             continue;
         }
-        for candidate in [title, tid] {
+        let alias = if tid == "handoff" { "hand off to a human" } else { "" };
+        for candidate in [title, tid, alias] {
             let needle = candidate.trim().to_ascii_lowercase();
             if needle.is_empty() {
                 continue;
@@ -1879,16 +1925,39 @@ async fn documents_destroy(
     Path((account_id, id)): Path<(i64, i64)>,
 ) -> Result<StatusCode, ApiError> {
     require_account(&st.db, &user, account_id).await?.require_admin()?;
-    let n = sqlx::query("DELETE FROM captain_documents WHERE id = $1 AND account_id = $2")
+    // Preserve the controller's 404 for a missing document, but tolerate a concurrent delete.
+    sqlx::query_scalar::<_, i64>("SELECT id FROM captain_documents WHERE id = $1 AND account_id = $2")
         .bind(id)
         .bind(account_id)
-        .execute(&st.db)
+        .fetch_one(&st.db)
+        .await?;
+    delete_documents(&st.db, account_id, &[id]).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// Lock documents before deleting their polymorphic FAQs, which have no foreign key.
+async fn delete_documents(db: &PgPool, account_id: i64, ids: &[i64]) -> Result<u64, ApiError> {
+    let mut tx = db.begin().await?;
+    let locked: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM captain_documents WHERE account_id = $1 AND id = ANY($2) ORDER BY id FOR UPDATE",
+    )
+    .bind(account_id)
+    .bind(ids)
+    .fetch_all(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM captain_assistant_responses WHERE account_id = $1 AND documentable_type = 'Captain::Document' AND documentable_id = ANY($2)")
+        .bind(account_id)
+        .bind(&locked)
+        .execute(&mut *tx)
+        .await?;
+    let n = sqlx::query("DELETE FROM captain_documents WHERE account_id = $1 AND id = ANY($2)")
+        .bind(account_id)
+        .bind(&locked)
+        .execute(&mut *tx)
         .await?
         .rows_affected();
-    if n == 0 {
-        return Err(ApiError::not_found());
-    }
-    Ok(StatusCode::NO_CONTENT)
+    tx.commit().await?;
+    Ok(n)
 }
 
 // ============================================================================
@@ -2428,12 +2497,7 @@ async fn bulk_actions_create(
         }
         "AssistantDocument" => match status_cmd {
             "delete" => {
-                let n = sqlx::query("DELETE FROM captain_documents WHERE account_id = $1 AND id = ANY($2)")
-                    .bind(account_id)
-                    .bind(&ids)
-                    .execute(&st.db)
-                    .await?
-                    .rows_affected();
+                let n = delete_documents(&st.db, account_id, &ids).await?;
                 Ok(Json(json!({ "count": n })))
             }
             "sync" => {
@@ -4214,10 +4278,7 @@ fn parse_agent_reply_response(raw: &str) -> (String, Option<String>, Option<Stri
     if let Ok(val) = serde_json::from_str::<Value>(cleaned)
         && val.is_object()
     {
-        let reply_needed = val
-            .get("reply_needed")
-            .and_then(Value::as_bool)
-            .unwrap_or(true);
+        let reply_needed = val.get("reply_needed").and_then(Value::as_bool).unwrap_or(true);
         let reply = val
             .get("reply")
             .and_then(Value::as_str)
@@ -4433,20 +4494,16 @@ async fn task_reply_suggestion(
         .unwrap_or(false);
     let is_async = body
         .get("async")
-        .and_then(|v| {
-            v.as_bool()
-                .or_else(|| v.as_str().map(|s| s == "true" || s == "1"))
-        })
+        .and_then(|v| v.as_bool().or_else(|| v.as_str().map(|s| s == "true" || s == "1")))
         .unwrap_or(false);
 
     if is_async && agent_draft {
-        let conv_exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT 1 FROM conversations WHERE account_id = $1 AND display_id = $2)",
-        )
-        .bind(account_id)
-        .bind(display_id)
-        .fetch_one(&st.db)
-        .await?;
+        let conv_exists: bool =
+            sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM conversations WHERE account_id = $1 AND display_id = $2)")
+                .bind(account_id)
+                .bind(display_id)
+                .fetch_one(&st.db)
+                .await?;
         if !conv_exists {
             return Err(ApiError::not_found());
         }
@@ -4460,13 +4517,12 @@ async fn task_reply_suggestion(
                 "[CAPTAIN][ReplySuggestionJob] Started account={account_id} conversation={display_id} request={req_id_clone}"
             );
             let result = run_agent_reply_suggestion(&db, account_id, uid, display_id).await;
-            let token: Option<String> =
-                sqlx::query_scalar("SELECT pubsub_token FROM users WHERE id = $1")
-                    .bind(uid)
-                    .fetch_optional(&db)
-                    .await
-                    .ok()
-                    .flatten();
+            let token: Option<String> = sqlx::query_scalar("SELECT pubsub_token FROM users WHERE id = $1")
+                .bind(uid)
+                .fetch_optional(&db)
+                .await
+                .ok()
+                .flatten();
             if let Some(tok) = token {
                 let payload = match &result {
                     Ok(v) => {
@@ -4494,11 +4550,7 @@ async fn task_reply_suggestion(
                 hub.broadcast(&[tok], "captain.reply_suggestion.ready", payload);
             }
         });
-        return Ok((
-            StatusCode::ACCEPTED,
-            Json(json!({ "request_id": request_id })),
-        )
-            .into_response());
+        return Ok((StatusCode::ACCEPTED, Json(json!({ "request_id": request_id }))).into_response());
     }
 
     if agent_draft {
@@ -4514,16 +4566,7 @@ async fn task_reply_suggestion(
         sys.push('\n');
         sys.push_str(rule);
     }
-    let resp = run_task(
-        &st,
-        &user,
-        account_id,
-        "reply_suggestion",
-        &sys,
-        transcript,
-        None,
-    )
-    .await?;
+    let resp = run_task(&st, &user, account_id, "reply_suggestion", &sys, transcript, None).await?;
     Ok(resp.into_response())
 }
 
@@ -4771,14 +4814,11 @@ mod tests {
             )
         );
 
-        let no_reply_json = "{\"reply_needed\":false,\"reply\":\"ignored\",\"note_for_agent\":\"Agent replied 2 minutes ago.\"}";
+        let no_reply_json =
+            "{\"reply_needed\":false,\"reply\":\"ignored\",\"note_for_agent\":\"Agent replied 2 minutes ago.\"}";
         assert_eq!(
             parse_agent_reply_response(no_reply_json),
-            (
-                String::new(),
-                Some("Agent replied 2 minutes ago.".into()),
-                None
-            )
+            (String::new(), Some("Agent replied 2 minutes ago.".into()), None)
         );
 
         let rows = vec![
