@@ -579,7 +579,7 @@ async fn csat_create(
     Json(body): Json<Value>,
 ) -> Result<(StatusCode, Json<Value>), ApiError> {
     let au = require_account(&st.db, &user, account_id).await?;
-    authorize_show(&st.db, &au, inbox_id).await?;
+    authorize_csat_management(&au)?;
     let inbox = load_inbox(&st.db, account_id, inbox_id).await?;
     csat_guard(&st.db, &inbox).await?;
     let tpl = body
@@ -742,7 +742,7 @@ async fn csat_analyze(
     Json(body): Json<Value>,
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
-    authorize_show(&st.db, &au, inbox_id).await?;
+    authorize_csat_management(&au)?;
     let inbox = load_inbox(&st.db, account_id, inbox_id).await?;
     csat_guard(&st.db, &inbox).await?;
     let tpl = body
@@ -767,4 +767,9 @@ async fn csat_analyze(
             Vec::<&str>::new()
         },
     })))
+}
+
+fn authorize_csat_management(au: &AccountUser) -> Result<(), ApiError> {
+    au.require_admin()
+        .map_err(|err| ApiError(StatusCode::UNAUTHORIZED, err.1))
 }
