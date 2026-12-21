@@ -18,9 +18,11 @@ services:
       - orbit-network
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orbit} -d db_orbit_pulsar"]
-      interval: 5s
+      interval: 30s
       timeout: 5s
       retries: 10
+      start_period: 30s
+      start_interval: 2s
     logging:
       driver: json-file
       options:
@@ -101,10 +103,11 @@ services:
     stop_grace_period: 30s
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/ready"]
-      interval: 15s
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
+      start_interval: 2s
     logging:
       driver: json-file
       options:
@@ -175,10 +178,11 @@ services:
       - orbit-network
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/health >/dev/null 2>&1 || exit 1"]
-      interval: 15s
+      interval: 30s
       timeout: 5s
       retries: 3
       start_period: 5s
+      start_interval: 2s
     logging:
       driver: json-file
       options:
