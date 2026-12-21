@@ -813,6 +813,23 @@ async fn main() -> anyhow::Result<()> {
 
     let max_conns: u32 = env("DB_POOL", "10").parse()?;
 
+    if cmd == Some("year-in-review") {
+        let db = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .after_connect(|conn, _| {
+                Box::pin(async move {
+                    sqlx::query("SELECT set_config('statement_timeout', $1, false)")
+                        .bind("600s")
+                        .execute(conn)
+                        .await?;
+                    Ok(())
+                })
+            })
+            .connect(&db_targets.pulsar_url)
+            .await?;
+        return pulsar::reports::year_in_review_task(&db, &args[2..]).await;
+    }
+
     let pulsar_db = sqlx::postgres::PgPoolOptions::new()
         .max_connections(max_conns)
         .connect(&db_targets.pulsar_url)

@@ -614,7 +614,7 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         }
     }
 
-    const SCHEMA: &str = "20261202172547";
+    const SCHEMA: &str = "20261215125127";
     let db_schema: Option<String> = sqlx::query_scalar("SELECT max(version) FROM schema_migrations")
         .fetch_one(db)
         .await
@@ -622,7 +622,7 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .flatten();
     if db_schema.as_deref().is_none_or(|v| v < SCHEMA) {
         tracing::warn!(
-            "database schema {} is older than {SCHEMA} (Chatwoot 4.20)",
+            "database schema {} is older than {SCHEMA} (Chatwoot 4.21)",
             db_schema.as_deref().unwrap_or("unknown")
         );
     }
@@ -695,6 +695,15 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
     .execute(db)
     .await
     .map_err(|e| anyhow::anyhow!("applying portal password protection schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0014_contact_inbox_verified_identifier.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("applying contact inbox verified identifier schema delta: {e}"))?;
+    if common::secret_key_base_status() == "placeholder" {
+        tracing::warn!(
+            "SECRET_KEY_BASE is unset, empty, or a known placeholder. Set a private random value (openssl rand -hex 64) and restart. Changing it invalidates existing signed tokens and links."
+        );
+    }
     Ok(())
 }
 
