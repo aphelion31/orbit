@@ -1,1 +1,0 @@
-import{F as e}from"./react-vendor-DuvvUhzU.js";var t=({params:t})=>{let{workspaceSlug:n}=t;throw e(`/${n}/analytics/overview/`)};export{t as clientLoader};
