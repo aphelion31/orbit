@@ -16,7 +16,6 @@ members = [
 [profile.release]
 strip = true
 lto = "thin"
-codegen-units = 1
 
 [profile.dev.package.argon2]
 opt-level = 3
