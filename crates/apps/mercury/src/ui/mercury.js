@@ -30,6 +30,7 @@
   var accounts = [];
   var mailboxesByAccount = {};
   var expandedAccounts = {};
+  var collapsedFolders = {}; // "accountId:mailboxId" -> true
   var favCollapsed = false;
   var mode = "unified"; // "unified" | "account"
   var activeAccountId = null;
@@ -61,6 +62,7 @@
     conversation_view: true,
     block_remote_images: true,
     show_preview: true,
+    light_compose: false,
     density: "comfortable"
   };
 
@@ -180,6 +182,10 @@
     ],
     check: [
       ["polyline", { points: "20 6 9 17 4 12" }]
+    ],
+    copy: [
+      ["rect", { x: "9", y: "9", width: "13", height: "13", rx: "2" }],
+      ["path", { d: "M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" }]
     ]
   };
 
@@ -214,7 +220,7 @@
   });
 
   function clearPopoverMenus() {
-    ["rib-move-menu", "rib-cat-menu", "rib-more-menu", "search-hints", "msg-context-menu"].forEach(function (id) {
+    ["rib-move-menu", "rib-copy-menu", "rib-cat-menu", "rib-more-menu", "search-hints", "msg-context-menu"].forEach(function (id) {
       var m = document.getElementById(id);
       if (m) m.hidden = true;
     });
@@ -679,7 +685,7 @@
     if (!query) return [];
     var out = [];
     String(query).split(/\s+/).forEach(function (tok) {
-      if (!tok) return;
+      if (!tok || tok.charAt(0) === "-") return;
       var colon = tok.indexOf(":");
       if (colon > 0) {
         var k = tok.slice(0, colon).toLowerCase();
@@ -809,6 +815,7 @@
     document.getElementById("rib-archive-btn").disabled = !hasTargets;
     document.getElementById("rib-junk-btn").disabled = !hasTargets;
     document.getElementById("rib-move-btn").disabled = !hasTargets;
+    document.getElementById("rib-copy-btn").disabled = !hasTargets;
     document.getElementById("rib-reply-btn").disabled = !hasActiveMsg;
     document.getElementById("rib-reply-all-btn").disabled = !hasActiveMsg;
     document.getElementById("rib-forward-btn").disabled = !hasActiveMsg;
@@ -853,10 +860,22 @@
     renderMoreMenuItems();
   }
 
+  function applyLightComposeUI() {
+    var isLight = Boolean(prefs.light_compose);
+    var editor = document.getElementById("cmp-editor");
+    var btn = document.getElementById("rte-light-compose-btn");
+    if (editor) editor.classList.toggle("light-paper", isLight);
+    if (btn) {
+      btn.classList.toggle("active", isLight);
+      btn.setAttribute("aria-pressed", String(isLight));
+    }
+  }
+
   function applyPrefsUI() {
     var app = document.getElementById("mercury-app");
     app.setAttribute("data-density", prefs.density === "compact" ? "compact" : "comfortable");
     app.setAttribute("data-show-preview", prefs.show_preview === false ? "false" : "true");
+    applyLightComposeUI();
     updateToolbarAndBulkState();
   }
 
@@ -995,8 +1014,13 @@
       hdr.appendChild(el("span", "acct-chev", isExp ? "▾" : "▸"));
       hdr.appendChild(el("span", "dot " + (a.status === "ok" ? "ok" : "err")));
       hdr.appendChild(el("span", "acct-label", a.email));
-      if (a.inbox_unread > 0) {
-        hdr.appendChild(el("span", "acct-badge", String(a.inbox_unread)));
+      var mbs = mailboxesByAccount[a.id];
+      var rolledAcctUnread = Array.isArray(mbs)
+        ? mbs.reduce(function (sum, mb) { return sum + Number(mb.unread_emails || 0); }, 0)
+        : Number(a.inbox_unread || 0);
+      var displayAcctUnread = isExp ? Number(a.inbox_unread || 0) : rolledAcctUnread;
+      if (displayAcctUnread > 0) {
+        hdr.appendChild(el("span", "acct-badge", String(displayAcctUnread)));
       }
       var delBtn = el("button", "acct-del", "×");
       delBtn.type = "button";
@@ -1030,13 +1054,51 @@
 
       if (isExp) {
         var fList = el("div", "folder-children");
-        var mbs = mailboxesByAccount[a.id];
         if (!mbs) {
           fList.appendChild(el("span", "pane-sub", "Memuat folder…"));
           ensureMailboxes(a.id).then(renderAccountsTree).catch(function () {});
         } else {
-          mbs.forEach(function (m) {
+          var byId = {};
+          var childrenMap = {};
+          mbs.forEach(function (mb) {
+            byId[mb.id] = mb;
+            childrenMap[mb.id] = [];
+          });
+          var roots = [];
+          mbs.forEach(function (mb) {
+            if (mb.parent_id && byId[mb.parent_id]) {
+              childrenMap[mb.parent_id].push(mb);
+            } else {
+              roots.push(mb);
+            }
+          });
+
+          var sumSubtreeUnread = function (mb) {
+            var total = Number(mb.unread_emails || 0);
+            (childrenMap[mb.id] || []).forEach(function (ch) {
+              total += sumSubtreeUnread(ch);
+            });
+            return total;
+          };
+
+          var renderFolderNode = function (m, container) {
+            var kids = childrenMap[m.id] || [];
+            var hasKids = kids.length > 0;
+            var fKey = a.id + ":" + m.id;
+            var isFoldCollapsed = Boolean(collapsedFolders[fKey]);
+
             var row = el("div", "mb-row");
+            if (hasKids) {
+              var chevBtn = el("button", "mb-chev", isFoldCollapsed ? "▸" : "▾");
+              chevBtn.type = "button";
+              chevBtn.title = isFoldCollapsed ? "Tampilkan subfolder" : "Sembunyikan subfolder";
+              chevBtn.addEventListener("click", function (ev) {
+                ev.stopPropagation();
+                collapsedFolders[fKey] = !isFoldCollapsed;
+                renderAccountsTree();
+              });
+              row.appendChild(chevBtn);
+            }
             var active = mode === "account" && activeAccountId === a.id && activeMailboxId === m.id;
             var btn = el("button", "mb-btn" + (active ? " active" : ""));
             btn.type = "button";
@@ -1044,8 +1106,12 @@
             left.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(m.role), 15));
             left.appendChild(el("span", "mb-name", m.name));
             btn.appendChild(left);
-            var cnt = m.unread_emails > 0 ? String(m.unread_emails) : (m.total_emails > 0 ? String(m.total_emails) : "");
-            if (cnt) btn.appendChild(el("span", "count-num", cnt));
+            var unreadVal = isFoldCollapsed && hasKids ? sumSubtreeUnread(m) : Number(m.unread_emails || 0);
+            if (unreadVal > 0) {
+              btn.appendChild(el("span", "count-num count-unread", String(unreadVal)));
+            } else if (Number(m.total_emails || 0) > 0) {
+              btn.appendChild(el("span", "count-num count-total", "[" + m.total_emails + "]"));
+            }
             btn.addEventListener("click", function () {
               closeFolderDrawer();
               selectAccountFolder(a.id, m.id);
@@ -1096,8 +1162,16 @@
               ops.appendChild(rmBtn);
             }
             row.appendChild(ops);
-            fList.appendChild(row);
-          });
+            container.appendChild(row);
+
+            if (hasKids && !isFoldCollapsed) {
+              var subBox = el("div", "folder-subtree");
+              kids.forEach(function (ch) { renderFolderNode(ch, subBox); });
+              container.appendChild(subBox);
+            }
+          };
+
+          roots.forEach(function (mb) { renderFolderNode(mb, fList); });
         }
         grp.appendChild(fList);
       }
@@ -1459,7 +1533,8 @@
 
   function buildEmailSrcdoc(rawHtml, opts) {
     var parser = new DOMParser();
-    var parsed = parser.parseFromString(String(rawHtml || ""), "text/html");
+    var normalizedHtml = String(rawHtml || "").replace(/--!>/g, "-->");
+    var parsed = parser.parseFromString(normalizedHtml, "text/html");
     var blocked = false;
 
     // Remove unsafe executable tags
@@ -2077,7 +2152,7 @@
       url = "/api/v1/mercury/unified/inbox?" + qs.join("&");
     } else {
       if (!activeAccountId) return Promise.resolve();
-      if (activeMailboxId && !searchQuery) qs.push("mailbox_id=" + encodeURIComponent(activeMailboxId));
+      if (activeMailboxId) qs.push("mailbox_id=" + encodeURIComponent(activeMailboxId));
       qs.push("position=" + pos);
       qs.push("limit=50");
       url = "/api/v1/mercury/accounts/" + activeAccountId + "/messages?" + qs.join("&");
@@ -2195,6 +2270,26 @@
     });
     setSyncStatus("Memproses " + entries.length + " email…");
     var undoBatches = [];
+    var isRemovalAction = action === "trash" || action === "archive" || action === "junk" || action === "move" || action === "delete";
+    var removedActive = isRemovalAction && activeMessage && entries.some(function (e) { return e.id === activeMessage.id; });
+    var nextCandidateId = null;
+    var nextFallbackIdx = -1;
+    if (removedActive) {
+      var removedIds = {};
+      entries.forEach(function (e) { removedIds[e.id] = true; });
+      var curIdx = messages.findIndex(function (m) { return m.id === activeMessage.id; });
+      if (curIdx >= 0) {
+        nextFallbackIdx = curIdx;
+        for (var i = curIdx + 1; i < messages.length; i++) {
+          if (!removedIds[messages[i].id]) { nextCandidateId = messages[i].id; break; }
+        }
+        if (!nextCandidateId) {
+          for (var j = curIdx - 1; j >= 0; j--) {
+            if (!removedIds[messages[j].id]) { nextCandidateId = messages[j].id; break; }
+          }
+        }
+      }
+    }
 
     return Promise.all(Object.keys(byAcct).map(function (aid) {
       var body = Object.assign({ ids: byAcct[aid], action: action }, extra || {});
@@ -2220,17 +2315,25 @@
         }
       });
     })).then(function () {
-      if (action === "trash" || action === "archive" || action === "junk" || action === "move" || action === "delete") {
-        if (activeMessage && entries.some(function (e) { return e.id === activeMessage.id; })) {
-          activeMessage = null;
-          activeThread = [];
-          renderReader();
-        }
-      }
       if (undoBatches.length) {
-        showUndoToast(entries.length + " email diperbarui (" + action + ")", { batches: undoBatches });
+        var actionLbl = action === "copy" ? "disalin" : action;
+        showUndoToast(entries.length + " email diperbarui (" + actionLbl + ")", { batches: undoBatches });
       }
-      return reloadAfterMutation();
+      return reloadAfterMutation().then(function () {
+        if (removedActive) {
+          var nextMsg = nextCandidateId ? messages.find(function (m) { return m.id === nextCandidateId; }) : null;
+          if (!nextMsg && nextFallbackIdx >= 0 && messages.length) {
+            nextMsg = messages[Math.min(nextFallbackIdx, messages.length - 1)];
+          }
+          if (nextMsg) {
+            openConversation(nextMsg.account_id || activeAccountId, nextMsg);
+          } else {
+            activeMessage = null;
+            activeThread = [];
+            renderReader();
+          }
+        }
+      });
     });
   }
 
@@ -2301,31 +2404,35 @@
     runBulkOnEntries(targetEntriesForRibbon(), act);
   });
 
-  document.getElementById("rib-move-btn").addEventListener("click", function (ev) {
-    ev.stopPropagation();
-    var menu = document.getElementById("rib-move-menu");
-    var wasHidden = menu.hidden;
-    clearPopoverMenus();
-    if (!wasHidden) return;
-    var targets = targetEntriesForRibbon();
-    if (!targets.length) return;
-    var acctId = targets[0].accountId;
-    ensureMailboxes(acctId).then(function (mbs) {
-      menu.replaceChildren();
-      mbs.forEach(function (m) {
-        var b = el("button", "menu-item");
-        b.type = "button";
-        b.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(m.role), 14));
-        b.appendChild(el("span", "", m.name));
-        b.addEventListener("click", function () {
-          menu.hidden = true;
-          runBulkOnEntries(targets, "move", { mailbox_id: m.id });
+  function bindFolderActionMenu(btnId, menuId, action) {
+    document.getElementById(btnId).addEventListener("click", function (ev) {
+      ev.stopPropagation();
+      var menu = document.getElementById(menuId);
+      var wasHidden = menu.hidden;
+      clearPopoverMenus();
+      if (!wasHidden) return;
+      var targets = targetEntriesForRibbon();
+      if (!targets.length) return;
+      var acctId = targets[0].accountId;
+      ensureMailboxes(acctId).then(function (mbs) {
+        menu.replaceChildren();
+        mbs.forEach(function (m) {
+          var b = el("button", "menu-item");
+          b.type = "button";
+          b.appendChild(el("span", "ico-slot")).appendChild(svgIcon(roleIconName(m.role), 14));
+          b.appendChild(el("span", "", m.name));
+          b.addEventListener("click", function () {
+            menu.hidden = true;
+            runBulkOnEntries(targets, action, { mailbox_id: m.id });
+          });
+          menu.appendChild(b);
         });
-        menu.appendChild(b);
+        menu.hidden = false;
       });
-      menu.hidden = false;
     });
-  });
+  }
+  bindFolderActionMenu("rib-move-btn", "rib-move-menu", "move");
+  bindFolderActionMenu("rib-copy-btn", "rib-copy-menu", "copy");
 
   document.getElementById("rib-cat-btn").addEventListener("click", function (ev) {
     ev.stopPropagation();
@@ -2590,17 +2697,56 @@
     });
   }
 
+  function sanitizeSignatureHtml(rawHtml) {
+    var parser = new DOMParser();
+    var parsed = parser.parseFromString(String(rawHtml || ""), "text/html");
+    parsed.querySelectorAll("script, noscript, iframe, frame, frameset, object, embed, applet, meta, style, link, form, input, button").forEach(function (n) { n.remove(); });
+    var imgCount = 0;
+    parsed.querySelectorAll("*").forEach(function (n) {
+      Array.prototype.slice.call(n.attributes).forEach(function (a) {
+        var name = a.name.toLowerCase();
+        var val = a.value || "";
+        if (name.indexOf("on") === 0) {
+          n.removeAttribute(a.name);
+          return;
+        }
+        if ((name === "href" || name === "src" || name === "xlink:href" || name === "formaction") && /^\s*javascript:/i.test(val)) {
+          n.removeAttribute(a.name);
+        }
+      });
+      if (n.tagName.toUpperCase() === "IMG") {
+        var src = (n.getAttribute("src") || "").trim();
+        var safeData = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(src);
+        if (!safeData || imgCount >= 4) {
+          n.remove();
+        } else {
+          imgCount++;
+          n.removeAttribute("srcset");
+        }
+      }
+    });
+    return parsed.body ? parsed.body.innerHTML : "";
+  }
+
   function populateSanitizedEditorHtml(editor, rawHtml) {
     var parser = new DOMParser();
     var parsed = parser.parseFromString(String(rawHtml || ""), "text/html");
     parsed.querySelectorAll("script, iframe, object, embed, meta, style, link").forEach(function (n) { n.remove(); });
     parsed.querySelectorAll("*").forEach(function (n) {
       Array.prototype.slice.call(n.attributes).forEach(function (a) {
-        if (a.name.toLowerCase().indexOf("on") === 0) n.removeAttribute(a.name);
-        if ((a.name.toLowerCase() === "href" || a.name.toLowerCase() === "src") && /^\s*javascript:/i.test(a.value || "")) {
+        var name = a.name.toLowerCase();
+        var val = a.value || "";
+        if (name.indexOf("on") === 0) n.removeAttribute(a.name);
+        if ((name === "href" || name === "src") && /^\s*javascript:/i.test(val)) {
           n.removeAttribute(a.name);
         }
       });
+      if (n.tagName.toUpperCase() === "IMG") {
+        var src = (n.getAttribute("src") || "").trim();
+        var okData = /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/=\s]+$/i.test(src);
+        var okHttp = /^https?:\/\//i.test(src);
+        if (!okData && !okHttp) n.remove();
+      }
     });
     while (parsed.body && parsed.body.firstChild) {
       editor.appendChild(document.importNode(parsed.body.firstChild, true));
@@ -2649,7 +2795,7 @@
     var editor = document.getElementById("cmp-editor");
     editor.replaceChildren();
 
-    // Signature stays ABOVE quoted text in Reply / Forward (and editable on New Mail), NOT pushed below quote
+    // Leave clean typing room above signature, and keep signature above quoted text (#2960, #2516)
     var sig = prefs.signatures && prefs.signatures[String(aid)];
     var quoteText = (prefill && prefill.quoteText) || "";
     if (prefill && prefill.htmlBody) {
@@ -2657,9 +2803,20 @@
     } else if (prefill && prefill.draftText) {
       appendPlainTextLines(editor, prefill.draftText);
     } else {
-      editor.appendChild(document.createElement("br"));
-      if (sig && sig.enabled && sig.text) {
-        appendPlainTextLines(editor, "\n-- \n" + sig.text);
+      var topLine = document.createElement("div");
+      topLine.appendChild(document.createElement("br"));
+      editor.appendChild(topLine);
+      if (sig && sig.enabled && (sig.html || sig.text)) {
+        var sigWrap = el("div", "mercury-sig");
+        var sigHtml = sig.html ? sanitizeSignatureHtml(sig.html) : "";
+        if (sigHtml) {
+          appendPlainTextLines(sigWrap, "-- ");
+          sigWrap.appendChild(document.createElement("br"));
+          populateSanitizedEditorHtml(sigWrap, sigHtml);
+        } else {
+          appendPlainTextLines(sigWrap, "-- \n" + sig.text);
+        }
+        editor.appendChild(sigWrap);
       }
       if (quoteText) {
         editor.appendChild(document.createElement("br"));
@@ -2671,6 +2828,7 @@
 
     composeOpen = true;
     composePopout = false;
+    applyLightComposeUI();
     renderReader();
     setTimeout(function () {
       if (composeState.to.length) editor.focus();
@@ -2761,6 +2919,124 @@
       document.getElementById("cmp-editor").focus();
       document.execCommand("createLink", false, url);
     }
+  });
+  document.getElementById("rte-light-compose-btn").addEventListener("click", function () {
+    prefs.light_compose = !prefs.light_compose;
+    applyLightComposeUI();
+    void savePrefsSilent();
+  });
+
+  // Table insertion & cell editing (#2985)
+  function activeEditorCell() {
+    var editor = document.getElementById("cmp-editor");
+    var sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !editor) return null;
+    var node = sel.anchorNode;
+    if (node && node.nodeType === 3) node = node.parentElement;
+    var cell = node && node.closest ? node.closest("td, th") : null;
+    return (cell && editor.contains(cell)) ? cell : null;
+  }
+  function syncTableToolbar() {
+    var inCell = Boolean(activeEditorCell());
+    document.getElementById("rte-table-row-btn").hidden = !inCell;
+    document.getElementById("rte-table-col-btn").hidden = !inCell;
+  }
+  function appendTableRowAfter(row) {
+    var tr = document.createElement("tr");
+    var count = row.cells ? row.cells.length : 2;
+    for (var i = 0; i < count; i++) {
+      var td = document.createElement("td");
+      td.appendChild(document.createElement("br"));
+      tr.appendChild(td);
+    }
+    row.parentNode.insertBefore(tr, row.nextSibling);
+    return tr;
+  }
+  function focusCellStart(cell) {
+    if (!cell) return;
+    var range = document.createRange();
+    range.setStart(cell, 0);
+    range.collapse(true);
+    var sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  }
+  document.getElementById("rte-table-btn").addEventListener("click", function () {
+    var editor = document.getElementById("cmp-editor");
+    editor.focus();
+    var tbl = document.createElement("table");
+    tbl.setAttribute("border", "1");
+    tbl.setAttribute("cellpadding", "6");
+    tbl.setAttribute("cellspacing", "0");
+    tbl.style.borderCollapse = "collapse";
+    tbl.style.width = "100%";
+    var tbody = document.createElement("tbody");
+    for (var r = 0; r < 2; r++) {
+      var tr = document.createElement("tr");
+      for (var c = 0; c < 2; c++) {
+        var td = document.createElement("td");
+        td.appendChild(document.createElement("br"));
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tbl.appendChild(tbody);
+    var p = document.createElement("p");
+    p.appendChild(document.createElement("br"));
+    var sel = window.getSelection();
+    if (sel && sel.rangeCount && editor.contains(sel.anchorNode)) {
+      var range = sel.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(p);
+      range.insertNode(tbl);
+    } else {
+      editor.appendChild(tbl);
+      editor.appendChild(p);
+    }
+    focusCellStart(tbl.querySelector("td"));
+    syncTableToolbar();
+  });
+  document.getElementById("rte-table-row-btn").addEventListener("click", function () {
+    var cell = activeEditorCell();
+    if (!cell) return;
+    var tr = appendTableRowAfter(cell.parentElement);
+    focusCellStart(tr.cells[0]);
+  });
+  document.getElementById("rte-table-col-btn").addEventListener("click", function () {
+    var cell = activeEditorCell();
+    if (!cell) return;
+    var tbl = cell.closest("table");
+    if (!tbl) return;
+    Array.prototype.forEach.call(tbl.rows, function (row) {
+      var td = document.createElement("td");
+      td.appendChild(document.createElement("br"));
+      row.appendChild(td);
+    });
+  });
+  var cmpEditorEl = document.getElementById("cmp-editor");
+  cmpEditorEl.addEventListener("keyup", syncTableToolbar);
+  cmpEditorEl.addEventListener("mouseup", syncTableToolbar);
+  cmpEditorEl.addEventListener("keydown", function (ev) {
+    if (ev.key !== "Tab") return;
+    var cell = activeEditorCell();
+    if (!cell) return;
+    var tbl = cell.closest("table");
+    if (!tbl) return;
+    var allCells = Array.prototype.slice.call(tbl.querySelectorAll("td, th"));
+    var idx = allCells.indexOf(cell);
+    if (idx < 0) return;
+    ev.preventDefault();
+    if (ev.shiftKey) {
+      if (idx > 0) focusCellStart(allCells[idx - 1]);
+    } else if (idx + 1 < allCells.length) {
+      focusCellStart(allCells[idx + 1]);
+    } else {
+      var newRow = appendTableRowAfter(cell.parentElement);
+      focusCellStart(newRow.cells[0]);
+    }
+  });
+  document.addEventListener("selectionchange", function () {
+    if (composeOpen) syncTableToolbar();
   });
 
   document.getElementById("cmp-file-input").addEventListener("change", function (ev) {
@@ -2941,12 +3217,63 @@
     });
   });
 
-  // Settings Modal (Signatures, Categories, View/Privacy)
+  // Settings Modal (Rich HTML Signatures with inline images, Categories, View/Privacy)
   function syncSignatureFieldsForAccount(aid) {
     var sig = (prefs.signatures && prefs.signatures[String(aid)]) || { enabled: false, text: "", html: "" };
     document.getElementById("sig-enabled").checked = Boolean(sig.enabled);
-    document.getElementById("sig-text").value = sig.text || "";
+    var sigEditor = document.getElementById("sig-editor");
+    sigEditor.replaceChildren();
+    if (sig.html) {
+      populateSanitizedEditorHtml(sigEditor, sanitizeSignatureHtml(sig.html));
+    } else if (sig.text) {
+      appendPlainTextLines(sigEditor, sig.text);
+    }
   }
+
+  document.querySelectorAll(".sig-cmd-btn[data-sig-cmd]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      document.getElementById("sig-editor").focus();
+      document.execCommand(btn.dataset.sigCmd, false, null);
+    });
+  });
+  document.getElementById("sig-link-btn").addEventListener("click", function () {
+    var url = window.prompt("Masukkan URL tautan (https://...):", "https://");
+    if (url && /^https?:\/\//i.test(url)) {
+      document.getElementById("sig-editor").focus();
+      document.execCommand("createLink", false, url);
+    }
+  });
+  document.getElementById("sig-img-input").addEventListener("change", function (ev) {
+    var file = ev.target.files && ev.target.files[0];
+    ev.target.value = "";
+    if (!file) return;
+    var msgEl = document.getElementById("settings-msg");
+    var sigEditor = document.getElementById("sig-editor");
+    if (!/^image\/(png|jpeg|gif|webp)$/i.test(file.type || "")) {
+      msgEl.textContent = "Format gambar harus PNG, JPEG, GIF, atau WebP.";
+      return;
+    }
+    if (file.size > 256 * 1024) {
+      msgEl.textContent = "Ukuran gambar maksimal 256 KB.";
+      return;
+    }
+    if (sigEditor.querySelectorAll("img").length >= 4) {
+      msgEl.textContent = "Maksimal 4 gambar dalam satu tanda tangan.";
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var img = document.createElement("img");
+      img.src = String(reader.result || "");
+      img.alt = file.name || "Logo";
+      img.style.maxHeight = "96px";
+      img.style.maxWidth = "100%";
+      sigEditor.focus();
+      sigEditor.appendChild(img);
+      msgEl.textContent = "Gambar disisipkan.";
+    };
+    reader.readAsDataURL(file);
+  });
 
   function openSettingsModal() {
     document.getElementById("settings-msg").textContent = "";
@@ -3003,11 +3330,13 @@
     var aid = document.getElementById("sig-account-select").value;
     if (aid) {
       if (!prefs.signatures) prefs.signatures = {};
-      var txt = document.getElementById("sig-text").value;
+      var sigEditor = document.getElementById("sig-editor");
+      var cleanHtml = sanitizeSignatureHtml(sigEditor.innerHTML);
+      var txt = (sigEditor.innerText || sigEditor.textContent || "").trim();
       prefs.signatures[aid] = {
         enabled: document.getElementById("sig-enabled").checked,
         text: txt,
-        html: txt
+        html: cleanHtml
       };
     }
     var catRows = document.querySelectorAll("#settings-cats-list .cat-edit-row");

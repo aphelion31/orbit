@@ -1709,6 +1709,10 @@ mod tests {
         assert!(ui_html.contains("inline-compose"));
         assert!(ui_html.contains("favorites-list"));
         assert!(ui_html.contains("rib-more-btn"));
+        assert!(ui_html.contains("rib-copy-btn"));
+        assert!(ui_html.contains("rte-table-btn"));
+        assert!(ui_html.contains("rte-light-compose-btn"));
+        assert!(ui_html.contains("sig-editor"));
         assert!(ui_html.contains("msg-context-menu"));
         assert!(!ui_html.contains("nav-pills"));
 

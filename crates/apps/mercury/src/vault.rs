@@ -199,6 +199,8 @@ pub struct MercuryPrefs {
     pub block_remote_images: bool,
     #[serde(default = "default_show_preview")]
     pub show_preview: bool,
+    #[serde(default)]
+    pub light_compose: bool,
     pub density: String,
 }
 
@@ -241,6 +243,7 @@ impl Default for MercuryPrefs {
             conversation_view: true,
             block_remote_images: true,
             show_preview: true,
+            light_compose: false,
             density: "comfortable".to_string(),
         }
     }
@@ -254,7 +257,7 @@ fn is_valid_hex_color(s: &str) -> bool {
 pub fn sanitize_prefs(mut prefs: MercuryPrefs) -> MercuryPrefs {
     prefs
         .signatures
-        .retain(|k, v| !k.trim().is_empty() && k.len() <= 32 && v.html.len() <= 32_768 && v.text.len() <= 16_384);
+        .retain(|k, v| !k.trim().is_empty() && k.len() <= 32 && v.html.len() <= 524_288 && v.text.len() <= 16_384);
 
     let mut clean_cats = Vec::new();
     let mut seen = std::collections::HashSet::new();
@@ -614,5 +617,28 @@ mod tests {
             prefs_key_for_owner("usera@circleit.dev"),
             prefs_key_for_owner("admin@circleit.dev")
         );
+    }
+
+    #[test]
+    fn light_compose_defaults_false_and_allows_rich_inline_signature_html() {
+        let legacy: MercuryPrefs = serde_json::from_str(r#"{"density":"comfortable"}"#).unwrap();
+        assert!(!legacy.light_compose);
+
+        let large_html = format!("<img src=\"data:image/png;base64,{}\">", "A".repeat(120_000));
+        let mut prefs = MercuryPrefs {
+            light_compose: true,
+            ..Default::default()
+        };
+        prefs.signatures.insert(
+            "1".into(),
+            SignaturePref {
+                enabled: true,
+                html: large_html,
+                text: "Logo".into(),
+            },
+        );
+        let cleaned = sanitize_prefs(prefs);
+        assert!(cleaned.light_compose);
+        assert!(cleaned.signatures.contains_key("1"));
     }
 }

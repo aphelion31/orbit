@@ -81,6 +81,7 @@
           <div class="hint-row"><code>has:attachment</code><span>Memiliki lampiran</span></div>
           <div class="hint-row"><code>is:unread / is:flagged / is:pinned</code><span>Status pesan</span></div>
           <div class="hint-row"><code>cat:keuangan</code><span>Berdasarkan kategori</span></div>
+          <div class="hint-row"><code>-kata / -from:bot</code><span>Kecualikan hasil</span></div>
           <div class="hint-row"><code>after:2026-11-01 before:2026-12-04</code><span>Rentang tanggal</span></div>
         </div>
       </div>
@@ -168,6 +169,14 @@
             <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
           </button>
           <div id="rib-move-menu" class="popover-menu" hidden></div>
+        </div>
+        <div class="dropdown-wrap">
+          <button id="rib-copy-btn" class="rbtn" type="button" title="Salin ke folder" disabled>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span class="rib-txt">Salin</span>
+            <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div id="rib-copy-menu" class="popover-menu" hidden></div>
         </div>
       </div>
       <span class="ribbon-sep" aria-hidden="true"></span>
@@ -372,8 +381,12 @@
               <button class="rte-btn" data-cmd="insertOrderedList" type="button" title="Daftar bernomor">1. List</button>
               <button class="rte-btn" data-cmd="formatBlock" data-arg="BLOCKQUOTE" type="button" title="Kutipan">“ Kutipan</button>
               <button id="rte-link-btn" class="rte-btn" type="button" title="Sisipkan tautan">Tautan</button>
+              <button id="rte-table-btn" class="rte-btn" type="button" title="Sisipkan tabel 2x2">Tabel</button>
+              <button id="rte-table-row-btn" class="rte-btn" type="button" title="Tambah baris ke tabel" hidden>+ Baris</button>
+              <button id="rte-table-col-btn" class="rte-btn" type="button" title="Tambah kolom ke tabel" hidden>+ Kolom</button>
               <button class="rte-btn" data-cmd="removeFormat" type="button" title="Bersihkan format">Bersih</button>
               <span class="rte-spacer"></span>
+              <button id="rte-light-compose-btn" class="rte-btn" type="button" title="Gunakan kertas putih saat menulis di mode gelap">Kertas Terang</button>
               <label class="rte-attach-btn" title="Lampirkan berkas (maks 24 MB)">
                 <input id="cmp-file-input" type="file" multiple hidden />
                 <span class="ico-slot" data-ico="paperclip"></span>
@@ -514,7 +527,18 @@
             <select id="sig-account-select" class="field"></select>
           </div>
           <label class="check-row"><input id="sig-enabled" type="checkbox" /><span>Sertakan tanda tangan otomatis saat menulis email baru</span></label>
-          <textarea id="sig-text" class="textarea" rows="4" placeholder="Salam hangat,&#10;Tim Support · CircleIT"></textarea>
+          <div class="sig-toolbar" role="toolbar" aria-label="Format tanda tangan">
+            <button class="rte-btn sig-cmd-btn" data-sig-cmd="bold" type="button" title="Tebal"><strong>B</strong></button>
+            <button class="rte-btn sig-cmd-btn" data-sig-cmd="italic" type="button" title="Miring"><em>I</em></button>
+            <button class="rte-btn sig-cmd-btn" data-sig-cmd="underline" type="button" title="Garis bawah"><u>U</u></button>
+            <button id="sig-link-btn" class="rte-btn" type="button" title="Sisipkan tautan">Tautan</button>
+            <label class="rte-attach-btn" title="Sisipkan gambar inline (PNG/JPEG/GIF/WebP, maks 256 KB)">
+              <input id="sig-img-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+              <span>+ Gambar</span>
+            </label>
+          </div>
+          <div id="sig-editor" class="sig-editor" contenteditable="true" aria-label="Tanda tangan HTML"></div>
+          <span class="pane-sub">Mendukung HTML &amp; gambar inline PNG/JPEG/GIF/WebP (maks 256 KB/gambar, maks 4 gambar).</span>
         </div>
 
         <div class="settings-sec">
