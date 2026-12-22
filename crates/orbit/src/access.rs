@@ -95,6 +95,7 @@ pub struct ImpersonationClaims {
 pub fn routes() -> Router<OrbitState> {
     Router::new()
         .route("/session-bar.js", get(session_bar_js))
+        .route("/inkfolk.min.js", get(inkfolk_js))
         .route("/tools/veyra-mark.svg", get(tool_veyra_mark))
         .route("/tools/polaris-mark.svg", get(tool_polaris_mark))
         .route("/tools/relay-mark.svg", get(tool_relay_mark))
@@ -511,6 +512,14 @@ async fn tool_klyro_mark() -> impl IntoResponse {
         ],
         include_str!("../../../web/tools/klyro-mark.svg"),
     )
+}
+
+async fn inkfolk_js() -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("inkfolk.min.js"),
+    )
+        .into_response()
 }
 
 async fn session_bar_js() -> Response {
@@ -1460,6 +1469,15 @@ mod tests {
             html_escape("<script>\"a\" & 'b'</script>"),
             "&lt;script&gt;&quot;a&quot; &amp; &#39;b&#39;&lt;/script&gt;"
         );
+    }
+
+    #[tokio::test]
+    async fn inkfolk_script_is_served_as_javascript() {
+        let res = inkfolk_js().await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert_eq!(res.headers()[header::CONTENT_TYPE], "text/javascript; charset=utf-8");
+        let bytes = axum::body::to_bytes(res.into_body(), 64 * 1024).await.expect("body");
+        assert!(String::from_utf8_lossy(&bytes).contains("createAvatarDataUri"));
     }
 
     #[tokio::test]

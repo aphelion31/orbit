@@ -22,7 +22,7 @@ RUN --mount=type=cache,target=/root/.bun/install/cache bun install --frozen-lock
 COPY web/tools/klyro .
 RUN bun run typecheck && bun run build
 
-FROM rust:1-bookworm AS builder
+FROM rust:1.100.1-bookworm AS builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake make g++ pkg-config \
     && rm -rf /var/lib/apt/lists/*
