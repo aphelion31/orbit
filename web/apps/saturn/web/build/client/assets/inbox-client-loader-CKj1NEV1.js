@@ -1,1 +1,0 @@
-import{F as e}from"./react-vendor-DuvvUhzU.js";var t=({params:t})=>{let{workspaceSlug:n,projectId:r}=t;throw e(`/${n}/projects/${r}/intake/`)};export{t as clientLoader};

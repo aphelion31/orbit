@@ -1,1 +1,0 @@
-var e=`/assets/gitlab-logo-BL2xQyij.svg`;export{e as t};

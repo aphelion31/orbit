@@ -238,8 +238,8 @@ print(f"DONE_STATE={done}")
 echo "✔ Meta & seeded default config OK (ws=$WS_SLUG proj=$PROJ_IDENT)"
 
 ANCHOR_ANON_CODE=$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/public/workspaces/$WS_SLUG/projects/$PROJ_ID/anchor/")
-[[ "$ANCHOR_ANON_CODE" == "401" ]] || fail "Expected 401 for unauthenticated public project anchor (#10402), got $ANCHOR_ANON_CODE"
-echo "✔ Public project anchor requires auth (#10402)"
+[[ "$ANCHOR_ANON_CODE" == "404" ]] || fail "Expected 404 for unpublished public project anchor (#10731), got $ANCHOR_ANON_CODE"
+echo "✔ Unpublished public project anchor returns 404 (#10731)"
 
 # Update default destination state explicitly to Todo
 curl -sf "${AUTH[@]}" -X PUT "$OA/config" -d "{

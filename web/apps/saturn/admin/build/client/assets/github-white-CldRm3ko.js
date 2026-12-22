@@ -1,1 +1,0 @@
-var e=`/assets/github-black-DmZ70PA_.png`,t=`/assets/github-white-BwRnG8jn.png`;export{e as n,t};
