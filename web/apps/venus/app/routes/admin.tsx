@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router";
 import { Globe, Plus, Shield, Users } from "lucide-react";
 import { KpiCard } from "~/components/Charts";
+import { PersonAvatar } from "~/components/PersonAvatar";
 import { WebsiteFavicon } from "~/components/WebsiteFavicon";
 import { apiFetch } from "~/lib/api";
 import { formatDateTime } from "~/lib/format";
@@ -130,7 +131,7 @@ export default function AdminRoute() {
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {users.map((u) => (
                   <tr key={u.id} className="hover:bg-[var(--bg-muted)]/40">
-                    <td className="px-4 py-3 font-semibold">{u.username}</td>
+                    <td className="px-4 py-3 font-semibold"><span className="flex items-center gap-2"><PersonAvatar seed={u.username} />{u.username}</span></td>
                     <td className="px-4 py-3">
                       <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-semibold">{u.role}</span>
                     </td>

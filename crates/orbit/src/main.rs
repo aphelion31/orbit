@@ -1382,6 +1382,10 @@ mod tests {
         assert!(auth_resp.starts_with("HTTP/1.1 200 "), "resp={auth_resp}");
         assert!(auth_resp.contains("Unified Workspace SSO"));
 
+        let inkfolk = raw_http_get(addr, "/api/v1/orbit/inkfolk.min.js").await;
+        assert!(inkfolk.starts_with("HTTP/1.1 200 "), "script status: {inkfolk:.100}");
+        assert!(inkfolk.contains("createAvatarDataUri"));
+
         for s_path in ["/apps/venus/script.js", "/venus/script.js"] {
             let script_resp = raw_http_get(addr, s_path).await;
             assert!(

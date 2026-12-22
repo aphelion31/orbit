@@ -2729,6 +2729,7 @@
     </footer>
   </main>
 
+  <script src="/api/v1/orbit/inkfolk.min.js"></script>
   <script>
     (function () {
       var KEY = "orbit.theme.v2.orbit";
@@ -3623,29 +3624,60 @@
         return raw ? raw.charAt(0).toUpperCase() : "U";
       }
 
-      function renderAvatarBox(box, url, initialText) {
+      var avatarCache = new Map();
+      function avatarPortrait(user) {
+        var seed = String((user && user.name) || "").trim() || String((user && user.email) || "").trim();
+        seed = seed.toLowerCase().slice(0, 128);
+        if (!seed || !window.inkfolk) return "";
+        if (!avatarCache.has(seed)) {
+          try { avatarCache.set(seed, window.inkfolk.createAvatarDataUri({ style: "folk", seed: seed, size: 96, motion: false })); }
+          catch (e) { return ""; }
+        }
+        return avatarCache.get(seed);
+      }
+
+      function renderAvatarBox(box, url, user) {
         if (!box) return;
         box.replaceChildren();
-        if (url) {
-          var img = document.createElement("img");
-          img.src = url;
-          img.alt = initialText || "Avatar";
-          box.appendChild(img);
-        } else {
-          box.textContent = initialText || "U";
-        }
+        var fallback = function () { box.textContent = userInitial(user); };
+        var portrait = avatarPortrait(user);
+        if (!url && !portrait) return fallback();
+        var img = document.createElement("img");
+        img.alt = "";
+        img.onerror = function () {
+          if (url && portrait) { url = ""; img.src = portrait; }
+          else fallback();
+        };
+        img.src = url || portrait;
+        box.appendChild(img);
       }
 
       function setTopbarAvatar(url) {
         if (!userAvatarEl) return;
-        if (url) {
-          userAvatarEl.src = url;
+        var portrait = avatarPortrait(currentMe);
+        userAvatarEl.onerror = function () {
+          if (url && portrait) { url = ""; userAvatarEl.src = portrait; }
+          else { userAvatarEl.removeAttribute("src"); userAvatarEl.hidden = true; }
+        };
+        if (url || portrait) {
+          userAvatarEl.src = url || portrait;
           userAvatarEl.hidden = false;
         } else {
           userAvatarEl.removeAttribute("src");
           userAvatarEl.hidden = true;
         }
       }
+
+      function modalAvatarUser() {
+        return { name: acFName ? acFName.value : "", email: acFEmail ? acFEmail.value : "" };
+      }
+
+      function refreshModalAvatar() {
+        renderAvatarBox(acAvatarPreview, pendingAvatarPreviewUrl || modalAvatarUrl, modalAvatarUser());
+      }
+      var modalAvatarUrl = "";
+      if (acFName) acFName.addEventListener("input", refreshModalAvatar);
+      if (acFEmail) acFEmail.addEventListener("input", refreshModalAvatar);
 
       function uploadUserAvatarFile(userId, file) {
         var fd = new FormData();
@@ -3662,6 +3694,7 @@
 
       function openUserModal(user) {
         editingUserId = user ? user.id : null;
+        modalAvatarUrl = user ? (user.avatar_url || "") : "";
         if (pendingAvatarPreviewUrl) {
           try { URL.revokeObjectURL(pendingAvatarPreviewUrl); } catch (e) {}
           pendingAvatarPreviewUrl = null;
@@ -3669,7 +3702,7 @@
         pendingAvatarFile = null;
         if (acFAvatar) acFAvatar.value = "";
         if (acAvatarHint) acAvatarHint.textContent = "PNG/JPG/WEBP/GIF · maks 5 MB (sinkron ke Pulsar & Saturn)";
-        renderAvatarBox(acAvatarPreview, user ? user.avatar_url : "", userInitial(user));
+        renderAvatarBox(acAvatarPreview, user ? user.avatar_url : "", user);
         if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = !(user && user.avatar_url);
         if (acModalErr) acModalErr.textContent = "";
         if (acModalTitle) acModalTitle.textContent = user ? ("Edit User · " + user.email) : "Buat User Orbit";
@@ -3724,7 +3757,7 @@
             }
             pendingAvatarFile = file;
             pendingAvatarPreviewUrl = URL.createObjectURL(file);
-            renderAvatarBox(acAvatarPreview, pendingAvatarPreviewUrl, (acFName && acFName.value ? acFName.value.trim().charAt(0).toUpperCase() : "U"));
+            renderAvatarBox(acAvatarPreview, pendingAvatarPreviewUrl, modalAvatarUser());
             if (acAvatarHint) acAvatarHint.textContent = "Siap diupload setelah user dibuat: " + file.name;
             if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = false;
             return;
@@ -3734,7 +3767,8 @@
           if (acAvatarHint) acAvatarHint.textContent = "Mengupload foto profil...";
           uploadUserAvatarFile(editingUserId, file)
             .then(function (updated) {
-              renderAvatarBox(acAvatarPreview, updated.avatar_url, userInitial(updated));
+              modalAvatarUrl = updated.avatar_url || "";
+              renderAvatarBox(acAvatarPreview, updated.avatar_url, updated);
               if (acAvatarRemoveBtn) acAvatarRemoveBtn.hidden = !updated.avatar_url;
               if (acAvatarHint) acAvatarHint.textContent = "Foto profil diperbarui & disinkronkan ke Pulsar + Saturn.";
               if (currentMe && updated.email && updated.email.toLowerCase() === String(currentMe.email || "").toLowerCase()) {
@@ -3763,7 +3797,7 @@
               pendingAvatarPreviewUrl = null;
             }
             if (acFAvatar) acFAvatar.value = "";
-            renderAvatarBox(acAvatarPreview, "", (acFName && acFName.value ? acFName.value.trim().charAt(0).toUpperCase() : "U"));
+            renderAvatarBox(acAvatarPreview, "", modalAvatarUser());
             acAvatarRemoveBtn.hidden = true;
             return;
           }
@@ -3778,7 +3812,8 @@
               return r.json();
             })
             .then(function (updated) {
-              renderAvatarBox(acAvatarPreview, "", userInitial(updated));
+              modalAvatarUrl = "";
+              renderAvatarBox(acAvatarPreview, "", updated);
               acAvatarRemoveBtn.hidden = true;
               if (acAvatarHint) acAvatarHint.textContent = "Foto profil dihapus.";
               if (currentMe && updated.email && updated.email.toLowerCase() === String(currentMe.email || "").toLowerCase()) {
@@ -4039,7 +4074,7 @@
           var tdUser = document.createElement("td");
           var cell = el("div", "ac-user-cell");
           var av = el("div", "ac-avatar");
-          renderAvatarBox(av, u.avatar_url, userInitial(u));
+          renderAvatarBox(av, u.avatar_url, u);
           var textWrap = document.createElement("div");
           textWrap.style.minWidth = "0";
           var nm = document.createElement("div");

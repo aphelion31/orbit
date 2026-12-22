@@ -655,6 +655,25 @@
     return AVATAR_COLORS[sum % AVATAR_COLORS.length];
   }
 
+  var avatarCache = new Map();
+  function renderSenderAvatar(item, colorSeed) {
+    var av = el("div", "avatar", avatarInitials(item));
+    av.style.backgroundColor = avatarColor(colorSeed || "");
+    var seed = String((item && item.name) || "").trim() || String((item && item.email) || "").trim();
+    seed = seed.toLowerCase().slice(0, 128);
+    if (!seed || !window.inkfolk) return av;
+    try {
+      if (!avatarCache.has(seed)) avatarCache.set(seed, window.inkfolk.createAvatarDataUri({ style: "folk", seed: seed, size: 96, motion: false }));
+      var img = document.createElement("img");
+      img.alt = "";
+      img.src = avatarCache.get(seed);
+      av.textContent = "";
+      img.onerror = function () { img.remove(); av.textContent = avatarInitials(item); };
+      av.appendChild(img);
+    } catch (e) { /* Keep initials when generation fails. */ }
+    return av;
+  }
+
   function formatShortDate(iso) {
     if (!iso) return "";
     var d = new Date(iso);
@@ -1330,9 +1349,8 @@
       chkWrap.appendChild(chk);
       leftCol.appendChild(chkWrap);
 
-      var firstFrom = Array.isArray(msg.from) && msg.from[0] ? msg.from[0] : { name: "", email: "?" };
-      var av = el("div", "avatar", avatarInitials(firstFrom));
-      av.style.backgroundColor = avatarColor(firstFrom.email || msg.subject);
+      var firstFrom = Array.isArray(msg.from) && msg.from[0] ? msg.from[0] : { name: "", email: "" };
+      var av = renderSenderAvatar(firstFrom, firstFrom.email || msg.subject);
       leftCol.appendChild(av);
       row.appendChild(leftCol);
 
@@ -1994,9 +2012,8 @@
       var singleMsg = activeThread[0];
       var sRow = el("div", "msg-head-row");
       var sWrap = el("div", "msg-card-sender-wrap");
-      var from0 = (singleMsg.from && singleMsg.from[0]) || { name: "", email: "?" };
-      var av = el("div", "avatar", avatarInitials(from0));
-      av.style.backgroundColor = avatarColor(from0.email || singleMsg.subject);
+      var from0 = (singleMsg.from && singleMsg.from[0]) || { name: "", email: "" };
+      var av = renderSenderAvatar(from0, from0.email || singleMsg.subject);
       sWrap.appendChild(av);
       var meta = el("div", "msg-card-meta");
       meta.appendChild(el("div", "msg-card-from", formatAddrs(singleMsg.from)));
@@ -2021,9 +2038,8 @@
         var cardHead = el("div", "msg-card-head");
 
         var sWrap = el("div", "msg-card-sender-wrap");
-        var from0 = (msg.from && msg.from[0]) || { name: "", email: "?" };
-        var av = el("div", "avatar", avatarInitials(from0));
-        av.style.backgroundColor = avatarColor(from0.email || msg.subject);
+        var from0 = (msg.from && msg.from[0]) || { name: "", email: "" };
+        var av = renderSenderAvatar(from0, from0.email || msg.subject);
         sWrap.appendChild(av);
         var meta = el("div", "msg-card-meta");
         meta.appendChild(el("div", "msg-card-from", formatAddrs(msg.from)));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router";
 import { KpiCard } from "~/components/Charts";
+import { PersonAvatar } from "~/components/PersonAvatar";
 import { WebsiteHeader, useWebsiteContext } from "~/components/WebsiteHeader";
 import { apiFetch } from "~/lib/api";
 import { countryLabel, formatCompact, formatDateTime, formatDuration } from "~/lib/format";
@@ -91,7 +92,7 @@ export default function WebsiteSessionsRoute() {
                 onClick={() => void openActivity(s.id)}
                 className="cursor-pointer hover:bg-[var(--bg-muted)]/40"
               >
-                <td className="px-4 py-2.5 font-mono text-[var(--accent)]">{s.id.slice(0, 8)}...</td>
+                <td className="px-4 py-2.5 font-mono text-[var(--accent)]"><span className="flex items-center gap-2"><PersonAvatar seed={s.id} />{s.id.slice(0, 8)}...</span></td>
                 <td className="px-4 py-2.5">{s.country ? countryLabel(s.country) : "—"}</td>
                 <td className="px-4 py-2.5">{[s.browser, s.os].filter(Boolean).join(" / ") || "—"}</td>
                 <td className="px-4 py-2.5">{s.device || "desktop"}</td>
