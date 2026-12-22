@@ -1,0 +1,1 @@
+import{F as e}from"./react-vendor-DuvvUhzU.js";import{Li as t,un as n}from"./plane-packages-DtnQXM8z.js";var r=({params:r})=>{let{workspaceSlug:i,projectId:a}=r;if(!n.test(i)||!t(a))throw e(`/`);let o=r[`*`]||``,s=`/${i}/settings/projects/${a}${o?`/${o}`:``}/`;throw e(s)};export{r as clientLoader};

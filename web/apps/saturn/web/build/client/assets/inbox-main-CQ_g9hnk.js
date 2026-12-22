@@ -1,0 +1,1 @@
+import{O as e}from"./react-vendor-DuvvUhzU.js";import"./inbox-client-loader-DhRkYmt7.js";var t=e(function(){return null});export{t as default};
