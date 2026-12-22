@@ -1,0 +1,1 @@
+import{O as e,R as t}from"./react-vendor-DuvvUhzU.js";import{t as n}from"./page-BLJbYFw4.js";var r=t();function i(){return(0,r.jsx)(n,{})}var a=e(i);export{a as default};
