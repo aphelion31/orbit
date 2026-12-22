@@ -127,8 +127,50 @@ pub fn percent_encode(input: &str) -> String {
     out
 }
 
+pub fn normalize_html_comments(html: &str) -> String {
+    if !html.contains("--!>") {
+        return html.to_string();
+    }
+    let mut out = String::with_capacity(html.len());
+    let mut cursor = 0usize;
+    while let Some(rel_start) = html[cursor..].find("<!--") {
+        let start = cursor + rel_start;
+        out.push_str(&html[cursor..start]);
+        let after_open = start + 4;
+        let rest = &html[after_open..];
+        let next_std = rest.find("-->");
+        let next_bang = rest.find("--!>");
+        match (next_std, next_bang) {
+            (Some(s), Some(b)) if b < s => {
+                out.push_str("<!--");
+                out.push_str(&rest[..b]);
+                out.push_str("-->");
+                cursor = after_open + b + 4;
+            }
+            (None, Some(b)) => {
+                out.push_str("<!--");
+                out.push_str(&rest[..b]);
+                out.push_str("-->");
+                cursor = after_open + b + 4;
+            }
+            (Some(s), _) => {
+                out.push_str("<!--");
+                out.push_str(&rest[..s + 3]);
+                cursor = after_open + s + 3;
+            }
+            (None, None) => {
+                out.push_str(&html[start..]);
+                return out;
+            }
+        }
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+
 pub fn clean_preview(raw: &str) -> String {
-    let cleaned: String = raw
+    let normalized = normalize_html_comments(raw);
+    let cleaned: String = normalized
         .chars()
         .map(|c| {
             if matches!(
@@ -1016,7 +1058,7 @@ fn parse_message_detail(item: &Value) -> MessageDetail {
         is_draft: kw.is_draft,
         categories: kw.categories,
         mailbox_ids: parse_mailbox_ids(item.get("mailboxIds")),
-        html_body: extract_parts("htmlBody"),
+        html_body: extract_parts("htmlBody").map(|h| normalize_html_comments(&h)),
         text_body: extract_parts("textBody"),
         attachments,
         inline_cids,
@@ -1186,12 +1228,12 @@ async fn resolve_target_mailbox_for_action(
     action: &str,
     explicit_mailbox_id: Option<&str>,
 ) -> Result<String, JmapError> {
-    if action == "move" {
+    if matches!(action, "move" | "copy") {
         return explicit_mailbox_id
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(str::to_string)
-            .ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "mailbox_id wajib untuk aksi pindah"));
+            .ok_or_else(|| JmapError::err(StatusCode::BAD_REQUEST, "mailbox_id wajib untuk aksi pindah/salin"));
     }
     let mailboxes = get_mailboxes(http, upstream_base, session, username, password).await?;
     let role = match action {
@@ -1220,6 +1262,17 @@ async fn resolve_target_mailbox_for_action(
             )
         })?;
     Ok(found.id.clone())
+}
+
+pub fn build_copy_mailbox_patch(existing: &[String], target_id: &str) -> Value {
+    let mut mb_obj = Map::new();
+    for mb in existing {
+        if !mb.trim().is_empty() {
+            mb_obj.insert(mb.clone(), Value::Bool(true));
+        }
+    }
+    mb_obj.insert(target_id.to_string(), Value::Bool(true));
+    json!({ "mailboxIds": Value::Object(mb_obj) })
 }
 
 pub fn build_static_keyword_patch(action: &str, category: Option<&str>) -> Result<Value, JmapError> {
@@ -1296,7 +1349,7 @@ pub async fn bulk_message_action(
         });
     }
 
-    let is_folder_move = matches!(action, "archive" | "junk" | "trash" | "move");
+    let is_folder_move = matches!(action, "archive" | "junk" | "trash" | "move" | "copy");
     if is_folder_move {
         for chunk in ids.chunks(100) {
             let snap = call_jmap(
@@ -1328,7 +1381,24 @@ pub async fn bulk_message_action(
         }
     }
 
-    let uniform_patch = if action == "restore_mailboxes" {
+    let copy_target_id = if action == "copy" {
+        Some(
+            resolve_target_mailbox_for_action(
+                http,
+                upstream_base,
+                session,
+                username,
+                password,
+                action,
+                req.mailbox_id.as_deref(),
+            )
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    let uniform_patch = if matches!(action, "restore_mailboxes" | "copy") {
         None
     } else if is_folder_move {
         let target_id = resolve_target_mailbox_for_action(
@@ -1352,6 +1422,9 @@ pub async fn bulk_message_action(
         for eid in chunk {
             let patch = if let Some(p) = &uniform_patch {
                 p.clone()
+            } else if let Some(target_id) = &copy_target_id {
+                let existing = previous_mailboxes.get(eid).map(Vec::as_slice).unwrap_or(&[]);
+                build_copy_mailbox_patch(existing, target_id)
             } else {
                 let mbs = req
                     .restore_map
@@ -2107,5 +2180,24 @@ mod tests {
         assert_eq!(jmap_sort_clause(Some("size_asc"))[0]["isAscending"], true);
         assert_eq!(jmap_sort_clause(Some("subject_desc"))[0]["isAscending"], false);
         assert_eq!(jmap_sort_clause(Some("from_desc"))[0]["isAscending"], false);
+    }
+
+    #[test]
+    fn normalizes_html5_bang_closed_comments_and_builds_copy_patch() {
+        let raw = "<div>A<!-- hidden --!><p>Visible</p>--!>B<!-- ok -->C</div>";
+        let norm = normalize_html_comments(raw);
+        assert_eq!(norm, "<div>A<!-- hidden --><p>Visible</p>--!>B<!-- ok -->C</div>");
+
+        let detail = parse_message_detail(&json!({
+            "id": "m2",
+            "threadId": "t2",
+            "htmlBody": [{ "partId": "p1" }],
+            "bodyValues": { "p1": { "value": "<!-- note --!><p>Hi</p>" } }
+        }));
+        assert_eq!(detail.html_body.as_deref(), Some("<!-- note --><p>Hi</p>"));
+
+        let copy_patch = build_copy_mailbox_patch(&["inbox/1".into()], "archive/2");
+        assert_eq!(copy_patch["mailboxIds"]["inbox/1"], true);
+        assert_eq!(copy_patch["mailboxIds"]["archive/2"], true);
     }
 }
