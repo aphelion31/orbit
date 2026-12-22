@@ -12,6 +12,9 @@ pub struct ParsedSearch {
     pub before: Option<String>,
     pub after: Option<String>,
     pub text: Option<String>,
+    pub exclude_text: Vec<String>,
+    pub not_from: Vec<String>,
+    pub not_subject: Vec<String>,
 }
 
 pub fn sanitize_category_slug(raw: &str) -> Option<String> {
@@ -81,6 +84,35 @@ pub fn parse_query(raw: &str, quick_filter: Option<&str>) -> ParsedSearch {
     let mut free_text = Vec::new();
 
     for tok in tokenize_query(raw) {
+        if let Some(neg) = tok.strip_prefix('-').filter(|s| !s.is_empty()) {
+            if let Some((k, v)) = neg.split_once(':') {
+                let val = v.trim();
+                if val.is_empty() {
+                    continue;
+                }
+                match k.to_ascii_lowercase().as_str() {
+                    "from" => push_unique(&mut parsed.not_from, val),
+                    "subject" => push_unique(&mut parsed.not_subject, val),
+                    "is" => match val.to_ascii_lowercase().as_str() {
+                        "unread" => push_unique(&mut parsed.has_keywords, "$seen"),
+                        "read" => push_unique(&mut parsed.not_keywords, "$seen"),
+                        "flagged" | "starred" => push_unique(&mut parsed.not_keywords, "$flagged"),
+                        "pinned" => push_unique(&mut parsed.not_keywords, "$pinned"),
+                        "draft" => push_unique(&mut parsed.not_keywords, "$draft"),
+                        _ => push_unique(&mut parsed.exclude_text, neg),
+                    },
+                    "cat" | "category" => {
+                        if let Some(slug) = sanitize_category_slug(val) {
+                            push_unique(&mut parsed.not_keywords, &format!("$cat:{slug}"));
+                        }
+                    }
+                    _ => push_unique(&mut parsed.exclude_text, neg),
+                }
+            } else {
+                push_unique(&mut parsed.exclude_text, neg);
+            }
+            continue;
+        }
         if let Some((k, v)) = tok.split_once(':') {
             let val = v.trim();
             if val.is_empty() {
@@ -177,7 +209,9 @@ pub fn to_jmap_filter(parsed: &ParsedSearch, mailbox_id: Option<&str>, include_t
         base.insert("text".to_string(), Value::String(text.clone()));
     }
 
-    if parsed.has_keywords.len() <= 1 && parsed.not_keywords.len() <= 1 {
+    let has_negations =
+        !parsed.exclude_text.is_empty() || !parsed.not_from.is_empty() || !parsed.not_subject.is_empty();
+    if parsed.has_keywords.len() <= 1 && parsed.not_keywords.len() <= 1 && !has_negations {
         if let Some(kw) = parsed.has_keywords.first() {
             base.insert("hasKeyword".to_string(), Value::String(kw.clone()));
         }
@@ -197,6 +231,17 @@ pub fn to_jmap_filter(parsed: &ParsedSearch, mailbox_id: Option<&str>, include_t
     for kw in &parsed.not_keywords {
         conditions.push(json!({ "notKeyword": kw }));
     }
+    for f in &parsed.not_from {
+        conditions.push(json!({ "operator": "NOT", "conditions": [{ "from": f }] }));
+    }
+    for s in &parsed.not_subject {
+        conditions.push(json!({ "operator": "NOT", "conditions": [{ "subject": s }] }));
+    }
+    if include_text {
+        for t in &parsed.exclude_text {
+            conditions.push(json!({ "operator": "NOT", "conditions": [{ "text": t }] }));
+        }
+    }
     json!({
         "operator": "AND",
         "conditions": conditions
@@ -204,12 +249,16 @@ pub fn to_jmap_filter(parsed: &ParsedSearch, mailbox_id: Option<&str>, include_t
 }
 
 pub fn matches_text_fallback(msg: &crate::jmap::MessageSummary, needle: &str) -> bool {
-    let tokens: Vec<String> = tokenize_query(needle)
-        .into_iter()
-        .map(|s| s.to_ascii_lowercase())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if tokens.is_empty() {
+    let mut include_tokens: Vec<String> = Vec::new();
+    let mut exclude_tokens: Vec<String> = Vec::new();
+    for raw in tokenize_query(needle) {
+        if let Some(neg) = raw.strip_prefix('-').filter(|s| !s.is_empty()) {
+            exclude_tokens.push(neg.to_ascii_lowercase());
+        } else if !raw.is_empty() {
+            include_tokens.push(raw.to_ascii_lowercase());
+        }
+    }
+    if include_tokens.is_empty() && exclude_tokens.is_empty() {
         return true;
     }
 
@@ -224,7 +273,7 @@ pub fn matches_text_fallback(msg: &crate::jmap::MessageSummary, needle: &str) ->
         haystack.push_str(&a.email.to_ascii_lowercase());
     }
 
-    tokens.iter().all(|tok| haystack.contains(tok))
+    include_tokens.iter().all(|tok| haystack.contains(tok)) && exclude_tokens.iter().all(|tok| !haystack.contains(tok))
 }
 
 #[cfg(test)]
@@ -289,5 +338,40 @@ mod tests {
         };
         assert!(matches_text_fallback(&msg, "invoice example.invalid"));
         assert!(!matches_text_fallback(&msg, "invoice nonexistent"));
+        assert!(!matches_text_fallback(&msg, "invoice -friday"));
+        assert!(matches_text_fallback(&msg, "invoice -monday"));
+    }
+
+    #[test]
+    fn parses_negated_terms_and_builds_not_jmap_conditions() {
+        let p = parse_query(
+            r#"budget -draft -from:noreply@acme.dev -subject:"auto reply" -is:draft -cat:spam"#,
+            None,
+        );
+        assert_eq!(p.text.as_deref(), Some("budget"));
+        assert_eq!(p.exclude_text, vec!["draft"]);
+        assert_eq!(p.not_from, vec!["noreply@acme.dev"]);
+        assert_eq!(p.not_subject, vec!["auto reply"]);
+        assert_eq!(p.not_keywords, vec!["$draft", "$cat:spam"]);
+
+        let f = to_jmap_filter(&p, Some("mb1"), true);
+        assert_eq!(f["operator"], "AND");
+        let conds = f["conditions"].as_array().unwrap();
+        assert!(
+            conds
+                .iter()
+                .any(|c| c == &json!({ "operator": "NOT", "conditions": [{ "from": "noreply@acme.dev" }] }))
+        );
+        assert!(
+            conds
+                .iter()
+                .any(|c| c == &json!({ "operator": "NOT", "conditions": [{ "subject": "auto reply" }] }))
+        );
+        assert!(
+            conds
+                .iter()
+                .any(|c| c == &json!({ "operator": "NOT", "conditions": [{ "text": "draft" }] }))
+        );
+        assert!(conds.iter().any(|c| c == &json!({ "notKeyword": "$draft" })));
     }
 }
