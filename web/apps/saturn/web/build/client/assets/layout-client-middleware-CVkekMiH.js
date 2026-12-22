@@ -1,0 +1,1 @@
+import{F as e}from"./react-vendor-DuvvUhzU.js";import{pa as t}from"./app-core-P9rOXuJL.js";var n=[async({request:n},r)=>{let i=t(n.url);if(i!==n.url)throw e(i,{status:308});return r()}];export{n as clientMiddleware};
