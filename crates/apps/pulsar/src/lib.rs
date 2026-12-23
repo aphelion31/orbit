@@ -7,6 +7,7 @@ pub mod bots;
 pub mod cable;
 pub mod capacity_policies;
 pub mod captain;
+pub mod captain_stripe;
 pub mod channels;
 pub mod common;
 pub mod companies;
@@ -88,6 +89,7 @@ fn account_routes() -> Router<AppState> {
         .merge(integrations::notion::account_routes())
         .merge(integrations::stripe::account_routes())
         .merge(captain::account_routes())
+        .merge(captain_stripe::account_routes())
         .merge(monitors::account_routes())
         .merge(voice::account_routes())
         .fallback(web::not_implemented)
@@ -722,6 +724,10 @@ async fn migrate_locked(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("unwrapping message attributes: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0016_captain_state.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("creating pulsar_captain_state: {e}"))?;
     if common::secret_key_base_status() == "placeholder" {
         tracing::warn!(
             "SECRET_KEY_BASE is unset, empty, or a known placeholder. Set a private random value (openssl rand -hex 64) and restart. Changing it invalidates existing signed tokens and links."

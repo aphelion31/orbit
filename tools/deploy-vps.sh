@@ -8,12 +8,12 @@
 # installs the tag's docker-compose.yaml and recreates only `axum`. If orbit-axum does not turn
 # healthy, the previous compose file is restored and axum is recreated from it.
 #
-# Use this when the release changes Rust code only. A release that changes a web bundle
-# (web/apps/*, web/tools/klyro) or the nginx image needs a full `docker compose build` instead.
+# When the release changes a web bundle (web/apps/*, web/tools/klyro), set ORBIT_FULL_IMAGE=1 to
+# build the whole axum image instead of the delta. A changed nginx image is not covered.
 # New variables for the stack .env must be added on the VPS before running this.
 #
 # Environment: ORBIT_VPS_HOST (vps-circleit), ORBIT_VPS_STACK, CARGO_BUILD_JOBS (4),
-# ORBIT_BUILD_MIN_FREE_MB (12000), ORBIT_BUILD_MAX_LOAD (8).
+# ORBIT_BUILD_MIN_FREE_MB (12000), ORBIT_BUILD_MAX_LOAD (8), ORBIT_FULL_IMAGE (0).
 set -euo pipefail
 
 tag=${1:?usage: tools/deploy-vps.sh <git-tag> <previous-version>}
@@ -24,6 +24,7 @@ stack=${ORBIT_VPS_STACK:-/home/circleit/developments/config-docker/orchestrator/
 jobs=${CARGO_BUILD_JOBS:-4}
 min_free_mb=${ORBIT_BUILD_MIN_FREE_MB:-12000}
 max_load=${ORBIT_BUILD_MAX_LOAD:-8}
+full=${ORBIT_FULL_IMAGE:-0}
 
 [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$prev" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "versions must look like 2.14.0" >&2; exit 2; }
 [[ "$jobs" =~ ^[0-9]+$ && "$min_free_mb" =~ ^[0-9]+$ && "$max_load" =~ ^[0-9]+$ ]] || { echo "CARGO_BUILD_JOBS, ORBIT_BUILD_MIN_FREE_MB and ORBIT_BUILD_MAX_LOAD must be numbers" >&2; exit 2; }
@@ -46,27 +47,32 @@ GUARD
 echo "shipping $tag to $host"
 git archive --format=tar.gz "$tag" | run 'rm -rf "$HOME/.cache/orbit-build/src" && mkdir -p "$HOME/.cache/orbit-build/src" && tar -xzf - -C "$HOME/.cache/orbit-build/src"'
 
-run bash -s -- "$ver" "$prev" "$jobs" "$stack" <<'REMOTE'
+run bash -s -- "$ver" "$prev" "$jobs" "$stack" "$full" <<'REMOTE'
 set -euo pipefail
-ver=$1 prev=$2 jobs=$3 stack=$4
+ver=$1 prev=$2 jobs=$3 stack=$4 full=$5
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:/usr/local/bin:$PATH"
 build=$HOME/.cache/orbit-build
 stamp=$(date +%Y%m%d%H%M%S)
 
 docker image inspect "orbit-axum:$prev" >/dev/null
 cd "$build/src"
-DOCKER_BUILDKIT=1 docker build --quiet --file docker/axum/Dockerfile --target builder \
-  --build-arg "CARGO_BUILD_JOBS=$jobs" --tag "orbit-builder:$ver" . >/dev/null
-rm -rf "$build/out" && mkdir -p "$build/out"
-cid=$(docker create "orbit-builder:$ver")
-docker cp "$cid:/usr/local/bin/orbit-built" "$build/out/orbit"
-docker rm "$cid" >/dev/null
-docker rmi "orbit-builder:$ver" >/dev/null 2>&1 || true
-test -s "$build/out/orbit"
+if [ "$full" = 1 ]; then
+  DOCKER_BUILDKIT=1 docker build --quiet --file docker/axum/Dockerfile \
+    --build-arg "CARGO_BUILD_JOBS=$jobs" --tag "orbit-axum:$ver" . >/dev/null
+else
+  DOCKER_BUILDKIT=1 docker build --quiet --file docker/axum/Dockerfile --target builder \
+    --build-arg "CARGO_BUILD_JOBS=$jobs" --tag "orbit-builder:$ver" . >/dev/null
+  rm -rf "$build/out" && mkdir -p "$build/out"
+  cid=$(docker create "orbit-builder:$ver")
+  docker cp "$cid:/usr/local/bin/orbit-built" "$build/out/orbit"
+  docker rm "$cid" >/dev/null
+  docker rmi "orbit-builder:$ver" >/dev/null 2>&1 || true
+  test -s "$build/out/orbit"
 
-# Delta image: the previous runtime image plus the new binary.
-printf 'FROM orbit-axum:%s\nCOPY --chmod=0755 orbit /usr/local/bin/orbit\n' "$prev" > "$build/out/Dockerfile"
-DOCKER_BUILDKIT=1 docker build --quiet --tag "orbit-axum:$ver" "$build/out" >/dev/null
+  # Delta image: the previous runtime image plus the new binary.
+  printf 'FROM orbit-axum:%s\nCOPY --chmod=0755 orbit /usr/local/bin/orbit\n' "$prev" > "$build/out/Dockerfile"
+  DOCKER_BUILDKIT=1 docker build --quiet --tag "orbit-axum:$ver" "$build/out" >/dev/null
+fi
 if docker run --rm --entrypoint ldd "orbit-axum:$ver" /usr/local/bin/orbit 2>&1 | grep -q 'not found'; then
   echo "new binary has unresolved shared libraries in the runtime image. Nothing was rolled out." >&2
   exit 6
