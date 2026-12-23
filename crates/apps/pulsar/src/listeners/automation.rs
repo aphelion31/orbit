@@ -1264,7 +1264,7 @@ async fn execute_rule(st: &AppState, rule: &RuleRow, conv: &mut Conv, _msg: Opti
     Ok(())
 }
 
-async fn load_template_drops(db: &PgPool, conv: &Conv) -> std::collections::HashMap<String, String> {
+pub(crate) async fn load_template_drops(db: &PgPool, conv: &Conv) -> std::collections::HashMap<String, String> {
     let mut drops = std::collections::HashMap::new();
     drops.insert("conversation.id".into(), conv.id.to_string());
     drops.insert("conversation.display_id".into(), conv.display_id.to_string());

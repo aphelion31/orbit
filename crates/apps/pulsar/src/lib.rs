@@ -12,6 +12,7 @@ pub mod common;
 pub mod companies;
 pub mod contact_identity;
 pub mod contacts;
+pub mod conversation_extras;
 pub mod conversations;
 pub mod custom_domains;
 pub mod data_exports;
@@ -58,6 +59,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 fn account_routes() -> Router<AppState> {
     Router::new()
         .merge(conversations::routes())
+        .merge(conversation_extras::routes())
         .merge(contacts::routes())
         .merge(inboxes::routes())
         .merge(inbox_actions::routes())
@@ -588,6 +590,17 @@ pub fn router(state: AppState) -> Router {
 
 /// Apply base schema (when DB is empty), performance indexes, and Pulsar-owned additive migrations.
 pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
+    // One instance migrates at a time. The lock belongs to this connection, so a crash releases it.
+    let mut lock = db.acquire().await?.detach();
+    sqlx::query("SELECT pg_advisory_lock(hashtext('pulsar_startup_migrations'))")
+        .execute(&mut lock)
+        .await?;
+    let result = migrate_locked(db).await;
+    sqlx::Connection::close(lock).await?;
+    result
+}
+
+async fn migrate_locked(db: &sqlx::PgPool) -> anyhow::Result<()> {
     let has_accounts: bool = sqlx::query_scalar("SELECT to_regclass('public.accounts') IS NOT NULL")
         .fetch_one(db)
         .await?;
@@ -598,6 +611,12 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
             .await
             .map_err(|e| anyhow::anyhow!("applying pulsar 0001_schema: {e}"))?;
     }
+
+    // Chatwoot 4.15.1 databases are upgraded first (no-op otherwise); older ones are refused.
+    sqlx::raw_sql(include_str!("../migrations/0000_chatwoot_4_15_upgrade.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("upgrading chatwoot 4.15.1 schema: {e}"))?;
 
     // Run each statement from 0002_pulsar_indexes individually outside any transaction because
     // CREATE INDEX CONCURRENTLY cannot execute inside a transaction block.
@@ -699,6 +718,10 @@ pub async fn migrate(db: &sqlx::PgPool) -> anyhow::Result<()> {
         .execute(db)
         .await
         .map_err(|e| anyhow::anyhow!("applying contact inbox verified identifier schema delta: {e}"))?;
+    sqlx::raw_sql(include_str!("../migrations/0015_message_json_objects.sql"))
+        .execute(db)
+        .await
+        .map_err(|e| anyhow::anyhow!("unwrapping message attributes: {e}"))?;
     if common::secret_key_base_status() == "placeholder" {
         tracing::warn!(
             "SECRET_KEY_BASE is unset, empty, or a known placeholder. Set a private random value (openssl rand -hex 64) and restart. Changing it invalidates existing signed tokens and links."

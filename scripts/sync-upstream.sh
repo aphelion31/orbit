@@ -79,6 +79,17 @@ def git_bytes(repo: Path, rev: str, path: str) -> bytes:
 def is_binary(data: bytes) -> bool:
     return b"\x00" in data
 
+def orbit_fmt(rel: str, data: bytes) -> bytes:
+    """Rust upstreams use rustfmt's default width; format all sides alike so merges see real changes only."""
+    if not rel.endswith(".rs"):
+        return data
+    res = subprocess.run(
+        ["rustfmt", "--edition", "2024", "--emit", "stdout", "--quiet", "--config-path", str(ROOT)],
+        input=data,
+        capture_output=True,
+    )
+    return res.stdout if res.returncode == 0 and res.stdout else data
+
 def map_pulsar(rel: str) -> str | None:
     if rel == "src/main.rs":
         return None
@@ -327,15 +338,15 @@ try:
                     dst.unlink()
                     any_changes = True
                 continue
-            new_bytes = git_bytes(repo, new_sha, rel)
+            new_bytes = orbit_fmt(rel, git_bytes(repo, new_sha, rel))
             if status == "A" or not dst.exists():
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 dst.write_bytes(new_bytes)
                 any_changes = True
                 continue
 
-            base_bytes = git_bytes(repo, base_sha, rel)
-            cur_bytes = dst.read_bytes()
+            base_bytes = orbit_fmt(rel, git_bytes(repo, base_sha, rel))
+            cur_bytes = orbit_fmt(rel, dst.read_bytes())
             if cur_bytes == new_bytes:
                 continue
             if dst_rel.startswith("web/apps/saturn/") or is_binary(base_bytes) or is_binary(new_bytes) or is_binary(cur_bytes):
@@ -349,6 +360,7 @@ try:
                 continue
 
             # 3-way merge preserving Orbit overlays alongside upstream additions
+            dst.write_bytes(cur_bytes)
             base_tmp = tmpdir / "base.tmp"
             new_tmp = tmpdir / "new.tmp"
             base_tmp.write_bytes(base_bytes)
