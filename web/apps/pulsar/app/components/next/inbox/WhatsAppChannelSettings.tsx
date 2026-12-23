@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import Button from "~/components/next/Button";
+import { hasAppSecret, WhatsappAppSecret } from "~/components/next/inbox/WhatsappAppSecret";
 import { acct, api } from "~/lib/api";
+import { t } from "~/lib/i18n";
 
 export type WaWebStatus = {
   inbox_id?: number;
@@ -205,6 +207,24 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
       setNotice("Switched to Meta WhatsApp Cloud API. Existing conversations and Orbit Backlog links preserved.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Switch to Meta Cloud API failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveAppSecret(secret: string) {
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      const updated = await api<Record<string, unknown>>(`${base}/inboxes/${inbox.id}`, {
+        method: "PATCH",
+        json: { channel: { provider_config: { app_secret: secret } } },
+      });
+      onUpdated(updated as never);
+      setNotice(t("INBOX_MGMT.EDIT.API.SUCCESS_MESSAGE"));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t("INBOX_MGMT.EDIT.API.ERROR_MESSAGE"));
     } finally {
       setLoading(false);
     }
@@ -585,6 +605,14 @@ export default function WhatsAppChannelSettings({ accountId, inbox, onUpdated }:
               pada Meta Developer Dashboard bila perlu verifikasi ulang.
             </p>
           )}
+          <div className="mt-4 border-t border-n-weak pt-4">
+            <WhatsappAppSecret
+              key={inbox.id}
+              saved={hasAppSecret(inbox.provider_config ?? undefined)}
+              busy={loading}
+              onSave={saveAppSecret}
+            />
+          </div>
           {webhookStatus && (
             <p className="mt-3 text-xs text-n-slate-11">
               Callback: {webhookStatus.callback_configured ? "Configured" : "Not configured"} ·
