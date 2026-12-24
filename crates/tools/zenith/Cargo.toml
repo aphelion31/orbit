@@ -1,0 +1,23 @@
+[package]
+name = "orbit-tool-zenith"
+version = "0.1.0"
+edition = "2024"
+description = "Orbit reverse-proxy and SSO bridge for Zenith (monitoring and dashboards) with WebSocket tunnelling and streamed bodies"
+
+[dependencies]
+axum = "0.8"
+chrono = "0.4"
+futures-util = "0.3"
+hyper = "1"
+hyper-util = { version = "0.1", features = ["tokio"] }
+orbit-tool-veyra = { path = "../veyra" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+tokio = { version = "1", features = ["io-util", "rt"] }
+
+[dev-dependencies]
+base64 = "0.22"
+hex = "0.4"
+hmac = "0.12"
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["io-util", "macros", "net", "rt-multi-thread", "time"] }

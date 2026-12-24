@@ -40,6 +40,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,id=orbit-cargo-registry 
       cargo build --release --locked --bin orbit; \
     fi && cp /app/target/release/orbit /usr/local/bin/orbit-built'
 
+# Only the program, for `docker build --target binary --output`.
+FROM scratch AS binary
+COPY --from=builder /usr/local/bin/orbit-built /orbit
+
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \

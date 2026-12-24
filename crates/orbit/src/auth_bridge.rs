@@ -234,6 +234,17 @@ async fn me(
                 }),
             );
         }
+        if acc.tools.zenith {
+            granted.insert(
+                "zenith".into(),
+                json!({
+                    "enabled": true,
+                    "configured": st.zenith.is_configured(),
+                    "path": "/tools/zenith/",
+                    "version": orbit_tool_zenith::VERSION,
+                }),
+            );
+        }
         if acc.tools.klyro {
             granted.insert(
                 "klyro".into(),
@@ -270,6 +281,7 @@ async fn me(
             "klyro": orbit_tool_klyro::VERSION,
             "relay": orbit_tool_relay::VERSION,
             "strata": orbit_tool_strata::VERSION,
+            "zenith": orbit_tool_zenith::VERSION,
         },
         "tools": tools,
     }))

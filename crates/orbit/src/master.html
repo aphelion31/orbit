@@ -67,6 +67,7 @@
       --veyra: #4A3B8F;
       --relay: #65701F;
       --strata: #5B4636;
+      --zenith: #6B2D5C;
       --polaris: #DC4E62;
       --klyro: #D93860;
     }
@@ -104,6 +105,7 @@
       --polaris: #F06478;
       --klyro: #F46B8B;
       --strata: #C29A78;
+      --zenith: #C98AB9;
     }
 
     *, *::before, *::after {
@@ -685,6 +687,7 @@
     .app-cell.is-veyra { --app-color: var(--veyra); }
     .app-cell.is-relay { --app-color: var(--relay); }
     .app-cell.is-strata { --app-color: var(--strata); }
+    .app-cell.is-zenith { --app-color: var(--zenith); }
     .app-cell.is-polaris { --app-color: var(--polaris); }
     .app-cell.is-klyro { --app-color: var(--klyro); }
 
@@ -2467,6 +2470,35 @@
             </div>
           </a>
         </div>
+        <div class="app-col" data-tool="zenith">
+          <a class="app-cell is-zenith" href="/tools/zenith/">
+            <div>
+              <div class="app-head">
+                <div class="app-ident">
+                  <img class="app-mark" src="/api/v1/orbit/tools/zenith-mark.svg?v=1" alt="Zenith" />
+                  <div>
+                    <div class="app-name-row">
+                      <h4 class="app-name">Zenith</h4>
+                      <span class="ver-pill" data-ver="zenith">v...</span>
+                    </div>
+                    <div class="app-role">Monitoring</div>
+                  </div>
+                </div>
+                <svg class="icon app-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </div>
+              <p class="app-desc">
+                Pantau layanan dan baca dashboard dalam satu tempat
+              </p>
+            </div>
+            <div class="app-foot">
+              <span class="app-mount"><span class="app-dot"></span>/tools/zenith/</span>
+              <span class="app-open">Buka</span>
+            </div>
+          </a>
+        </div>
         <div class="app-col" data-tool="klyro">
           <a class="app-cell is-klyro" href="/tools/klyro/">
             <div>
@@ -2653,6 +2685,7 @@
             <label class="ac-check-item"><input id="ac-f-tool-polaris" type="checkbox" /> <span>Polaris (LLM Router)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-relay" type="checkbox" /> <span>Relay (Payment Webhook)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-strata" type="checkbox" /> <span>Strata (Cloud Storage)</span></label>
+            <label class="ac-check-item"><input id="ac-f-tool-zenith" type="checkbox" /> <span>Zenith (Monitoring)</span></label>
             <label class="ac-check-item"><input id="ac-f-tool-klyro" type="checkbox" /> <span>Klyro (Short Link)</span></label>
           </div>
 
@@ -3107,7 +3140,7 @@
       var acFSaturn = document.getElementById("ac-f-saturn");
       var acFMercury = document.getElementById("ac-f-mercury");
       var acFVenus = document.getElementById("ac-f-venus");
-      var TOOL_KEYS = ["veyra", "polaris", "relay", "strata", "klyro"];
+      var TOOL_KEYS = ["veyra", "polaris", "relay", "strata", "zenith", "klyro"];
       var acFTools = {};
       TOOL_KEYS.forEach(function (k) { acFTools[k] = document.getElementById("ac-f-tool-" + k); });
       var acPulsarBox = document.getElementById("ac-pulsar-box");
@@ -4111,7 +4144,7 @@
 
           var tdTools = document.createElement("td");
           var toolPills = el("div", "ac-pills");
-          [["veyra", "Veyra"], ["polaris", "Polaris"], ["relay", "Relay"], ["strata", "Strata"], ["klyro", "Klyro"]].forEach(function (pair) {
+          [["veyra", "Veyra"], ["polaris", "Polaris"], ["relay", "Relay"], ["strata", "Strata"], ["zenith", "Zenith"], ["klyro", "Klyro"]].forEach(function (pair) {
             var key = pair[0], label = pair[1];
             var isOn = Boolean(u.tools && u.tools[key]);
             var tBtn = el("button", "ac-toggle" + (isOn ? " on" : ""), (isOn ? "✓ " : "") + label);

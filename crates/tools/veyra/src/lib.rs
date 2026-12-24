@@ -349,13 +349,18 @@ pub fn proxy_header_value(is_orbit_superadmin: bool) -> &'static str {
 }
 
 pub fn mint_ticket_with_secret(secret: &str, email: &str, name: &str, exp: i64) -> Option<String> {
+    mint_ticket_with_role(secret, email, name, "superadmin", exp)
+}
+
+/// Same ticket format with an explicit role, for tools that also admit non-SuperAdmin users.
+pub fn mint_ticket_with_role(secret: &str, email: &str, name: &str, role: &str, exp: i64) -> Option<String> {
     if secret.trim().is_empty() || email.trim().is_empty() {
         return None;
     }
     let claims = OrbitSsoTicket {
         email: email.trim(),
         name: name.trim(),
-        role: "superadmin",
+        role,
         exp,
         nonce: Uuid::new_v4().simple().to_string(),
     };

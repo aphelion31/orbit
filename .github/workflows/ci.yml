@@ -48,3 +48,18 @@ jobs:
       - run: cargo test --locked --workspace
       - name: End-to-end API & bridge smoke test
         run: ./tools/smoke.sh
+
+  # The release program, built once here so tools/deploy-vps.sh does not compile on the VPS.
+  release-binary:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - run: docker buildx build --file docker/axum/Dockerfile --target binary --output type=local,dest=out .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: orbit-binary
+          path: out/orbit
+          if-no-files-found: error
+          retention-days: 7

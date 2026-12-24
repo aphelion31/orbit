@@ -1,6 +1,6 @@
 [package]
 name = "orbit"
-version = "2.27.0"
+version = "2.28.0"
 edition = "2024"
 description = "Orbit: unified Pulsar (CS Desk), Saturn (Project & Backlog), and Mercury (Email) single-binary server"
 
@@ -13,6 +13,7 @@ orbit-tool-veyra = { path = "../tools/veyra" }
 orbit-tool-polaris = { path = "../tools/polaris" }
 orbit-tool-relay = { path = "../tools/relay" }
 orbit-tool-strata = { path = "../tools/strata" }
+orbit-tool-zenith = { path = "../tools/zenith" }
 orbit-tool-klyro = { path = "../tools/klyro" }
 
 anyhow = "1"

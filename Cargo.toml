@@ -9,6 +9,7 @@ members = [
     "crates/tools/polaris",
     "crates/tools/relay",
     "crates/tools/strata",
+    "crates/tools/zenith",
     "crates/tools/klyro",
     "crates/orbit",
 ]

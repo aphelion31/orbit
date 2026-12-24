@@ -20,6 +20,7 @@ pub struct OrbitState {
     pub polaris: std::sync::Arc<orbit_tool_polaris::PolarisConfig>,
     pub relay: std::sync::Arc<orbit_tool_relay::RelayConfig>,
     pub strata: std::sync::Arc<orbit_tool_strata::StrataConfig>,
+    pub zenith: std::sync::Arc<orbit_tool_zenith::ZenithConfig>,
     pub klyro: orbit_tool_klyro::KlyroState,
     pub db_meta: crate::databases::DbMeta,
 }
