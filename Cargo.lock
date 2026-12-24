@@ -2485,6 +2485,7 @@ dependencies = [
  "orbit-tool-relay",
  "orbit-tool-strata",
  "orbit-tool-veyra",
+ "orbit-tool-zenith",
  "pulsar",
  "saturn",
  "serde",
@@ -2582,6 +2583,25 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
+]
+
+[[package]]
+name = "orbit-tool-zenith"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "futures-util",
+ "hex",
+ "hmac 0.12.1",
+ "hyper",
+ "hyper-util",
+ "orbit-tool-veyra",
+ "reqwest",
+ "serde_json",
+ "sha2 0.10.9",
+ "tokio",
 ]
 
 [[package]]
