@@ -1324,22 +1324,26 @@ mod tests {
             tokio::spawn(async move { axum::serve(listener, app).await });
             addr
         }
-        let upstream = serve(
-            axum::Router::new().fallback(|mut req: axum::extract::Request| async move {
-                let on = hyper::upgrade::on(&mut req);
-                tokio::spawn(async move {
-                    let mut io = hyper_util::rt::TokioIo::new(on.await.expect("upgrade"));
-                    let mut buf = [0u8; 4];
-                    io.read_exact(&mut buf).await.expect("read");
-                    io.write_all(&buf).await.expect("write");
-                });
-                (
-                    StatusCode::SWITCHING_PROTOCOLS,
-                    [("connection", "upgrade"), ("upgrade", "websocket")],
-                )
-            }),
-        )
-        .await;
+        async fn read_head(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(stream.read_u8().await.expect("head"));
+            }
+            head
+        }
+        // Stands in for Zenith: accepts the upgrade, then echoes one message.
+        let zenith = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let upstream = zenith.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut io, _) = zenith.accept().await.expect("accept");
+            read_head(&mut io).await;
+            io.write_all(b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n")
+                .await
+                .expect("switch");
+            let mut buf = [0u8; 4];
+            io.read_exact(&mut buf).await.expect("read");
+            io.write_all(&buf).await.expect("write");
+        });
 
         let mut state = lazy_test_state();
         state.zenith = Arc::new(orbit_tool_zenith::ZenithConfig::new(None, None));
@@ -1369,10 +1373,7 @@ mod tests {
         )
         .await
         .expect("handshake");
-        let mut head = Vec::new();
-        while !head.ends_with(b"\r\n\r\n") {
-            head.push(ws.read_u8().await.expect("head"));
-        }
+        let head = read_head(&mut ws).await;
         assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
         ws.write_all(b"ping").await.expect("send");
         let mut echoed = [0u8; 4];
