@@ -227,6 +227,32 @@ async fn require_orbit_auth(
         return no_store_private(next.run(req).await);
     }
 
+    if path == "/tools/zenith" || path.starts_with("/tools/zenith/") {
+        // Health and Bearer-token API calls carry no Orbit session: the proxy adds no ticket to them.
+        if orbit_tool_zenith::is_public_lane(&path, req.headers()) {
+            return no_store_private(next.run(req).await);
+        }
+        let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
+            if path.starts_with("/tools/zenith/api/") {
+                return no_store_private(pulsar::common::ApiError::unauthorized().into_response());
+            }
+            return login_redirect(&full_next);
+        };
+        let acc = access::resolve_access(&st, &user.email).await;
+        let impersonating = access::verify_impersonator_cookie(req.headers(), &st.saturn.cfg.secret_key).is_some();
+        if !acc.tools.zenith || impersonating {
+            return access::forbidden_page("Zenith", &user.email);
+        }
+        let (mut parts, body) = req.into_parts();
+        parts.extensions.insert(orbit_tool_zenith::ZenithActor {
+            email: user.email,
+            name: user.name,
+            is_superadmin: acc.is_superadmin,
+        });
+        let req = axum::http::Request::from_parts(parts, body);
+        return no_store_private(next.run(req).await);
+    }
+
     let is_polaris_tool_ui = (path == "/tools/polaris" || path.starts_with("/tools/polaris/"))
         && !orbit_tool_polaris::is_public_llm_api_path(&path);
     if is_polaris_tool_ui {
@@ -759,6 +785,7 @@ pub fn build_router(state: OrbitState) -> Router {
         .merge(orbit_tool_polaris::router(state.polaris.clone()))
         .merge(orbit_tool_relay::router(state.relay.clone()))
         .merge(orbit_tool_strata::router(state.strata.clone()))
+        .merge(orbit_tool_zenith::router(state.zenith.clone()))
         .merge(orbit_tool_klyro::router(state.klyro.clone()))
         .merge(mercury::router(state.mercury.clone()))
         .merge(pulsar::router(state.pulsar.clone()))
@@ -969,6 +996,7 @@ async fn main() -> anyhow::Result<()> {
         polaris: polaris_cfg,
         relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
         strata: Arc::new(orbit_tool_strata::StrataConfig::from_env()),
+        zenith: Arc::new(orbit_tool_zenith::ZenithConfig::from_env()),
         klyro: klyro_state,
         db_meta: db_targets.meta.clone(),
     };
@@ -1112,7 +1140,7 @@ async fn main() -> anyhow::Result<()> {
 
     let addr = env("BIND", "0.0.0.0:3000");
     tracing::info!(
-        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,relay,strata,klyro}}/)"
+        "orbit listening on {addr} (Apps at /apps/{{pulsar,saturn,mercury,venus}}/, Tools at /tools/{{veyra,polaris,relay,strata,zenith,klyro}}/)"
     );
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     axum::serve(
@@ -1240,6 +1268,7 @@ mod tests {
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
             relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
             strata: Arc::new(orbit_tool_strata::StrataConfig::from_env()),
+            zenith: Arc::new(orbit_tool_zenith::ZenithConfig::from_env()),
             klyro: klyro_state,
             db_meta: databases::DbMeta::default(),
         }
@@ -1284,6 +1313,74 @@ mod tests {
         String::from_utf8_lossy(&raw).into_owned()
     }
 
+    /// Full middleware stack: the public lanes reach Zenith's proxy, everything else is gated, and a
+    /// WebSocket upgrade survives every layer.
+    #[tokio::test]
+    async fn zenith_lanes_through_the_full_stack() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        async fn serve(app: axum::Router) -> std::net::SocketAddr {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+            let addr = listener.local_addr().expect("addr");
+            tokio::spawn(async move { axum::serve(listener, app).await });
+            addr
+        }
+        async fn read_head(stream: &mut tokio::net::TcpStream) -> Vec<u8> {
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(stream.read_u8().await.expect("head"));
+            }
+            head
+        }
+        // Stands in for Zenith: accepts the upgrade, then echoes one message.
+        let zenith = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let upstream = zenith.local_addr().expect("addr");
+        tokio::spawn(async move {
+            let (mut io, _) = zenith.accept().await.expect("accept");
+            read_head(&mut io).await;
+            io.write_all(b"HTTP/1.1 101 Switching Protocols\r\nConnection: upgrade\r\nUpgrade: websocket\r\n\r\n")
+                .await
+                .expect("switch");
+            let mut buf = [0u8; 4];
+            io.read_exact(&mut buf).await.expect("read");
+            io.write_all(&buf).await.expect("write");
+        });
+
+        let mut state = lazy_test_state();
+        state.zenith = Arc::new(orbit_tool_zenith::ZenithConfig::new(None, None));
+        let addr = serve(build_router(state.clone())).await;
+        // Unconfigured Zenith errors on its own public lane only, Orbit's pages still answer.
+        assert!(
+            raw_http_get(addr, "/tools/zenith/health")
+                .await
+                .starts_with("HTTP/1.1 503 ")
+        );
+        assert!(raw_http_get(addr, "/robots.txt").await.starts_with("HTTP/1.1 200 "));
+        assert!(
+            raw_http_get(addr, "/tools/zenith/api/x")
+                .await
+                .starts_with("HTTP/1.1 401 ")
+        );
+
+        state.zenith = Arc::new(orbit_tool_zenith::ZenithConfig::new(
+            Some(format!("http://{upstream}")),
+            None,
+        ));
+        let addr = serve(build_router(state)).await;
+        let mut ws = tokio::net::TcpStream::connect(addr).await.expect("connect");
+        ws.write_all(
+            b"GET /tools/zenith/api/live HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\n\
+              Upgrade: websocket\r\nAuthorization: Bearer zt\r\n\r\n",
+        )
+        .await
+        .expect("handshake");
+        let head = read_head(&mut ws).await;
+        assert!(head.starts_with(b"HTTP/1.1 101"), "{}", String::from_utf8_lossy(&head));
+        ws.write_all(b"ping").await.expect("send");
+        let mut echoed = [0u8; 4];
+        ws.read_exact(&mut echoed).await.expect("echo");
+        assert_eq!(&echoed, b"ping");
+    }
+
     #[tokio::test]
     async fn auth_gates_block_unauthenticated_master_saturn_mercury_and_apis() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
@@ -1325,6 +1422,14 @@ mod tests {
             (
                 "/tools/strata/operations/list",
                 "location: /master/auth/login?next=%2ftools%2fstrata%2foperations%2flist",
+            ),
+            (
+                "/tools/zenith/",
+                "location: /master/auth/login?next=%2ftools%2fzenith%2f",
+            ),
+            (
+                "/tools/zenith/d/1",
+                "location: /master/auth/login?next=%2ftools%2fzenith%2fd%2f1",
             ),
             (
                 "/tools/relay/api/channels",
