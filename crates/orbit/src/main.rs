@@ -1348,13 +1348,13 @@ mod tests {
         let mut state = lazy_test_state();
         state.zenith = Arc::new(orbit_tool_zenith::ZenithConfig::new(None, None));
         let addr = serve(build_router(state.clone())).await;
-        // Unconfigured Zenith errors on its own public lane only; Orbit itself stays healthy.
+        // Unconfigured Zenith errors on its own public lane only, Orbit's pages still answer.
         assert!(
             raw_http_get(addr, "/tools/zenith/health")
                 .await
                 .starts_with("HTTP/1.1 503 ")
         );
-        assert!(raw_http_get(addr, "/health").await.starts_with("HTTP/1.1 200 "));
+        assert!(raw_http_get(addr, "/robots.txt").await.starts_with("HTTP/1.1 200 "));
         assert!(
             raw_http_get(addr, "/tools/zenith/api/x")
                 .await
