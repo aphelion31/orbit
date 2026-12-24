@@ -311,9 +311,11 @@ mod tests {
             ];
             return (StatusCode::SWITCHING_PROTOCOLS, headers).into_response();
         }
+        let (head, body) = req.into_parts();
+        let body = axum::body::to_bytes(body, usize::MAX).await.unwrap();
         let h = |name: &str| {
-            let all: Vec<_> = req
-                .headers()
+            let all: Vec<_> = head
+                .headers
                 .get_all(name)
                 .iter()
                 .filter_map(|v| v.to_str().ok())
@@ -322,15 +324,14 @@ mod tests {
         };
         let line = format!(
             "{} {}\nauth={}\ncookie={}\nticket={}\nfwd={}",
-            req.method(),
-            req.uri(),
+            head.method,
+            head.uri,
             h("authorization"),
             h("cookie"),
             h(TICKET_HEADER),
             h("x-forwarded-host"),
         );
         let line = format!("{line}\norigin={}\nsite={}", h("origin"), h("sec-fetch-site"));
-        let body = axum::body::to_bytes(req.into_body(), usize::MAX).await.unwrap();
         (
             [(header::SET_COOKIE, "orbit_session=evil; Path=/")],
             format!("{line}\nbody={}", body.len()),
