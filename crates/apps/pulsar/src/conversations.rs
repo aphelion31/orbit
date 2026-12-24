@@ -223,7 +223,7 @@ impl Conv {
     }
 }
 
-async fn load(db: &PgPool, au: &AccountUser, display_id: i64) -> Result<Conv, ApiError> {
+pub(crate) async fn load(db: &PgPool, au: &AccountUser, display_id: i64) -> Result<Conv, ApiError> {
     let c: Conv = sqlx::query_as(&format!(
         "SELECT {CONV_COLS} FROM conversations c WHERE c.account_id = $1 AND c.display_id = $2"
     ))
@@ -260,7 +260,7 @@ pub async fn reload(db: &PgPool, id: i64) -> Result<Conv, ApiError> {
     )
 }
 
-async fn is_inbox_member(db: &PgPool, inbox_id: i64, user_id: i64) -> Result<bool, ApiError> {
+pub(crate) async fn is_inbox_member(db: &PgPool, inbox_id: i64, user_id: i64) -> Result<bool, ApiError> {
     let r: Option<i32> = sqlx::query_scalar("SELECT 1 FROM inbox_members WHERE inbox_id = $1 AND user_id = $2")
         .bind(inbox_id)
         .bind(user_id)
@@ -377,7 +377,9 @@ fn build_conv_value(
     unread: i64,
     last_any: Value,
     last_non_activity: Value,
+    window: Option<Option<NaiveDateTime>>,
 ) -> Value {
+    let (can_reply, window_ends_at) = reply_window(window, chrono::Utc::now().naive_utc());
     let mut meta = json!({
         "sender": sender,
         "channel": channel,
@@ -401,7 +403,7 @@ fn build_conv_value(
         "additional_attributes": c.additional_attributes.clone().unwrap_or(json!({})),
         "custom_attributes": c.custom_attributes.clone().unwrap_or(json!({})),
         "agent_last_seen_at": ts(c.agent_last_seen_at), "assignee_last_seen_at": ts(c.assignee_last_seen_at),
-        "contact_last_seen_at": ts(c.contact_last_seen_at), "can_reply": true, "anonymous_caller": false,
+        "contact_last_seen_at": ts(c.contact_last_seen_at), "can_reply": can_reply, "messaging_window_ends_at": window_ends_at, "anonymous_caller": false,
         "contact_inbox": { "source_id": sid },
         "labels": c.labels(), "muted": muted, "snoozed_until": c.snoozed_until,
         "status": name_of(&STATUSES, c.status), "created_at": c.created_at.and_utc().timestamp(),
@@ -623,6 +625,46 @@ pub(crate) async fn msg_json(db: &PgPool, m: &Msg, c: &Conv) -> Value {
 }
 
 /// conversations/partials/_conversation.json.jbuilder + EventDataPresenter#push_data.
+/// How long Meta lets a business reply freely after the customer's last message.
+pub(crate) const MESSAGING_WINDOW_HOURS: i64 = 24;
+
+/// Chatwoot `can_reply?`: `None` means the channel has no reply window; `Some(None)` means a
+/// windowed conversation where the customer never wrote. Returns (can_reply, window end as epoch).
+fn reply_window(window: Option<Option<NaiveDateTime>>, now: NaiveDateTime) -> (bool, Option<i64>) {
+    match window {
+        None => (true, None),
+        Some(None) => (false, None),
+        Some(Some(last_incoming)) => {
+            let ends = last_incoming + chrono::Duration::hours(MESSAGING_WINDOW_HOURS);
+            (ends > now, Some(ends.and_utc().timestamp()))
+        }
+    }
+}
+
+/// Last incoming message time for each conversation whose channel has a 24-hour reply window
+/// (WhatsApp Cloud, Facebook, Instagram, Twilio WhatsApp). Other channels, including WhatsApp QR, are absent.
+async fn load_messaging_windows(db: &PgPool, conv_ids: &[i64]) -> HashMap<i64, Option<NaiveDateTime>> {
+    sqlx::query_as::<_, (i64, Option<NaiveDateTime>)>(
+        "SELECT c.id::bigint,
+                (SELECT max(m.created_at) FROM messages m
+                  WHERE m.conversation_id = c.id AND m.account_id = c.account_id AND m.message_type = 0)
+         FROM conversations c
+         JOIN inboxes i ON i.id = c.inbox_id AND i.account_id = c.account_id
+         LEFT JOIN channel_twilio_sms tw ON i.channel_type = 'Channel::TwilioSms' AND tw.id = i.channel_id
+         WHERE c.id = ANY($1)
+           AND (i.channel_type IN ('Channel::Whatsapp', 'Channel::FacebookPage', 'Channel::Instagram')
+                OR (i.channel_type = 'Channel::TwilioSms' AND tw.medium = 1))
+           AND NOT EXISTS (SELECT 1 FROM channel_whatsapp w WHERE i.channel_type = 'Channel::Whatsapp'
+                             AND w.id = i.channel_id AND w.provider = 'whatsapp_web')",
+    )
+    .bind(conv_ids)
+    .fetch_all(db)
+    .await
+    .unwrap_or_default()
+    .into_iter()
+    .collect()
+}
+
 pub(crate) async fn conv_json(db: &PgPool, c: &Conv) -> Value {
     convs_json_batch(db, c.account_id, std::slice::from_ref(c))
         .await
@@ -692,6 +734,7 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
     team_ids.dedup();
 
     let summaries = load_message_summaries(db, &conv_ids).await;
+    let windows = load_messaging_windows(db, &conv_ids).await;
     let mut summaries_map: HashMap<i64, (Option<i64>, Option<i64>, i64)> = HashMap::with_capacity(summaries.len());
     let mut msg_ids: Vec<i64> = Vec::with_capacity(summaries.len() * 2);
     for (cid, last_any_id, last_non_id, unread) in summaries {
@@ -891,6 +934,7 @@ pub(crate) async fn convs_json_batch(db: &PgPool, account_id: i64, rows: &[Conv]
                 unread,
                 last_any,
                 last_non,
+                windows.get(&c.id).copied(),
             )
         })
         .collect()
@@ -975,9 +1019,10 @@ pub(crate) async fn within_messaging_window(db: &PgPool, conv_id: i64) -> bool {
         return true;
     }
     sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = $1 AND message_type = 0 AND created_at > now() - interval '24 hours')",
+        "SELECT EXISTS(SELECT 1 FROM messages WHERE conversation_id = $1 AND message_type = 0 AND created_at > now() - make_interval(hours => $2))",
     )
     .bind(conv_id as i32)
+    .bind(MESSAGING_WINDOW_HOURS as i32)
     .fetch_one(db)
     .await
     .unwrap_or(true)
@@ -998,6 +1043,9 @@ pub(crate) async fn attach_label_by_name(
 
 /// Internal carrier for messages.source_id through insert_message; never stored in content_attributes.
 const SOURCE_ID_KEY: &str = "__pulsar_source_id";
+/// Internal carrier for blob-less attachments (location, contact card) saved with the message, so
+/// `message.created` already contains them. Items: {file_type, lat, long, title, url, meta}.
+pub(crate) const ATTACHMENTS_KEY: &str = "__pulsar_attachments";
 /// Internal carrier for merging into messages.additional_attributes inside insert_message.
 pub(crate) const EXTRA_ADDITIONAL_ATTRS_KEY: &str = "__pulsar_additional_attributes";
 
@@ -1018,6 +1066,9 @@ pub async fn insert_message(
         .as_object_mut()
         .and_then(|o| o.remove(SOURCE_ID_KEY))
         .and_then(|v| v.as_str().map(str::to_string));
+    let attachments = content_attributes
+        .as_object_mut()
+        .and_then(|o| o.remove(ATTACHMENTS_KEY));
     let mut extra_add_attrs = content_attributes
         .as_object_mut()
         .and_then(|o| o.remove(EXTRA_ADDITIONAL_ATTRS_KEY))
@@ -1074,6 +1125,22 @@ pub async fn insert_message(
     .bind(source_id)
     .fetch_one(&mut *tx)
     .await?;
+    for a in attachments.as_ref().and_then(Value::as_array).into_iter().flatten() {
+        sqlx::query(
+            "INSERT INTO attachments (file_type, message_id, account_id, coordinates_lat, coordinates_long, fallback_title, external_url, meta, created_at, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now(), now())",
+        )
+        .bind(a["file_type"].as_i64().unwrap_or(5) as i32)
+        .bind(m.id as i32)
+        .bind(c.account_id as i32)
+        .bind(a["lat"].as_f64().unwrap_or(0.0))
+        .bind(a["long"].as_f64().unwrap_or(0.0))
+        .bind(a["title"].as_str())
+        .bind(a["url"].as_str())
+        .bind(a.get("meta").cloned().unwrap_or_else(|| json!({})))
+        .execute(&mut *tx)
+        .await?;
+    }
     tx.commit().await?;
     if message_type != 2 {
         // outgoing public reply: first reply + clear waiting; incoming: start waiting
@@ -1091,6 +1158,9 @@ pub async fn insert_message(
         .execute(&st.db)
         .await?;
     }
+    if message_type == 0 {
+        reopen_conversation(st, c.id).await?;
+    }
     let c = reload(&st.db, c.id).await?;
     let mut data = msg_json(&st.db, &m, &c).await;
     if let Some(e) = echo_id {
@@ -1098,6 +1168,57 @@ pub async fn insert_message(
     }
     emit(st, &c, "message.created", data.clone()).await;
     Ok(data)
+}
+
+/// Chatwoot `Message#reopen_conversation`: a customer reply opens a snoozed or resolved conversation,
+/// or hands a resolved one back to the inbox's bot as pending. Blocked contacts never reopen.
+async fn reopen_conversation(st: &AppState, id: i64) -> Result<(), ApiError> {
+    let row: Option<(i32, bool, bool)> = sqlx::query_as(
+        "SELECT c.status,
+                EXISTS (SELECT 1 FROM agent_bot_inboxes b WHERE b.inbox_id = c.inbox_id AND b.status = 0),
+                EXISTS (SELECT 1 FROM captain_inboxes ci WHERE ci.inbox_id = c.inbox_id)
+         FROM conversations c LEFT JOIN contacts ct ON ct.id = c.contact_id
+         WHERE c.id = $1 AND c.status IN (1, 3) AND NOT COALESCE(ct.blocked, false)",
+    )
+    .bind(id)
+    .fetch_optional(&st.db)
+    .await?;
+    let Some((previous, bot, captain)) = row else {
+        return Ok(());
+    };
+    // Captain only answers when a model is configured; pending would hide the reply otherwise.
+    let to_bot = previous == 1 && (bot || (captain && crate::captain::resolve_llm_config(&st.db, None).await.is_ok()));
+    let next = if to_bot { 2 } else { 0 };
+    let changed = sqlx::query(
+        "UPDATE conversations SET status = $2, snoozed_until = NULL, status_changed_at = now(), updated_at = now()
+         WHERE id = $1 AND status = $3",
+    )
+    .bind(id)
+    .bind(next)
+    .bind(previous)
+    .execute(&st.db)
+    .await?
+    .rows_affected();
+    if changed > 0 {
+        let change = json!({ "status": { "previous_value": previous, "current_value": next } });
+        emit_conv_changed(st, id, "conversation.status_changed", Some(change)).await?;
+    }
+    Ok(())
+}
+
+/// Re-broadcasts a message after a channel changed it (delivery status, late attachment).
+pub(crate) async fn emit_message_updated(st: &AppState, conv_id: i64, message_id: i64) -> Result<(), ApiError> {
+    let c = reload(&st.db, conv_id).await?;
+    let m: Msg = sqlx::query_as(&format!(
+        "SELECT {MSG_COLS} FROM messages m WHERE m.id = $1 AND m.conversation_id = $2"
+    ))
+    .bind(message_id)
+    .bind(c.id)
+    .fetch_one(&st.db)
+    .await?;
+    let data = msg_json(&st.db, &m, &c).await;
+    emit(st, &c, "message.updated", data).await;
+    Ok(())
 }
 
 async fn activity(st: &AppState, c: &Conv, content: String) -> Result<(), ApiError> {
@@ -1816,6 +1937,7 @@ async fn create(
     Json(b): Json<Value>,
 ) -> ApiResult {
     let au = require_account(&st.db, &user, account_id).await?;
+    let message_attrs = template_attrs(&b["message"])?.unwrap_or_else(|| json!({}));
     let inbox_id = num(&b["inbox_id"]).ok_or_else(|| ApiError::bad("inbox_id is required"))?;
     let ok: Option<i32> = sqlx::query_scalar("SELECT 1 FROM inboxes WHERE id = $1 AND account_id = $2")
         .bind(inbox_id)
@@ -1833,30 +1955,26 @@ async fn create(
         .await?;
     ok.ok_or_else(ApiError::not_found)?;
 
-    let ci: Option<i64> = sqlx::query_scalar(
-        "SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 ORDER BY id LIMIT 1",
-    )
-    .bind(contact_id)
-    .bind(inbox_id)
-    .fetch_optional(&st.db)
-    .await?;
+    let ci: Option<i64> = sqlx::query_scalar("SELECT id FROM contact_inboxes WHERE contact_id = $1 AND inbox_id = $2 ORDER BY (source_id = $3) DESC NULLS LAST, id LIMIT 1")
+        .bind(contact_id)
+        .bind(inbox_id)
+        .bind(b["source_id"].as_str())
+        .fetch_optional(&st.db)
+        .await?;
     let ci = match ci {
         Some(ci) => ci,
         None => {
-            let source = b["source_id"]
-                .as_str()
-                .map(str::to_string)
-                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-            sqlx::query_scalar(
-                "INSERT INTO contact_inboxes (contact_id, inbox_id, source_id, pubsub_token, created_at, updated_at)
-                 VALUES ($1, $2, $3, $4, now(), now()) RETURNING id",
+            let mut tx = st.db.begin().await?;
+            let (ci, _) = crate::contacts::build_contact_inbox(
+                &mut tx,
+                account_id,
+                contact_id,
+                inbox_id,
+                b["source_id"].as_str(),
             )
-            .bind(contact_id)
-            .bind(inbox_id)
-            .bind(source)
-            .bind(uuid::Uuid::new_v4().simple().to_string())
-            .fetch_one(&st.db)
-            .await?
+            .await?;
+            tx.commit().await?;
+            ci
         }
     };
     let status = b["status"].as_str().and_then(|s| idx(&STATUSES, s)).unwrap_or(0);
@@ -1864,7 +1982,18 @@ async fn create(
     if let Some(a) = assignee {
         require_member(&st.db, account_id, a).await?;
     }
-    let id: i64 = sqlx::query_scalar(
+    // Chatwoot `ConversationBuilder`: a single-conversation inbox reuses the contact's last one.
+    let existing: Option<i64> = sqlx::query_scalar(
+        "SELECT c.id::bigint FROM conversations c JOIN inboxes i ON i.id = c.inbox_id
+         WHERE c.contact_inbox_id = $1 AND i.lock_to_single_conversation ORDER BY c.id DESC LIMIT 1",
+    )
+    .bind(ci)
+    .fetch_optional(&st.db)
+    .await?;
+    let c = if let Some(id) = existing {
+        reload(&st.db, id).await?
+    } else {
+        let id: i64 = sqlx::query_scalar(
         "INSERT INTO conversations (account_id, inbox_id, status, assignee_id, contact_id, contact_inbox_id, team_id,
             additional_attributes, custom_attributes, last_activity_at, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now(), now()) RETURNING id::bigint",
@@ -1876,31 +2005,33 @@ async fn create(
     .bind(contact_id)
     .bind(ci)
     .bind(num(&b["team_id"]))
-    .bind(
-        b.get("additional_attributes")
-            .filter(|v| v.is_object())
-            .cloned()
-            .unwrap_or(json!({})),
-    )
-    .bind(
-        b.get("custom_attributes")
-            .filter(|v| v.is_object())
-            .cloned()
-            .unwrap_or(json!({})),
-    )
+    .bind(b.get("additional_attributes").filter(|v| v.is_object()).cloned().unwrap_or(json!({})))
+    .bind(b.get("custom_attributes").filter(|v| v.is_object()).cloned().unwrap_or(json!({})))
     .fetch_one(&st.db)
     .await?;
-    // chatwoot#16151: labels in the create payload are applied before conversation.created fires,
-    // so listeners never see the conversation without them.
-    let labels = known_labels(&st.db, account_id, parse_labels(&b["labels"])).await?;
-    if !labels.is_empty() {
-        set_labels(&st.db, id, &labels).await?;
-    }
-    let c = emit_conv(&st, id, "conversation.created").await?;
+        // chatwoot#16151: labels in the create payload are applied before conversation.created fires,
+        // so listeners never see the conversation without them.
+        let labels = known_labels(&st.db, account_id, parse_labels(&b["labels"])).await?;
+        if !labels.is_empty() {
+            set_labels(&st.db, id, &labels).await?;
+        }
+        emit_conv(&st, id, "conversation.created").await?
+    };
     if let Some(content) = b["message"]["content"].as_str().filter(|s| !s.trim().is_empty()) {
-        insert_message(&st, &c, Some(("User", user.id)), content, 1, false, 0, json!({}), None).await?;
+        insert_message(
+            &st,
+            &c,
+            Some(("User", user.id)),
+            content,
+            1,
+            false,
+            0,
+            message_attrs,
+            None,
+        )
+        .await?;
     }
-    let c = reload(&st.db, id).await?;
+    let c = reload(&st.db, c.id).await?;
     Ok(Json(conv_json(&st.db, &c).await))
 }
 
@@ -2018,6 +2149,9 @@ async fn toggle_typing(
         "is_private": b["is_private"].as_bool().unwrap_or(false),
     });
     emit(&st, &c, event, data).await;
+    if event == "conversation.typing_on" && !b["is_private"].as_bool().unwrap_or(false) {
+        tokio::spawn(crate::channels::whatsapp::send_typing(st.clone(), account_id, c.id));
+    }
     Ok(Json(json!({})))
 }
 
@@ -2564,6 +2698,38 @@ fn unsupported_message_type_error(raw: Option<&Value>) -> ApiError {
     )
 }
 
+/// Chatwoot keeps `template_params` in additional_attributes; the WhatsApp sender reads it there.
+/// Returns the carrier attributes for `insert_message`, or `None` without a template.
+fn template_attrs(body: &Value) -> Result<Option<Value>, ApiError> {
+    let Some(tp) = body.get("template_params").filter(|v| v.is_object()) else {
+        return Ok(None);
+    };
+    if ["name", "language"]
+        .iter()
+        .any(|k| tp[*k].as_str().is_none_or(str::is_empty))
+    {
+        return Err(ApiError::bad("template_params requires name and language"));
+    }
+    Ok(Some(json!({EXTRA_ADDITIONAL_ATTRS_KEY: {"template_params": tp}})))
+}
+
+/// WhatsApp interactive messages take at most 10 options (3 as buttons, otherwise a list).
+const MAX_SELECT_ITEMS: usize = 10;
+
+fn validate_select_items(attrs: &Value) -> Result<(), ApiError> {
+    let items = attrs["items"].as_array().map(Vec::as_slice).unwrap_or_default();
+    if items.is_empty() || items.len() > MAX_SELECT_ITEMS {
+        return Err(ApiError::bad("content_attributes.items needs between 1 and 10 options"));
+    }
+    if items
+        .iter()
+        .any(|i| i["title"].as_str().is_none_or(|t| t.trim().is_empty()))
+    {
+        return Err(ApiError::bad("Every option needs a title"));
+    }
+    Ok(())
+}
+
 fn parse_message_type(v: Option<&Value>) -> Result<i32, ApiError> {
     match v {
         None | Some(Value::Null) => Ok(1),
@@ -2629,9 +2795,22 @@ async fn messages_create(
     // Client-sent carrier keys are dropped first, so only the top-level source_id is honored.
     if let Some(o) = attrs.as_object_mut() {
         o.remove(SOURCE_ID_KEY);
+        o.remove(EXTRA_ADDITIONAL_ATTRS_KEY);
+        o.remove(ATTACHMENTS_KEY);
     }
     if let Some(sid) = b["source_id"].as_str().filter(|s| !s.is_empty()) {
         attrs[SOURCE_ID_KEY] = json!(sid);
+    }
+    let private = b["private"].as_bool().unwrap_or(false);
+    // Chatwoot keeps `template_params` in additional_attributes; the WhatsApp sender reads it there.
+    if message_type == 1
+        && let Some(Value::Object(template)) = template_attrs(&b)?
+        && let Some(o) = attrs.as_object_mut()
+    {
+        o.extend(template);
+    }
+    if Some(content_type) == idx(&CONTENT_TYPES, "input_select") {
+        validate_select_items(&attrs)?;
     }
     let sender = if message_type == 0 {
         c.contact_id.map(|id| ("Contact", id))
@@ -2644,7 +2823,7 @@ async fn messages_create(
         sender,
         content,
         message_type,
-        b["private"].as_bool().unwrap_or(false),
+        private,
         content_type,
         attrs,
         b["echo_id"].as_str(),
@@ -2809,7 +2988,8 @@ async fn messages_retry(
     // Chatwoot clears source_id on retry for channels other than API and web widget. Those two keep it.
     let keep_source = is_api_or_widget(&st.db, c.inbox_id).await?;
     let claimed: Option<Msg> = sqlx::query_as(&format!(
-        "UPDATE messages AS m SET status = 0, source_id = CASE WHEN $2 THEN m.source_id ELSE NULL END, updated_at = now()
+        "UPDATE messages AS m SET status = 0, source_id = CASE WHEN $2 THEN m.source_id ELSE NULL END,
+            content_attributes = (content_attributes::jsonb - 'external_error')::json, updated_at = now()
          WHERE m.id = $1 AND m.status = 3 AND m.message_type = 1 RETURNING {MSG_COLS}"
     ))
     .bind(m.id)
@@ -3750,10 +3930,10 @@ async fn conversation_campaign_history(
         .filter_map(|r| {
             let status_int: i32 = r.try_get("status").ok()?;
             let status = match status_int {
-                1 => "sent",
-                2 => "delivered",
-                3 => "read",
-                4 => "failed",
+                2 => "sent",
+                3 => "delivered",
+                4 => "read",
+                5 => "failed",
                 _ => "pending",
             };
             Some(json!({
@@ -3824,5 +4004,52 @@ mod google_translate_guard_tests {
             &json!({ "auto_translate": false, "translation_provider": "captain" }),
             &json!({})
         ));
+    }
+}
+
+#[cfg(test)]
+mod reply_window_tests {
+    use super::*;
+
+    fn at(h: i64) -> NaiveDateTime {
+        chrono::DateTime::from_timestamp(1_800_000_000 + h * 3600, 0)
+            .unwrap()
+            .naive_utc()
+    }
+
+    #[test]
+    fn channels_without_window_can_always_reply() {
+        assert_eq!(reply_window(None, at(0)), (true, None));
+    }
+
+    #[test]
+    fn window_is_open_for_24_hours_after_the_last_customer_message() {
+        let (open, ends) = reply_window(Some(Some(at(0))), at(23));
+        assert!(open);
+        assert_eq!(ends, Some(at(24).and_utc().timestamp()));
+        assert!(!reply_window(Some(Some(at(0))), at(25)).0);
+    }
+
+    #[test]
+    fn customer_never_wrote_means_template_only() {
+        assert_eq!(reply_window(Some(None), at(0)), (false, None));
+    }
+
+    #[test]
+    fn template_params_are_carried_and_validated() {
+        let tp = json!({"name": "invite", "language": "id", "processed_params": {"body": {"1": "Tamu"}}});
+        let attrs = template_attrs(&json!({"template_params": tp})).unwrap().unwrap();
+        assert_eq!(attrs[EXTRA_ADDITIONAL_ATTRS_KEY]["template_params"], tp);
+        assert!(template_attrs(&json!({"template_params": 42})).unwrap().is_none());
+        assert!(template_attrs(&json!({"template_params": {"name": "x"}})).is_err());
+    }
+
+    #[test]
+    fn select_items_are_validated() {
+        assert!(validate_select_items(&json!({"items": [{"title": "Sí"}]})).is_ok());
+        assert!(validate_select_items(&json!({"items": []})).is_err());
+        assert!(validate_select_items(&json!({"items": [{"value": "x"}]})).is_err());
+        let many: Vec<Value> = (0..11).map(|n| json!({"title": n.to_string()})).collect();
+        assert!(validate_select_items(&json!({"items": many})).is_err());
     }
 }

@@ -555,6 +555,17 @@ async fn update_email_channel(
     Ok(())
 }
 
+/// The Meta app secret is write-only (Pulsar-only key): clients learn whether it is set, not its value.
+pub(crate) fn hide_app_secret(cfg: Option<Value>) -> Option<Value> {
+    let mut cfg = cfg?;
+    if let Some(o) = cfg.as_object_mut() {
+        let secret = o.remove("app_secret");
+        let set = secret.as_ref().and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+        o.insert("app_secret_configured".into(), json!(set));
+    }
+    Some(cfg)
+}
+
 /// Mirrors api/v1/models/_inbox.json.jbuilder (+ channel-specific attrs).
 pub(crate) async fn inbox_json(db: &PgPool, account_id: i64, inbox_id: i64, admin: bool) -> Result<Value, ApiError> {
     let r = sqlx::query(
@@ -986,7 +997,7 @@ pub(crate) async fn inbox_json(db: &PgPool, account_id: i64, inbox_id: i64, admi
                 obj.insert("message_templates".into(), tmpl);
                 let cfg = c.try_get::<Option<Value>, _>("provider_config")?;
                 if admin {
-                    obj.insert("provider_config".into(), cfg.clone().into());
+                    obj.insert("provider_config".into(), hide_app_secret(cfg.clone()).into());
                 }
                 if provider.as_deref() == Some(crate::channels::whatsapp_web::PROVIDER_WEB) {
                     if let Some(st) = crate::channels::whatsapp_web::status_summary(channel_id) {
@@ -1442,7 +1453,9 @@ async fn inbox_update(
                                 .iter()
                                 .any(|k| patch_cfg.get(*k).is_some_and(|v| obj.get(*k) != Some(v)));
                             for (k, v) in patch_cfg {
-                                obj.insert(k.clone(), v.clone());
+                                if k != "app_secret_configured" {
+                                    obj.insert(k.clone(), v.clone());
+                                }
                             }
                             if creds_changed {
                                 obj.remove("messaging_account_id");
