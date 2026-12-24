@@ -755,6 +755,7 @@ mod tests {
             polaris: Arc::new(orbit_tool_polaris::PolarisConfig::from_env()),
             relay: Arc::new(orbit_tool_relay::RelayConfig::from_env()),
             strata: Arc::new(orbit_tool_strata::StrataConfig::from_env()),
+            zenith: Arc::new(orbit_tool_zenith::ZenithConfig::from_env()),
             klyro,
             db_meta: crate::databases::DbMeta::default(),
         };
