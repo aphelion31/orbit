@@ -9,7 +9,8 @@
 # healthy, the previous compose file is restored and axum is recreated from it.
 #
 # When the release changes a web bundle (web/apps/*, web/tools/klyro), set ORBIT_FULL_IMAGE=1 to
-# build the whole axum image instead of the delta. A changed nginx image is not covered.
+# build the whole axum image and the nginx image, which serves its own copy of the bundles, and to
+# recreate both. nginx goes first, so the new page never asks it for files it does not have.
 # New variables for the stack .env must be added on the VPS before running this.
 #
 # Environment: ORBIT_VPS_HOST (vps-circleit), ORBIT_VPS_STACK, CARGO_BUILD_JOBS (4),
@@ -77,8 +78,14 @@ if docker run --rm --entrypoint ldd "orbit-axum:$ver" /usr/local/bin/orbit 2>&1 
   echo "new binary has unresolved shared libraries in the runtime image. Nothing was rolled out." >&2
   exit 6
 fi
-# nginx and mercury are unchanged; give them the new tag so the compose file resolves.
-docker tag "orbit-nginx:$prev" "orbit-nginx:$ver"
+if [ "$full" = 1 ]; then
+  DOCKER_BUILDKIT=1 docker build --quiet --file docker/nginx/Dockerfile --tag "orbit-nginx:$ver" . >/dev/null
+  services=(nginx axum)
+else
+  docker tag "orbit-nginx:$prev" "orbit-nginx:$ver"
+  services=(axum)
+fi
+# mercury is unchanged; give it the new tag so the compose file resolves.
 docker tag "orbit-mercury:$prev" "orbit-mercury:$ver"
 echo "image orbit-axum:$ver built"
 
@@ -87,11 +94,13 @@ cp "$build/src/docker-compose.yaml" "$stack/docker-compose.yaml"
 cd "$stack"
 rollback() {
   cp -p "$stack/docker-compose.yaml.bak-$stamp" "$stack/docker-compose.yaml"
-  docker compose up --detach --no-deps axum >/dev/null 2>&1 || true
+  docker compose up --detach --no-build --no-deps "${services[@]}" >/dev/null 2>&1 || true
   echo "rolled back to the previous compose file" >&2
 }
 docker compose config --quiet || { rollback; exit 4; }
-docker compose up --detach --no-deps axum >/dev/null 2>&1 || { rollback; exit 4; }
+for service in "${services[@]}"; do
+  docker compose up --detach --no-build --no-deps "$service" >/dev/null 2>&1 || { rollback; exit 4; }
+done
 state=starting
 for _ in $(seq 1 45); do
   state=$(docker inspect orbit-axum --format '{{.State.Health.Status}}' 2>/dev/null || echo missing)
