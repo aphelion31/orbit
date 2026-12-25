@@ -5,6 +5,8 @@
 //!   lived ticket in `x-orbit-sso`. Orbit cookies and the browser's `Authorization` stay in Orbit.
 //! - API: `/tools/zenith/api/*` with `Authorization: Bearer` passes through for Zenith to verify.
 //! - health: `/tools/zenith/health` is public.
+//! - visitor: public dashboards, what their pages load, pictures in alert mail and Git webhooks.
+//!   Zenith checks the link or the signature. The only cookie that passes is its link cookie.
 //!
 //! The mount prefix is stripped, bodies are streamed both ways and WebSocket upgrades are tunnelled.
 
@@ -14,7 +16,7 @@ use axum::{
     Router,
     body::{Body, HttpBody as _},
     extract::{Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Redirect, Response},
     routing::{any, get},
 };
@@ -25,6 +27,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const TICKET_HEADER: &str = "x-orbit-sso";
 
 const MOUNT: &str = "/tools/zenith";
+/// Holds the session of an invited visitor of a public dashboard.
+const LINK_COOKIE: &str = "zenith_link=";
 
 /// The Orbit user behind a session-lane request. Only the Orbit auth middleware creates it.
 #[derive(Clone, Debug)]
@@ -93,9 +97,30 @@ fn has_bearer(headers: &HeaderMap) -> bool {
         .is_some_and(|(scheme, token)| scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty())
 }
 
-/// Lanes that need no Orbit session and get no ticket: health, and the API with a Bearer token.
-pub fn is_public_lane(path: &str, headers: &HeaderMap) -> bool {
-    upstream_path(path).is_some_and(|p| p == "/health" || (p.starts_with("/api/") && has_bearer(headers)))
+/// Files of the pages, the same for everyone. Their cache headers come from Zenith.
+pub fn is_asset(path: &str) -> bool {
+    upstream_path(path).is_some_and(|p| p.starts_with("/static/") || matches!(p, "/dates.js" | "/grid.css"))
+}
+
+/// What people and services without an Orbit account may ask for.
+fn is_visitor_lane(method: &Method, path: &str) -> bool {
+    let reads = matches!(*method, Method::GET | Method::HEAD);
+    is_asset(path) && reads
+        || upstream_path(path).is_some_and(|p| {
+            p.starts_with("/public-dashboards/")
+                || p.starts_with("/api/public/dashboards/")
+                || reads && p.starts_with("/public/img/attachments/")
+                || *method == Method::POST
+                    && p.strip_prefix("/api/git-sync/")
+                        .and_then(|rest| rest.strip_suffix("/webhook"))
+                        .is_some_and(|id| !id.is_empty() && !id.contains('/'))
+        })
+}
+
+/// Lanes that need no Orbit session and get no ticket: health, visitors, and the API with a Bearer token.
+pub fn is_public_lane(method: &Method, path: &str, headers: &HeaderMap) -> bool {
+    is_visitor_lane(method, path)
+        || upstream_path(path).is_some_and(|p| p == "/health" || (p.starts_with("/api/") && has_bearer(headers)))
 }
 
 pub fn router(cfg: Arc<ZenithConfig>) -> Router {
@@ -124,6 +149,17 @@ fn is_hop_header(headers: &HeaderMap, name: &str) -> bool {
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(','))
         .any(|v| v.trim().eq_ignore_ascii_case(name))
+}
+
+/// The link cookies among the cookies of a request.
+fn link_cookies(src: &HeaderMap) -> impl Iterator<Item = HeaderValue> {
+    src.get_all(header::COOKIE)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .flat_map(|v| v.split(';'))
+        .map(str::trim)
+        .filter(|pair| pair.starts_with(LINK_COOKIE))
+        .filter_map(|pair| HeaderValue::from_str(pair).ok())
 }
 
 /// Request headers for Zenith. Orbit cookies and inbound tickets never pass. `X-Forwarded-Host` is
@@ -175,7 +211,8 @@ async fn forward(State(cfg): State<Arc<ZenithConfig>>, mut req: Request) -> Resp
         return StatusCode::BAD_REQUEST.into_response();
     };
     // The actor wins only outside the public lanes. Without one, those lanes are all that is open.
-    let public = is_public_lane(req.uri().path(), req.headers());
+    let public = is_public_lane(req.method(), req.uri().path(), req.headers());
+    let visitor = is_visitor_lane(req.method(), req.uri().path());
     let actor = if public {
         None
     } else {
@@ -205,6 +242,11 @@ async fn forward(State(cfg): State<Arc<ZenithConfig>>, mut req: Request) -> Resp
         };
         headers.insert(TICKET_HEADER, value);
     }
+    if visitor {
+        for cookie in link_cookies(req.headers()) {
+            headers.append(header::COOKIE, cookie);
+        }
+    }
     let Ok(url) = reqwest::Url::parse(&url) else {
         return (StatusCode::BAD_GATEWAY, "Zenith service unavailable").into_response();
     };
@@ -229,8 +271,9 @@ async fn forward(State(cfg): State<Arc<ZenithConfig>>, mut req: Request) -> Resp
     let status = upstream.status();
     let mut headers = HeaderMap::new();
     for (name, value) in upstream.headers() {
-        // Zenith shares Orbit's origin, so it must not be able to set (or overwrite) cookies.
-        if !is_hop_header(upstream.headers(), name.as_str()) && name != header::SET_COOKIE {
+        // Zenith shares Orbit's origin, so it must not be able to set (or overwrite) Orbit's cookies.
+        let settable = name != header::SET_COOKIE || visitor && value.as_bytes().starts_with(LINK_COOKIE.as_bytes());
+        if !is_hop_header(upstream.headers(), name.as_str()) && settable {
             headers.append(name.clone(), value.clone());
         }
     }
@@ -333,7 +376,13 @@ mod tests {
         );
         let line = format!("{line}\norigin={}\nsite={}", h("origin"), h("sec-fetch-site"));
         (
-            [(header::SET_COOKIE, "orbit_session=evil; Path=/")],
+            axum::response::AppendHeaders([
+                (header::SET_COOKIE, "orbit_session=evil; Path=/"),
+                (
+                    header::SET_COOKIE,
+                    "zenith_link=new; Path=/tools/zenith/public-dashboards/t",
+                ),
+            ]),
             format!("{line}\nbody={}", body.len()),
         )
             .into_response()
@@ -442,6 +491,61 @@ mod tests {
         assert_eq!(field(&health, "ticket"), "-");
     }
 
+    #[tokio::test]
+    async fn a_visitor_of_a_public_dashboard_brings_only_the_link_cookie() {
+        let addr = proxy(Some(actor(true))).await;
+        let res = reqwest::Client::new()
+            .post(format!("http://{addr}/tools/zenith/public-dashboards/t"))
+            .header("cookie", "orbit_session=secret; zenith_link=k1; zenith_link_x=no")
+            .header(TICKET_HEADER, "forged")
+            .send()
+            .await
+            .unwrap();
+        let set: Vec<_> = res.headers().get_all(header::SET_COOKIE).iter().cloned().collect();
+        assert_eq!(set, ["zenith_link=new; Path=/tools/zenith/public-dashboards/t"]);
+        let text = res.text().await.unwrap();
+        assert!(text.starts_with("POST /public-dashboards/t\n"), "{text}");
+        assert_eq!(field(&text, "cookie"), "zenith_link=k1");
+        assert_eq!(field(&text, "ticket"), "-", "the link counts, not who is signed in");
+    }
+
+    #[test]
+    fn visitors_reach_public_dashboards_and_what_they_load() {
+        let open = |method: Method, path: &str| is_public_lane(&method, &format!("{MOUNT}{path}"), &HeaderMap::new());
+        for path in [
+            "/public-dashboards/t",
+            "/api/public/dashboards/t/annotations",
+            "/static/app.css",
+            "/dates.js",
+            "/grid.css",
+            "/public/img/attachments/a.png",
+        ] {
+            assert!(open(Method::GET, path), "{path}");
+        }
+        for path in [
+            "/public-dashboards/t",
+            "/api/public/dashboards/t/panels/1/query",
+            "/api/git-sync/7/webhook",
+        ] {
+            assert!(open(Method::POST, path), "{path}");
+        }
+        for path in [
+            "/",
+            "/public-dashboards",
+            "/public-dashboards/../d/1",
+            "/static/%2e%2e/admin",
+            "/dates.jsx",
+            "/public/build/x",
+            "/api/dashboards/uid/x/public-dashboards",
+            "/api/git-sync/7/webhook",
+        ] {
+            assert!(!open(Method::GET, path), "{path}");
+        }
+        for path in ["/static/app.css", "/api/git-sync/7/8/webhook", "/api/git-sync//webhook"] {
+            assert!(!open(Method::POST, path), "{path}");
+        }
+    }
+
     #[test]
     fn public_lane_is_health_or_api_with_a_bearer_token() {
         let with = |v: &'static str| {
@@ -450,6 +554,7 @@ mod tests {
             h
         };
         let none = HeaderMap::new();
+        let is_public_lane = |path: &str, headers: &HeaderMap| super::is_public_lane(&Method::GET, path, headers);
         assert!(is_public_lane("/tools/zenith/health", &none));
         assert!(is_public_lane("/tools/zenith/api/x", &with("Bearer t")));
         assert!(!is_public_lane("/tools/zenith/api/x", &none));
