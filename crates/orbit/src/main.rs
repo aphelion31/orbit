@@ -228,9 +228,15 @@ async fn require_orbit_auth(
     }
 
     if path == "/tools/zenith" || path.starts_with("/tools/zenith/") {
-        // Health and Bearer-token API calls carry no Orbit session: the proxy adds no ticket to them.
-        if orbit_tool_zenith::is_public_lane(&path, req.headers()) {
-            return no_store_private(next.run(req).await);
+        // Health, visitors of public dashboards and Bearer-token API calls carry no Orbit session: the
+        // proxy adds no ticket to them. Zenith says how long the files of its pages may be kept.
+        if orbit_tool_zenith::is_public_lane(req.method(), &path, req.headers()) {
+            let res = next.run(req).await;
+            return if orbit_tool_zenith::is_asset(&path) {
+                res
+            } else {
+                no_store_private(res)
+            };
         }
         let Some(user) = auth_bridge::authenticate_browser_session(&st, req.headers()).await else {
             if path.starts_with("/tools/zenith/api/") {
@@ -1349,11 +1355,10 @@ mod tests {
         state.zenith = Arc::new(orbit_tool_zenith::ZenithConfig::new(None, None));
         let addr = serve(build_router(state.clone())).await;
         // Unconfigured Zenith errors on its own public lane only, Orbit's pages still answer.
-        assert!(
-            raw_http_get(addr, "/tools/zenith/health")
-                .await
-                .starts_with("HTTP/1.1 503 ")
-        );
+        for path in ["health", "public-dashboards/t", "static/app.css"] {
+            let answer = raw_http_get(addr, &format!("/tools/zenith/{path}")).await;
+            assert!(answer.starts_with("HTTP/1.1 503 "), "{path}: {answer}");
+        }
         assert!(raw_http_get(addr, "/robots.txt").await.starts_with("HTTP/1.1 200 "));
         assert!(
             raw_http_get(addr, "/tools/zenith/api/x")
